@@ -1,0 +1,44 @@
+# Changelog
+
+## v0.3.0 (2026-12-14)
+
+- **Wallet** page: balance, reserve and what is available to send; **Send XRP** with a review step; **Receive** with QR code (optionally with a destination tag); payment history with links to the explorer.
+- Send with Xaman (QR / open on the phone), WalletConnect (request in the wallet app) or the passkey wallet on this device. A payment counts as sent only after the ledger validated exactly what was approved.
+- Checks before signing: not enough XRP above the reserve, new destination accounts (need the base reserve), destinations that require a tag, accept no XRP or only authorized senders.
+- Admin settings *Send and receive*: sending on/off, maximum per payment, payments per hour. Maintenance mode pauses sending. Payments in the admin audit log.
+- Every payment carries the memo "Sent with XRPL Tools by xrpl.army" (shown in the review step). Text memos of received payments are shown in the history.
+- The passkey payment card moved from Account to Wallet.
+- **Updates from the admin panel**: Admin → Updates shows the release on offer with its notes and installs it with one click. Security fixes install automatically by default, in a nightly window you choose (Settings → Updates: off / security / all, channel stable or beta). The hub signs its release list; every release names its git commit, and the server refuses a release whose tag points anywhere else. The app only asks for an update: a root timer (`xrpl-tools-updater`) checks the release and installs it, with backup, health check and automatic rollback.
+- Hubs: `xrpl-tools release publish | list | withdraw`. New releases reach community installs 24 h after publishing.
+- `xrpl-tools update` checks the commit against the signed release list; `--signed-only` refuses unlisted tags. `install.sh --commit HASH`.
+- Custom folder `/var/lib/xrpl-tools/custom` for your own pages and files: never touched by updates, included in backups (with a hub's modules and release list).
+- **Help** (book icon in the top bar): a wiki that explains how to use the program. Getting started, connecting a wallet, the passkey wallet and seed backup, send and receive, modules, troubleshooting, FAQ; admin pages for the admin panel and for updates and backups. Search with `/`. Pages are Markdown files in `help/`, rendered on the server without raw HTML. Help is also open during setup.
+
+## v0.2.1 (2026-12-14)
+
+- Passkey wallet with a passkey on a phone (QR): one extra scan to lock the vault instead of up to three; PIN vault right away when the passkey can't do it.
+- `xrpl-tools update --source DIR` works without a tag again.
+- Security: `zod` ≥ 4.6.7 (high severity advisory, via WalletConnect).
+- CI on GitHub: tests, shellcheck, audit, secret scan; nightly installer VM tests and e2e.
+- Footer credit on every page: "Created with ❤️ for the XRP Community · powered by xrpl.army", plus app version. `NOTICE` file.
+- `install.sh --instance NAME`: a further, separate install on the same server (used for staging).
+- `xrpl-tools uninstall [--keep-data]`.
+- Registry hubs: `xrpl-tools module list | set | remove` manage published modules and their `module.json`.
+- Releases: release candidates `vX.Y.Z-rc.N` for staging; `xrpl-tools update` without a tag installs only final releases.
+
+## v0.2.0 (2026-12-14)
+
+Installer, setup wizard and module list.
+
+- One-line installer `install.sh` for Ubuntu 22.04/24.04: private Node.js, own Redis on a Unix socket, own MySQL database over the local socket, systemd, nginx + Let's Encrypt, ufw. Works next to existing sites. Rerun repairs, keeps secrets and never downgrades by accident.
+- `xrpl-tools` command: status, doctor, logs, backup, update (backup, health check, automatic rollback), rollback, restart, setup-code, hub-key.
+- Setup wizard: no admin yet → every page leads to `/setup`. One-time code from the installer, connect or create a wallet, claim admin.
+- Admin panel: **Admins** page (env and database admins), **Modules** page.
+- Module registry: a hub publishes the folders of its `repositories/` directory as a signed (Ed25519) list; installations verify it, cache it and refuse older or tampered lists.
+- Default XRPL node for new installs: `wss://s2.ripple.com`, fallback `wss://s1.ripple.com`. Clio servers are shown correctly.
+- Setup wizard can take Xaman / WalletConnect keys before the first admin logs in.
+- `/healthz` reports the version. MIT license.
+
+## v0.1.0
+
+Root stack: admin panel with settings, wallet connect (Xaman, WalletConnect, passkey), passkey wallet onboarding, audit log.

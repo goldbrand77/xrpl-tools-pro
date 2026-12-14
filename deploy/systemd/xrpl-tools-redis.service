@@ -1,0 +1,20 @@
+[Unit]
+Description=XRPL TOOLS@INSTANCE@ private Redis (unix socket)
+After=network.target
+
+[Service]
+User=@USER@
+Group=@USER@
+ExecStart=@REDIS_BIN@ @ETC@/redis.conf
+RuntimeDirectory=@SLUG@-redis
+RuntimeDirectoryMode=0750
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+[Install]
+WantedBy=multi-user.target

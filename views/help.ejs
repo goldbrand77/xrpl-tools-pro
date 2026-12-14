@@ -1,0 +1,72 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<div class="wiki">
+  <aside class="wiki-side">
+    <div class="wiki-heading">Help</div>
+    <div class="wiki-search">
+      <label class="search-field" for="help-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+        <input id="help-search" type="search" placeholder="Search help" aria-label="Search help" autocomplete="off" aria-controls="help-results" maxlength="80">
+        <kbd>/</kbd>
+      </label>
+      <section id="help-results" class="search-results hidden" aria-label="Search results" aria-live="polite"></section>
+    </div>
+    <nav aria-label="Help pages">
+      <a href="/help" class="wiki-home<%= page ? '' : ' current' %>"<% if (!page) { %> aria-current="page"<% } %>>All help pages</a>
+      <% groups.forEach(function (g) { %>
+      <div class="nav-group">
+        <p class="nav-label"><%= g.name %></p>
+        <% g.pages.forEach(function (p) { %>
+        <a href="/help/<%= p.slug %>"<% if (page && page.slug === p.slug) { %> aria-current="page"<% } %>><%= p.title %><% if (p.admin) { %> <span class="badge admin">admin</span><% } %></a>
+        <% }) %>
+      </div>
+      <% }) %>
+    </nav>
+  </aside>
+
+  <main class="wiki-main" id="main">
+    <% if (!page) { %>
+    <header class="article-header">
+      <span class="eyebrow">HELP</span>
+      <h1>How to use <%= app.name %></h1>
+      <p class="lead">Connect a wallet, send and receive XRP, and run your own install. Pick a topic, or search with <kbd>/</kbd>.</p>
+    </header>
+    <% groups.forEach(function (g) { %>
+    <h2 class="group-title"><%= g.name %></h2>
+    <div class="doc-grid">
+      <% g.pages.forEach(function (p) { %>
+      <a class="doc-card" href="/help/<%= p.slug %>">
+        <h3><%= p.title %><% if (p.admin) { %> <span class="badge admin">admin</span><% } %></h3>
+        <p><%- fill(p.description) %></p>
+        <span class="card-label">Read →</span>
+      </a>
+      <% }) %>
+    </div>
+    <% }) %>
+    <% } else { %>
+    <div class="breadcrumbs"><a href="/help">Help</a><span>/</span><span><%= page.group %></span></div>
+    <article class="wiki-article">
+      <header class="article-header">
+        <span class="eyebrow"><%= page.group.toUpperCase() %></span>
+        <h1><%= page.title %></h1>
+        <% if (page.description) { %><p class="lead"><%- fill(page.description) %></p><% } %>
+      </header>
+      <%- page.html %>
+    </article>
+    <nav class="page-nav" aria-label="Previous and next page">
+      <% if (prev) { %><a class="prev" href="/help/<%= prev.slug %>"><small>Previous</small><%= prev.title %></a><% } else { %><span></span><% } %>
+      <% if (next) { %><a class="next" href="/help/<%= next.slug %>"><small>Next</small><%= next.title %></a><% } %>
+    </nav>
+    <% } %>
+  </main>
+
+  <% if (page && page.toc.length > 1) { %>
+  <aside class="wiki-toc" aria-label="On this page">
+    <p class="nav-label">On this page</p>
+    <nav>
+      <% page.toc.forEach(function (t) { %><a href="#<%= t.id %>"><%= t.text %></a><% }) %>
+    </nav>
+  </aside>
+  <% } %>
+</div>
+<%- include('partials/footer', { scripts: [{ src: '/js/help.js', module: true }] }) %>

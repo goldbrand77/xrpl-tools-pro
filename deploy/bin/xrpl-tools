@@ -1,0 +1,417 @@
+#!/usr/bin/env bash
+# xrpl-tools: manage an XRPL TOOLS install (installed to /usr/local/bin by install.sh).
+set -Eeuo pipefail
+
+# install.sh sets INSTANCE for extra instances on the same server (install.sh --instance NAME).
+INSTANCE=""
+SLUG="xrpl-tools${INSTANCE:+-$INSTANCE}"
+BASE="/opt/$SLUG"
+ETC="/etc/$SLUG"
+ENV_FILE="$ETC/env"
+CONF_FILE="$ETC/install.conf"
+LIB="/var/lib/$SLUG"
+BACKUPS="/var/backups/$SLUG"
+ACME_ROOT="/var/www/$SLUG-acme"
+APP_USER="xrpltools${INSTANCE:+-$INSTANCE}"
+DB_NAME="xrpl_tools${INSTANCE:+_$INSTANCE}"
+SVC="$SLUG"
+RSVC="$SLUG-redis"
+NODE="$BASE/node/bin/node"
+
+if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
+ok()   { printf '%s✔%s %s\n' "$G" "$N" "$*"; }
+bad()  { printf '%s✘%s %s\n' "$R" "$N" "$*"; FAILED=1; }
+warn() { printf '%s!%s %s\n' "$Y" "$N" "$*"; }
+die()  { printf '%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+FAILED=0
+
+need_root() { [[ $EUID -eq 0 ]] || die "Run with sudo: sudo $SLUG $*"; }
+[[ -f "$CONF_FILE" ]] || die "No XRPL TOOLS install found ($CONF_FILE missing). Run install.sh first."
+# shellcheck disable=SC1090
+source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE")
+PORT="${PORT:-5890}"
+as_app() { runuser -u "$APP_USER" -- env ENV_FILE="$ENV_FILE" NODE_ENV=production "$@"; }
+current() { readlink -f "$BASE/current"; }
+
+usage() {
+  cat <<EOF
+$SLUG — manage this XRPL TOOLS install ($DOMAIN)
+
+  status              Services, version, health, certificate
+  logs [-f]           App log (journald); -f follows
+  doctor              Check everything and explain problems
+  setup-code          New one-time code for /setup (only while no admin exists)
+  backup              Database + config to $BACKUPS
+  update [TAG]        Install another release (default: latest tag), with backup and automatic rollback.
+                      The tag's commit must match the hub's signed release list.
+         [--source DIR] Update from a local copy instead of git
+         [--signed-only] Refuse a tag that is not in the signed release list
+  rollback            Switch back to the previous release
+  hub-key             Public key of this registry hub (hub installs only)
+  module list         Modules this hub publishes (hub installs only)
+  module set ID [--name N] [--description D] [--status available|coming_soon|deprecated]
+             [--version V] [--repo URL] [--price-xrp N | --free]
+                      Add a module or change its details (folder + module.json)
+  module remove ID    Stop publishing a module (folder moves to $BACKUPS)
+  release list        Releases this hub offers to installs (hub installs only)
+  release publish vX.Y.Z [--security] [--notes TEXT] [--channel stable|beta] [--min-from vX.Y.Z]
+                      [--now | --rollout-hours N]
+                      Offer a release (signed). The commit is read from the tag in $REPO.
+                      Installs see it after 24 h unless --now / --rollout-hours.
+  release withdraw vX.Y.Z  Stop offering a release
+  uninstall [--keep-data] [--yes]
+                      Remove XRPL TOOLS from this server (backup first). --keep-data keeps the
+                      database, config/keys, $LIB and the certificate: running
+                      install.sh again brings it back as it was. Backups always stay.
+  restart             Restart the app
+EOF
+}
+
+health_line() {
+  local h r
+  h="$(curl -s -m 5 "http://127.0.0.1:$PORT/healthz" || true)"
+  r="$(curl -s -m 8 "http://127.0.0.1:$PORT/readyz" || true)"
+  printf 'healthz: %s\nreadyz:  %s\n' "${h:-no answer}" "${r:-no answer}"
+}
+
+cert_days() {
+  local f="/etc/letsencrypt/live/$DOMAIN/fullchain.pem" end
+  [[ -f "$f" ]] || { echo ""; return; }
+  end="$(openssl x509 -enddate -noout -in "$f" | cut -d= -f2)"
+  echo $(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+}
+
+cmd_status() {
+  printf '%sXRPL TOOLS%s  %s  (release %s)\n' "$B" "$N" "$( [[ $TLS == none ]] && echo "http://$DOMAIN" || echo "https://$DOMAIN")" "$(basename "$(current)")"
+  for s in "$SVC" "$RSVC" nginx mysql; do
+    if systemctl is-active --quiet "$s"; then ok "$s active"; else bad "$s not active"; fi
+  done
+  health_line
+  if [[ "$TLS" != none ]]; then
+    d="$(cert_days)"; [[ -n "$d" ]] && { (( d > 14 )) && ok "certificate valid for $d days" || warn "certificate expires in $d days"; }
+  fi
+  [[ "$HUB" == 1 ]] && ok "registry hub: $(find "$LIB/repositories" -mindepth 1 -maxdepth 1 -type d | wc -l) module folder(s)"
+  return 0
+}
+
+cmd_logs() { if [[ "${1:-}" == "-f" ]]; then journalctl -u "$SVC" -f; else journalctl -u "$SVC" -n 200 --no-pager; fi; }
+
+cmd_setup_code() {
+  need_root setup-code
+  local out rc
+  set +e; out="$(cd "$BASE/current" && as_app "$NODE" scripts/setup-code.js 2>&1)"; rc=$?; set -e
+  echo "$out"
+  [[ $rc -eq 0 ]] && echo "Open $( [[ $TLS == none ]] && echo "http" || echo "https")://$DOMAIN/setup (the previous code no longer works)."
+  return $rc
+}
+
+cmd_hub_key() {
+  [[ "$HUB" == 1 ]] || die "This install is not a registry hub (install.sh --hub)."
+  need_root hub-key
+  (cd "$BASE/current" && as_app "$NODE" scripts/registry-pubkey.js)
+}
+
+cmd_module() {
+  [[ "$HUB" == 1 ]] || die "Modules are published by a registry hub (install.sh --hub)."
+  local dir="$LIB/repositories" sub="${1:-list}"; shift || true
+  case "$sub" in
+    list) "$NODE" "$BASE/current/scripts/module-meta.js" list "$dir" ;;
+    set|add)
+      need_root module
+      "$NODE" "$BASE/current/scripts/module-meta.js" set "$dir" "$@"
+      ok "published within a minute at /api/v1/registry/modules" ;;
+    remove)
+      need_root module
+      local id="${1:-}"
+      [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && -d "$dir/$id" ]] || die "No module '$id'. See: $SLUG module list"
+      install -d -m 0700 "$BACKUPS"
+      mv "$dir/$id" "$BACKUPS/module-$id-$(date -u +%Y%m%dT%H%M%SZ)"
+      ok "$id is no longer published (folder kept in $BACKUPS)" ;;
+    *) die "$SLUG module list | set ID [options] | remove ID" ;;
+  esac
+}
+
+# Root updater (R-403): run every minute by the $SLUG-updater timer. Carries out an update request the
+# app left in $LIB/updates/request. The request names only a tag: the release must be in the hub's
+# signed list and its commit must match, so the app can't make root install anything else.
+updater_status() { # updater_status STATE TAG FROM MESSAGE
+  local st="$BASE/updater" tmpf clean=()
+  for v in "$1" "$2" "$3" "$4"; do clean+=("$(printf '%s' "$v" | tr -d '\000-\037"\\' | cut -c1-400)"); done
+  tmpf="$(mktemp "$st/.status.XXXXXX")"
+  printf '{"state":"%s","tag":"%s","from":"%s","message":"%s","at":"%s"}\n' \
+    "${clean[0]}" "${clean[1]}" "${clean[2]}" "${clean[3]}" "$(date -u +%FT%TZ)" > "$tmpf"
+  chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv -f "$tmpf" "$st/status.json"
+}
+
+cmd_updater_run() {
+  need_root updater-run
+  local st="$BASE/updater" reqdir="$LIB/updates/request" req tag="" reason="" from now expected rc log msg
+  install -d -m 0750 -o root -g "$APP_USER" "$st"
+  touch "$st/alive"
+  req="$reqdir/request.json"
+  # The request folders belong to the app: if one of them is a link, touch nothing behind it.
+  if [[ -L "$LIB/updates" || -L "$reqdir" ]]; then
+    updater_status failed "" "$(basename "$(current)")" "The update request folder is a link. Nothing was read or changed."
+    return 0
+  fi
+  [[ -e "$req" || -L "$req" ]] || return 0
+  # Only a small plain file directly in the request folder is read, and only the tag and reason in it.
+  if [[ -f "$req" && ! -L "$req" && "$(stat -c %s "$req")" -lt 4096 ]]; then
+    tag="$(grep -oE '"tag": *"v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-rc\.[0-9]{1,4})?"' "$req" | head -1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?' || true)"
+    reason="$(grep -oE '"reason": *"(admin|auto)"' "$req" | head -1 | grep -oE '(admin|auto)' || true)"
+  fi
+  rm -f "$req"
+  from="$(basename "$(current)")"
+  [[ -n "$tag" ]] || { updater_status failed "" "$from" "The update request was not valid. Nothing was changed."; return 0; }
+  log="$st/last-update.log"
+  : > "$log"; chmod 0640 "$log"; chown root:"$APP_USER" "$log"
+  updater_status running "$tag" "$from" "Started by ${reason:-admin}."
+  set +e; expected="$(release_commit "$tag" 2>>"$log")"; rc=$?; set -e
+  if [[ $rc -ne 0 ]]; then
+    updater_status failed "$tag" "$from" "Not installed: $tag is not in the hub's signed release list, or the list can't be read. Nothing was changed."
+    return 0
+  fi
+  set +e; ( cmd_update "$tag" --commit "$expected" ) >>"$log" 2>&1; rc=$?; set -e
+  now="$(basename "$(current)")"
+  if [[ $rc -eq 0 && "$now" == "$tag" ]]; then
+    updater_status success "$tag" "$from" "$tag is running."
+  else
+    msg="$(grep -E 'Refused|rolling back|Rolled back|did not become ready|Could not|failed' "$log" | tail -2 | tr '\n' ' ')"
+    updater_status failed "$tag" "$from" "Update failed; $now is running. ${msg:-See: sudo $SLUG logs}"
+  fi
+}
+
+# The release channel of a registry hub (R-401). Every entry names the commit its tag points at;
+# installs refuse a tag that resolves to anything else.
+tag_commit() {
+  local tag="$1" out
+  out="$(git ls-remote --tags "$REPO" "refs/tags/$tag" "refs/tags/$tag^{}")" || return 1
+  # Annotated tags: the peeled line (^{}) names the commit; lightweight tags have only the first line.
+  awk -v t="refs/tags/$tag" '$2 == t"^{}" {p=$1} $2 == t {l=$1} END {print (p != "" ? p : l)}' <<<"$out"
+}
+
+cmd_release() {
+  [[ "$HUB" == 1 ]] || die "Releases are published by a registry hub (install.sh --hub)."
+  local file="$LIB/releases.json" sub="${1:-list}"; shift || true
+  case "$sub" in
+    list) "$NODE" "$BASE/current/scripts/release-meta.js" list "$file" ;;
+    publish)
+      need_root release
+      local tag="${1:-}" commit; shift || true
+      [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || die "Usage: $SLUG release publish vX.Y.Z [options]"
+      commit="$(tag_commit "$tag")" || die "Could not read tags from $REPO"
+      [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "Tag $tag not found in $REPO"
+      "$NODE" "$BASE/current/scripts/release-meta.js" publish "$file" "$tag" --commit "$commit" "$@"
+      chmod 0644 "$file"
+      ok "signed and served within a minute at /api/v1/registry/releases" ;;
+    withdraw)
+      need_root release
+      "$NODE" "$BASE/current/scripts/release-meta.js" withdraw "$file" "${1:-}" ;;
+    *) die "$SLUG release list | publish vX.Y.Z [options] | withdraw vX.Y.Z" ;;
+  esac
+}
+
+cmd_uninstall() {
+  need_root uninstall
+  local keep=0 yes=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --keep-data) keep=1; shift ;;
+      --yes|-y) yes=1; shift ;;
+      *) die "unknown argument: $1" ;;
+    esac
+  done
+  echo "This removes XRPL TOOLS ($DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS}) from this server:"
+  echo "  services $SVC + $RSVC, nginx site, $BASE, the $SLUG command"
+  if [[ "$keep" == 1 ]]; then
+    echo "  kept: database $DB_NAME, $ETC (keys), $LIB, certificate, user $APP_USER"
+  else
+    echo "  and:  database $DB_NAME + its MySQL user, $ETC (keys), $LIB, the certificate, user $APP_USER"
+  fi
+  echo "  kept: backups in $BACKUPS, system packages (nginx, MySQL, Redis, certbot), firewall rules"
+  if [[ "$yes" != 1 ]]; then
+    [[ -r /dev/tty ]] || die "Not interactive: add --yes"
+    local answer=""
+    read -r -p "Type the domain ($DOMAIN) to confirm: " answer </dev/tty || true
+    [[ "$answer" == "$DOMAIN" ]] || die "Not confirmed. Nothing changed."
+  fi
+  if systemctl is-active --quiet mysql && [[ -d "$BASE/current" ]]; then
+    cmd_backup || warn "backup failed; continuing"
+  fi
+
+  systemctl disable --now "$SVC-updater.timer" "$SVC" "$RSVC" >/dev/null 2>&1 || true
+  rm -f "/etc/systemd/system/$SVC.service" "/etc/systemd/system/$RSVC.service" \
+        "/etc/systemd/system/$SVC-updater.service" "/etc/systemd/system/$SVC-updater.timer"
+  systemctl daemon-reload
+  ok "services removed"
+
+  local site="/etc/nginx/sites-available/$SLUG-$DOMAIN.conf" enabled="/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf"
+  if [[ -e "$enabled" || -e "$site" ]]; then
+    rm -f "$enabled"
+    if nginx -t >/dev/null 2>&1; then
+      rm -f "$site"; systemctl reload nginx
+      ok "nginx site removed"
+    else
+      ln -sfn "$site" "$enabled"
+      warn "nginx config test fails without our site (another config problem?): left it in place. Check: nginx -t"
+    fi
+  fi
+
+  if [[ "$keep" != 1 ]]; then
+    if [[ "$TLS" != none && -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
+      certbot delete --cert-name "$DOMAIN" --non-interactive >/dev/null 2>&1 && ok "certificate removed" || warn "certificate not removed: certbot delete --cert-name $DOMAIN"
+    fi
+    if systemctl is-active --quiet mysql; then
+      mysql -uroot -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; DROP USER IF EXISTS '$DB_NAME'@'localhost';" \
+        && ok "database and MySQL user removed" || warn "database not removed"
+    fi
+    rm -rf "$LIB" "$ACME_ROOT" "$ETC"
+    id "$APP_USER" >/dev/null 2>&1 && userdel "$APP_USER" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$BASE"
+  rm -f "/usr/local/bin/$SLUG" "/usr/local/bin/.$SLUG.new"
+  ok "XRPL TOOLS removed. Backups: $BACKUPS"
+}
+
+cmd_backup() {
+  need_root backup
+  local ts dir out
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"; dir="$(mktemp -d)"
+  install -d -m 0700 "$BACKUPS"
+  mysqldump -uroot --single-transaction --routines --triggers --no-tablespaces "$DB_NAME" > "$dir/$DB_NAME.sql"
+  cp -a "$ENV_FILE" "$CONF_FILE" "$dir/"
+  echo "$(basename "$(current)")" > "$dir/RELEASE"
+  # Work of the admin (and later the coding agent): never part of a release, so it must be in the backup.
+  [[ -d "$LIB/custom" ]] && tar -C "$LIB" -cf "$dir/custom.tar" custom
+  # A hub's published modules and release channel.
+  if [[ "${HUB:-0}" == 1 ]]; then
+    [[ -d "$LIB/repositories" ]] && tar -C "$LIB" -cf "$dir/repositories.tar" repositories
+    [[ -f "$LIB/releases.json" ]] && cp -a "$LIB/releases.json" "$dir/"
+  fi
+  out="$BACKUPS/$SLUG-$ts.tar.gz"
+  (umask 077; tar -C "$dir" -czf "$out" .)
+  rm -rf "$dir"
+  # keep the 10 newest
+  ls -1t "$BACKUPS"/"$SLUG"-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+  ok "backup: $out ($(du -h "$out" | cut -f1)). It contains secrets: keep it private."
+}
+
+# Commit a tag must have according to the hub's signed release list (R-402). Exit 3: not listed.
+release_commit() {
+  [[ -f "$BASE/current/scripts/release-check.js" ]] || return 1
+  (cd "$BASE/current" && as_app "$NODE" --dns-result-order=ipv4first scripts/release-check.js "$1")
+}
+
+cmd_update() {
+  need_root update
+  local tag="" source="" tmp commit="" signed=0 actual rc
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --source) source="${2:-}"; shift 2 ;;
+      --commit) commit="${2:-}"; shift 2; [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "--commit needs a full 40-character commit hash" ;;
+      --signed-only) signed=1; shift ;;
+      v*) tag="$1"; shift ;;
+      *) die "unknown argument: $1" ;;
+    esac
+  done
+  if [[ -z "$source" ]]; then
+    if [[ -z "$tag" ]]; then
+      # Newest final release; release candidates (vX.Y.Z-rc.N) only when asked for by name.
+      tag="$(git ls-remote --tags --refs "$REPO" 'v*' | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+      [[ -n "$tag" ]] || die "No release tags found in $REPO"
+    fi
+    [[ "$BASE/releases/$tag" == "$(current)" ]] && { ok "Already on $tag."; return 0; }
+    tmp="$(mktemp -d)"
+    # shellcheck disable=SC2064  # expanded on purpose: tmp is local and gone when the trap runs
+    trap "rm -rf '$tmp'" EXIT
+    # Only to get the new release's installer; it clones the tag again itself and records the commit.
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" "$REPO" "$tmp/src" || die "Could not fetch $tag"
+    # Nothing of the new release runs before its commit matches the hub's signed release list.
+    actual="$(git -C "$tmp/src" rev-parse HEAD)"
+    if [[ -z "$commit" ]]; then
+      set +e; commit="$(release_commit "$tag")"; rc=$?; set -e
+      if [[ $rc -ne 0 ]]; then
+        commit=""
+        [[ "$signed" == 1 ]] && die "Refused: $tag is not in the hub's signed release list (or the list can't be read)."
+        warn "$tag is not in the hub's signed release list (or the list can't be read). Installing it because you named it."
+      fi
+    fi
+    if [[ -n "$commit" ]]; then
+      [[ "$actual" == "$commit" ]] || die "Refused: $tag points at commit $actual, but the signed release list says $commit. The tag was moved or the repository changed."
+      ok "commit ${actual:0:12} matches the signed release list"
+    fi
+    echo "Updating to $tag"
+    cmd_backup
+    # The installer of the new release does the work (idempotent, health check, automatic rollback).
+    # It clones the tag again: --commit makes it check that clone too (releases since v0.3.0 know it).
+    local pin=()
+    grep -q -- '--commit)' "$tmp/src/install.sh" && pin=(--commit "$actual")
+    bash "$tmp/src/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" "${pin[@]}" --yes
+  else
+    [[ -f "$source/package.json" ]] || die "$source is not an XRPL TOOLS checkout"
+    [[ -n "$tag" ]] || tag="$(sed -n 's/^ *"version": *"\([^"]*\)".*/v\1/p' "$source/package.json" | head -1)"
+    [[ -n "$tag" ]] || die "No version in $source/package.json: pass the tag, e.g. update v1.2.3 --source $source"
+    echo "Updating from $source as $tag"
+    cmd_backup
+    bash "$source/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" --source "$source" --yes
+  fi
+}
+
+cmd_rollback() {
+  need_root rollback
+  [[ -n "${PREV_RELEASE:-}" && -d "$PREV_RELEASE" ]] || die "No previous release to roll back to."
+  local cur; cur="$(current)"
+  ln -sfn "$PREV_RELEASE" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
+  systemctl restart "$SVC"
+  sed -i -e "s#^CURRENT_RELEASE=.*#CURRENT_RELEASE=$PREV_RELEASE#" -e "s#^PREV_RELEASE=.*#PREV_RELEASE=$cur#" "$CONF_FILE"
+  sleep 3
+  health_line
+  ok "rolled back to $(basename "$PREV_RELEASE"). Database migrations are not undone (they only add)."
+}
+
+cmd_doctor() {
+  echo "Checking $DOMAIN …"
+  for s in "$SVC" "$RSVC" nginx mysql; do
+    systemctl is-active --quiet "$s" && ok "$s active" || bad "$s not active: journalctl -u $s -n 50"
+  done
+  local r; r="$(curl -s -m 8 "http://127.0.0.1:$PORT/readyz" || true)"
+  [[ "$r" == *'"ok":true'* ]] && ok "app ready" || bad "app not ready: $r"
+  [[ "$r" == *'"xrpl":{"ok":true'* ]] || warn "XRPL node not reachable: check Admin → Settings → XRPL node"
+  nginx -t >/dev/null 2>&1 && ok "nginx config valid" || bad "nginx config invalid: nginx -t"
+  [[ -L "/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf" ]] && ok "nginx site enabled" || bad "nginx site missing: re-run install.sh"
+  local perm; perm="$(stat -c '%a %U:%G' "$ENV_FILE")"
+  [[ "$perm" == "640 root:$APP_USER" ]] && ok "config permissions $perm" || bad "config permissions are $perm (want 640 root:$APP_USER)"
+  if [[ "$TLS" != none ]]; then
+    local d; d="$(cert_days)"
+    if [[ -z "$d" ]]; then bad "no certificate for $DOMAIN"; elif (( d < 14 )); then bad "certificate expires in $d days: certbot renew"; else ok "certificate valid for $d days"; fi
+    local ip; ip="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 {print $1}')"
+    [[ -n "$ip" ]] && ok "DNS $DOMAIN → $ip" || bad "DNS: $DOMAIN does not resolve"
+  fi
+  local free; free="$(df -Pm / | awk 'NR==2 {print $4}')"
+  (( free > 1000 )) && ok "disk: ${free} MB free" || bad "disk almost full: ${free} MB free"
+  if ufw status 2>/dev/null | grep -q "Status: active"; then ok "firewall active"; else warn "firewall (ufw) not active"; fi
+  [[ $FAILED -eq 0 ]] && ok "all good" || { echo "Some checks failed (see above)."; return 1; }
+}
+
+# All code is in functions and the last line exits: bash reads a script while it runs, and
+# `update` replaces this file. Nothing after this line is ever read.
+main() {
+  case "${1:-}" in
+    status) cmd_status ;;
+    logs) shift; cmd_logs "$@" ;;
+    doctor) cmd_doctor ;;
+    setup-code) cmd_setup_code ;;
+    backup) cmd_backup ;;
+    update) shift; cmd_update "$@" ;;
+    rollback) cmd_rollback ;;
+    hub-key) cmd_hub_key ;;
+    module) shift; cmd_module "$@" ;;
+    release) shift; cmd_release "$@" ;;
+    updater-run) cmd_updater_run ;;
+    uninstall) shift; cmd_uninstall "$@" ;;
+    restart) need_root restart; systemctl restart "$SVC"; sleep 3; health_line ;;
+    -h|--help|help|"") usage ;;
+    *) usage; exit 1 ;;
+  esac
+}
+main "$@"; exit $?

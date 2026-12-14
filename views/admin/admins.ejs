@@ -1,0 +1,44 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Admins</h1>
+    <% if (msg) { %><div class="notice <%= msgOk ? 'ok' : 'bad' %>"><%= msg %></div><% } %>
+    <section class="card">
+      <table>
+        <thead><tr><th>Wallet</th><th>Source</th><th>Since</th><th></th></tr></thead>
+        <tbody>
+        <% admins.env.forEach(function (a) { %>
+          <tr><td class="mono"><%= a.wallet_address %></td><td><span class="badge">server config</span></td><td class="muted">—</td><td class="muted small">remove in ADMIN_WALLETS</td></tr>
+        <% }) %>
+        <% admins.db.forEach(function (a) { %>
+          <tr>
+            <td class="mono"><%= a.wallet_address %><% if (a.wallet_address === owner.wallet_address) { %> <span class="badge ok">you</span><% } %></td>
+            <td><span class="badge">admin panel</span></td>
+            <td class="muted"><%= new Date(a.created_at).toISOString().slice(0, 10) %></td>
+            <td>
+              <form method="post" action="/admin/admins/remove">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input type="hidden" name="wallet" value="<%= a.wallet_address %>">
+                <button class="btn small danger" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </section>
+    <section class="card">
+      <h2>Add admin</h2>
+      <form method="post" action="/admin/admins/add" class="field" autocomplete="off">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label for="admin-wallet">XRPL address (r…)</label>
+        <input id="admin-wallet" name="wallet" class="mono" required maxlength="64" spellcheck="false">
+        <div class="help">The wallet gets admin the next time it connects (or right away if it is connected).</div>
+        <button class="btn primary" type="submit">Add admin</button>
+      </form>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer') %>

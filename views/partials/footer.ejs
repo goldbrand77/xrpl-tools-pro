@@ -1,0 +1,14 @@
+<%- include('connect_modal') %>
+<%# Core credit: part of the core layout on every page. Do not remove (see NOTICE). %>
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <p class="credit">Created with <span class="heart" role="img" aria-label="love">❤️</span> for the XRP Community · powered by <a href="https://xrpl.army" target="_blank" rel="noopener noreferrer">xrpl.army</a></p>
+    <p class="muted small"><%= app.name %><% if (locals.appVersion) { %> · v<%= appVersion %><% } %></p>
+  </div>
+</footer>
+<script src="/js/connect.js" type="module"></script>
+<% if (typeof scripts !== 'undefined') { scripts.forEach(function (s) { %>
+<script src="<%= s.src %>"<% if (s.module) { %> type="module"<% } %>></script>
+<% }) } %>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<aside class="side">
+  <a href="/admin" class="<%= path === '/admin' || path === '/admin/' ? 'active' : '' %>">Overview</a>
+  <a href="/admin/settings" class="<%= path === '/admin/settings' ? 'active' : '' %>">Settings</a>
+  <a href="/admin/modules" class="<%= path === '/admin/modules' ? 'active' : '' %>">Modules</a>
+  <a href="/admin/updates" class="<%= path === '/admin/updates' ? 'active' : '' %>">Updates</a>
+  <a href="/admin/admins" class="<%= path === '/admin/admins' ? 'active' : '' %>">Admins</a>
+  <a href="/admin/audit" class="<%= path === '/admin/audit' ? 'active' : '' %>">Audit log</a>
+  <div class="sep">Settings groups</div>
+  <a href="/admin/settings#xrpl">XRPL node</a>
+  <a href="/admin/settings#general">General</a>
+  <a href="/admin/settings#connect">Connect</a>
+  <a href="/admin/settings#xaman">Xaman</a>
+  <a href="/admin/settings#walletconnect">WalletConnect</a>
+  <a href="/admin/settings#webauthn">Passkey</a>
+  <a href="/admin/settings#vault">Passkey wallet</a>
+  <a href="/admin/settings#updates">Updates</a>
+  <a href="/admin/settings#modules">Modules</a>
+</aside>

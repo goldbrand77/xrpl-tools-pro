@@ -1,0 +1,37 @@
+---
+title: FAQ
+description: Short answers to common questions.
+group: Problems and questions
+---
+
+## Can the site move my funds?
+
+No. Every transaction needs your signature in your own wallet: Xaman, your WalletConnect wallet, or your passkey in this browser. The server never sees your seed or private key.
+
+## Can an admin recover my passkey wallet?
+
+No. Only your seed backup can. That is why the seed is shown once and you must write it down.
+
+## Why can't I send my whole balance?
+
+The XRP Ledger keeps a reserve on every account. It stays locked as long as the account exists. The Wallet page shows how much is available.
+
+## What is a destination tag?
+
+A number that tells a shared account (an exchange, for example) which customer a payment is for. If the receiver gives you one, always enter it.
+
+## What does the memo on my payments mean?
+
+Payments sent from this site carry the public memo *Sent with XRPL Tools by xrpl.army*. It is visible on the ledger and in explorers. It contains nothing about you.
+
+## Does the site cost anything?
+
+The site itself is free to use. Every XRPL transaction costs a tiny network fee (a fraction of a cent), paid to the network, not to the site.
+
+## Which network am I on?
+
+Mainnet unless a **testnet** or **devnet** badge appears next to the site name.
+
+## I found a security problem.
+
+Please tell the admins of this site, or report it at xrpl.army. Don't post details in public before it is fixed.

@@ -1,0 +1,36 @@
+[Unit]
+Description=XRPL TOOLS@INSTANCE@ root stack
+After=network-online.target mysql.service @SLUG@-redis.service
+Wants=network-online.target
+Requires=@SLUG@-redis.service
+
+[Service]
+User=@USER@
+Group=@USER@
+WorkingDirectory=@BASE@/current
+Environment=NODE_ENV=production
+Environment=ENV_FILE=@ENV_FILE@
+Environment=XT_CLI=@SLUG@
+ExecStart=@BASE@/node/bin/node --dns-result-order=ipv4first src/server.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+# Hardening: the app writes nothing to disk (data lives in MySQL and Redis), except update
+# requests for the root updater.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=@LIB@/updates
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

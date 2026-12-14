@@ -1,0 +1,8 @@
+# Secret scan config (CI). Default rules plus narrow exceptions for known false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Setting definitions: `key:` is the setting's name, not a secret"
+regexTarget = "line"
+regexes = ['''^\s*\{ key: "[a-z0-9_.]+", group: "[a-z0-9_]+"''']

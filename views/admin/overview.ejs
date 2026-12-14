@@ -1,0 +1,64 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Admin</h1>
+    <% if (welcome) { %><div class="notice ok">Setup finished: this wallet is now the admin. Next: check the XRPL node and add Xaman or WalletConnect keys under <a href="/admin/settings">Settings</a> if you want those logins.</div><% } %>
+    <% if (updates && updates.update && updates.update.target) { %><div class="notice <%= updates.update.security ? 'bad' : 'ok' %>">Update available: <span class="mono"><%= updates.update.target.tag %></span><%= updates.update.security ? ' (security fix)' : '' %>. <a href="/admin/updates">See what's new and update →</a></div><% } %>
+    <% if (maintenance) { %><div class="notice warn">Maintenance mode is on: only admins can log in.</div><% } %>
+    <div class="cards">
+      <div class="card"><div class="muted small">Users</div><div class="stat"><%= counts.users %></div></div>
+      <div class="card"><div class="muted small">Active sessions</div><div class="stat"><%= counts.sessions %></div></div>
+      <div class="card"><div class="muted small">Active passkeys</div><div class="stat"><%= counts.passkeys %></div></div>
+    </div>
+    <section class="card">
+      <div class="row"><h2>XRPL node</h2>
+        <% if (node.connected) { %><span class="badge ok"><%= node.mode %></span><% } else { %><span class="badge bad">disconnected</span><% } %>
+        <span class="badge"><%= network %></span>
+      </div>
+      <dl class="kv">
+        <dt>Connected to</dt><dd class="mono"><%= node.url || '—' %></dd>
+        <dt>Primary</dt><dd class="mono"><%= primaryUrl %></dd>
+        <dt>Fallback</dt><dd class="mono"><%= fallbackUrl || '—' %></dd>
+        <% if (node.connected) { %>
+          <dt>Server state</dt><dd><%= node.server_state %> · <%= String(node.build_version || '').startsWith('clio') ? node.build_version : 'rippled ' + node.build_version %></dd>
+          <dt>Validated ledger</dt><dd><%= node.validated_ledger %> (age <%= node.validated_ledger_age_s %> s)</dd>
+          <dt>Complete ledgers</dt><dd class="mono"><%= node.complete_ledgers %></dd>
+          <dt>Reserves</dt><dd><%= node.reserve_base_xrp %> XRP base · <%= node.reserve_inc_xrp %> XRP per object</dd>
+          <dt>Base fee</dt><dd><%= node.base_fee_xrp %> XRP</dd>
+          <dt>Latency</dt><dd><%= node.latency_ms %> ms</dd>
+        <% } %>
+        <% if (node.last_error) { %><dt>Last error</dt><dd class="bad"><%= node.last_error %></dd><% } %>
+      </dl>
+    </section>
+    <section class="card">
+      <h2>Login providers</h2>
+      <table>
+        <thead><tr><th>Provider</th><th>Enabled</th><th>Configured</th><th>Note</th></tr></thead>
+        <tbody>
+        <% providers.forEach(function (p) { %>
+          <tr>
+            <td><%= p.name %></td>
+            <td><span class="badge <%= p.enabled ? 'ok' : '' %>"><%= p.enabled ? 'on' : 'off' %></span></td>
+            <td><span class="badge <%= p.configured ? 'ok' : 'warn' %>"><%= p.configured ? 'yes' : 'missing' %></span></td>
+            <td class="muted mono"><%= p.note || '' %></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+      <p class="small"><a href="/admin/settings">Edit settings →</a></p>
+    </section>
+    <section class="card">
+      <h2>Recent admin changes</h2>
+      <% if (!audit.length) { %><p class="muted small">No changes yet.</p><% } else { %>
+      <table><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Setting</th></tr></thead><tbody>
+        <% audit.forEach(function (a) { %>
+          <tr><td><%= new Date(a.created_at).toISOString().replace('T', ' ').slice(0, 19) %></td><td class="mono"><%= a.account.slice(0, 8) %>…</td><td><%= a.action %></td><td class="mono"><%= a.setting_key || '' %></td></tr>
+        <% }) %>
+      </tbody></table>
+      <% } %>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -1,0 +1,56 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <div class="row"><h1>Modules</h1>
+      <form method="post" action="/admin/modules/refresh">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn small" type="submit">Refresh now</button>
+      </form>
+    </div>
+    <p class="muted small">Modules published by the registry hub. Installing modules comes in a later release.</p>
+    <% if (reg.lastError) { %>
+      <div class="notice <%= reg.modules.length ? 'warn' : 'bad' %>">
+        Could not update the list: <%= reg.lastError %>.<% if (reg.modules.length) { %> Showing the last verified list.<% } %>
+      </div>
+    <% } %>
+    <% if (!reg.sameUrl) { %><div class="notice warn">The registry URL changed. The list below is from the previous hub until the new one answers.</div><% } %>
+    <% if (!reg.modules.length && !reg.lastError) { %><p class="muted">The hub lists no modules yet.</p><% } %>
+    <div class="modules">
+      <% reg.modules.forEach(function (m) { %>
+        <div class="card">
+          <h3><%= m.name %></h3>
+          <div class="row">
+            <span class="badge <%= m.status === 'available' ? 'ok' : '' %>"><%= m.status === 'coming_soon' ? 'coming soon' : m.status %></span>
+            <span class="badge"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
+            <% if (m.version) { %><span class="badge mono">v<%= m.version %></span><% } %>
+          </div>
+          <% if (m.description) { %><p class="muted small"><%= m.description %></p><% } %>
+          <% if (m.repo) { %><a class="small" href="<%= m.repo %>" rel="noopener noreferrer" target="_blank">Repository →</a><% } %>
+        </div>
+      <% }) %>
+    </div>
+    <section class="card">
+      <dl class="kv small">
+        <dt>Registry</dt><dd class="mono"><%= reg.url %></dd>
+        <dt>Hub</dt><dd class="mono"><%= reg.hub || '—' %></dd>
+        <dt>Signed by key</dt><dd class="mono"><%= reg.keyId || '—' %></dd>
+        <dt>Issued</dt><dd><%= reg.issuedAt ? reg.issuedAt.replace('T', ' ').slice(0, 19) + ' UTC' : '—' %></dd>
+        <dt>Last fetched</dt><dd><%= reg.fetchedAt ? new Date(reg.fetchedAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'never' %></dd>
+      </dl>
+      <p class="small"><a href="/admin/settings#modules">Registry settings →</a></p>
+    </section>
+    <% if (hub) { %>
+    <section class="card">
+      <h2>This server is a registry hub</h2>
+      <p class="muted small">It publishes every folder in <span class="mono"><%= hub.repositoriesDir %></span> at <span class="mono">/api/v1/registry/modules</span>, signed with this key. Installations that use this hub need the public key (Admin → Settings → Modules → Registry public key).</p>
+      <dl class="kv small">
+        <dt>Public key</dt><dd class="mono" id="hub-public-key"><%= hub.publicKey %></dd>
+        <dt>Key id</dt><dd class="mono"><%= hub.keyId %></dd>
+      </dl>
+    </section>
+    <% } %>
+  </div>
+</main>
+<%- include('../partials/footer') %>

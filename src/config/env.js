@@ -1,0 +1,143 @@
+// Bootstrap configuration: only values that must exist before anyone can log in.
+// Everything else lives in the admin panel (see src/config/settings.js).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import { isValidClassicAddress } from "xrpl";
+
+export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const APP_VERSION = JSON.parse(fs.readFileSync(path.join(APP_ROOT, "package.json"), "utf8")).version;
+
+// Installed servers keep config in /etc/xrpl-tools/env (ENV_FILE); development uses ./.env.
+dotenv.config({ path: process.env.ENV_FILE || path.join(process.cwd(), ".env") });
+
+function str(name, fallback = "") {
+  const v = process.env[name];
+  return v === undefined || v === null ? fallback : String(v).trim();
+}
+
+function int(name, fallback) {
+  const raw = str(name, "");
+  if (raw === "") return fallback;
+  const n = Number(raw);
+  return Number.isInteger(n) ? n : NaN;
+}
+
+function decodeKey(raw) {
+  if (!raw) return null;
+  if (/^[0-9a-f]{64}$/i.test(raw)) return Buffer.from(raw, "hex");
+  try {
+    const b = Buffer.from(raw, "base64");
+    if (b.length === 32) return b;
+  } catch {}
+  return null;
+}
+
+export function loadEnv() {
+  const problems = [];
+  const nodeEnv = str("NODE_ENV", "development");
+  const isProd = nodeEnv === "production";
+  const isTest = nodeEnv === "test";
+
+  const port = int("PORT", 5890);
+  // Installed servers listen on 127.0.0.1 behind nginx (install.sh sets BIND_HOST); dev listens everywhere.
+  const bindHost = str("BIND_HOST", "");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push("PORT must be an integer 1-65535");
+
+  const publicUrl = str("PUBLIC_URL", `http://localhost:${Number.isInteger(port) ? port : 5890}`).replace(/\/+$/, "");
+  let publicOrigin = "";
+  let publicHost = "";
+  try {
+    const u = new URL(publicUrl);
+    if (!/^https?:$/.test(u.protocol)) throw new Error("protocol");
+    publicOrigin = u.origin;
+    publicHost = u.hostname;
+    // ALLOW_HTTP_PUBLIC_URL=1 is only for installer test runs without TLS (install.sh --no-tls).
+    if (isProd && u.protocol !== "https:" && !/^(1|true|yes)$/i.test(str("ALLOW_HTTP_PUBLIC_URL", ""))) {
+      problems.push("PUBLIC_URL must use https in production");
+    }
+  } catch {
+    problems.push("PUBLIC_URL must be an absolute http(s) URL");
+  }
+
+  const mysql = {
+    host: str("MYSQL_HOST", "127.0.0.1"),
+    port: int("MYSQL_PORT", 3306),
+    user: str("MYSQL_USER", ""),
+    password: str("MYSQL_PASSWORD", ""),
+    database: str("MYSQL_DB", "xrpl_tools"),
+    socketPath: str("MYSQL_SOCKET", "")
+  };
+  if (!mysql.user) problems.push("MYSQL_USER is required");
+  if (!Number.isInteger(mysql.port)) problems.push("MYSQL_PORT must be an integer");
+  if (!/^[A-Za-z0-9_]+$/.test(mysql.database)) problems.push("MYSQL_DB must be letters, digits or _");
+
+  const redisUrl = str("REDIS_URL", "redis://127.0.0.1:6379/0");
+  if (!/^(rediss?:\/\/|unix:\/\/\/)/.test(redisUrl)) problems.push("REDIS_URL must start with redis://, rediss:// or unix:///");
+  const redisPrefix = str("REDIS_PREFIX", "xt:");
+
+  const sessionSecret = str("SESSION_SECRET", "");
+  if (sessionSecret.length < 32) problems.push("SESSION_SECRET must be at least 32 characters");
+
+  const settingsKey = decodeKey(str("SETTINGS_ENC_KEY", ""));
+  if (!settingsKey) problems.push("SETTINGS_ENC_KEY must be 32 bytes (64 hex chars or base64)");
+
+  const adminWalletsRaw = str("ADMIN_WALLETS", "");
+  const adminWallets = adminWalletsRaw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+  for (const w of adminWallets) {
+    if (!isValidClassicAddress(w)) problems.push(`ADMIN_WALLETS contains an invalid XRPL address: ${w}`);
+  }
+  // No ADMIN_WALLETS is fine: the first admin is claimed in the setup wizard (/setup).
+
+  const registryHub = /^(1|true|yes)$/i.test(str("REGISTRY_HUB", ""));
+  const registrySigningKey = str("REGISTRY_SIGNING_KEY", "");
+  if (registryHub && !registrySigningKey) problems.push("REGISTRY_SIGNING_KEY is required when REGISTRY_HUB=1 (run: npm run registry:keygen)");
+  const repositoriesDir = path.resolve(str("REPOSITORIES_DIR", path.join(APP_ROOT, "repositories")));
+
+  return {
+    problems,
+    env: Object.freeze({
+      nodeEnv,
+      isProd,
+      isTest,
+      port,
+      bindHost,
+      publicUrl,
+      publicOrigin,
+      publicHost,
+      mysql: Object.freeze(mysql),
+      redisUrl,
+      redisPrefix,
+      sessionSecret,
+      settingsKey,
+      adminWallets: Object.freeze(adminWallets),
+      registryHub,
+      registrySigningKey,
+      repositoriesDir,
+      version: APP_VERSION,
+      logLevel: str("LOG_LEVEL", isTest ? "silent" : "info"),
+      trustProxy: str("TRUST_PROXY", "loopback")
+    })
+  };
+}
+
+let cached = null;
+export function getEnv() {
+  if (cached) return cached;
+  const { problems, env } = loadEnv();
+  if (problems.length) {
+    const msg = ["Configuration problems (fix .env, see .env.example):", ...problems.map((p) => `  - ${p}`)].join("\n");
+    const err = new Error(msg);
+    err.code = "CONFIG_INVALID";
+    err.problems = problems;
+    throw err;
+  }
+  cached = env;
+  return env;
+}
+
+// Tests swap env between runs.
+export function resetEnvCache() {
+  cached = null;
+}

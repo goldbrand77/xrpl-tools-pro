@@ -1,0 +1,557 @@
+#!/usr/bin/env bash
+# XRPL TOOLS installer: sets up the root stack on a fresh or shared Ubuntu 22.04 / 24.04 server.
+#
+#   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.3.0/install.sh -o install.sh
+#   sha256sum install.sh        # compare with install.sh.sha256 of the release
+#   sudo bash install.sh --domain tools.example.com --email you@example.com
+#
+# Safe to run again: it keeps secrets and data, repairs what is missing and switches releases with a
+# health check (automatic rollback). It only adds its own pieces and never changes other apps:
+# private Node runtime, own systemd services, own Redis on a Unix socket, own MySQL database and user,
+# own nginx site, firewall rules only added. Docs: docs/INSTALL.md.
+set -Eeuo pipefail
+
+XT_INSTALLER_VERSION="0.3.0"
+DEFAULT_VERSION="v0.3.0"
+DEFAULT_REPO="https://github.com/goldbrand77/xrpl-tools-pro.git"
+NODE_VERSION="24.24.0"
+NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
+
+LIB="/var/lib/xrpl-tools"   # for --help; the real paths are set after the options (they depend on --instance)
+
+DOMAIN=""; EMAIL=""; VERSION=""; REPO=""; SOURCE=""; COMMIT=""; XRPL_NODE=""; EXTRA_DOMAINS=""; PORT=""; INSTANCE=""
+TLS="letsencrypt"; STAGING=0; SKIP_DNS=0; FIREWALL=1; ASSUME_YES=0; HUB=0; PUBLIC_PORT=""
+
+# --- output ---------------------------------------------------------------------------------------
+if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
+step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
+info() { printf '    %s\n' "$*"; }
+ok()   { printf '    %s✔%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '    %s!%s %s\n' "$Y" "$N" "$*" >&2; }
+die()  { printf '\n%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+on_err() { # once, and only for the main shell (not for failures inside $(...) that are handled)
+  local rc=$? line=$1
+  [[ $BASH_SUBSHELL -eq 0 && -z "${ERR_SHOWN:-}" ]] || return 0
+  ERR_SHOWN=1
+  printf '\n%s✘ install.sh failed at line %s (exit %s). Fix the cause and run it again: it is safe to re-run.%s\n' "$R" "$line" "$rc" "$N" >&2
+}
+trap 'on_err $LINENO' ERR
+
+usage() {
+  cat <<EOF
+XRPL TOOLS installer $XT_INSTALLER_VERSION
+
+Usage: sudo bash install.sh --domain <name> --email <address> [options]
+
+  --domain NAME          Domain for the site (DNS A/AAAA record must point to this server)
+  --email ADDRESS        Contact for Let's Encrypt expiry notices
+  --version TAG          Release to install (default $DEFAULT_VERSION)
+  --repo URL             Git repository (default $DEFAULT_REPO)
+  --source DIR           Install from a local copy instead of git (testing, offline)
+  --commit HASH          Refuse the release unless its tag points at this commit (used by updates)
+  --xrpl-node URL        Primary XRPL node (default wss://s2.ripple.com; change later in the admin panel)
+  --extra-domain NAME    Another name served by the same site (repeatable), e.g. a registry hub name
+  --hub                  Registry hub mode: publish the signed module list of $LIB/repositories
+  --no-tls               HTTP only (test VMs). Never on a public server.
+  --public-port PORT     With --no-tls: public port in PUBLIC_URL (test VMs behind port forwarding)
+  --staging              Let's Encrypt staging certificates (tests)
+  --skip-dns-check       Don't check that the domain points to this server
+  --no-firewall          Don't touch ufw
+  --port PORT            Local app port (default 5890)
+  --instance NAME        A further, separate install on the same server (e.g. staging): own user,
+                         folders, database, services and command (xrpl-tools-NAME). Needs --port.
+  --yes                  No questions; fail if something is missing
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --domain) DOMAIN="${2:-}"; shift 2 ;;
+    --email) EMAIL="${2:-}"; shift 2 ;;
+    --version) VERSION="${2:-}"; shift 2 ;;
+    --repo) REPO="${2:-}"; shift 2 ;;
+    --source) SOURCE="${2:-}"; shift 2 ;;
+    --commit) COMMIT="${2:-}"; shift 2 ;;
+    --xrpl-node) XRPL_NODE="${2:-}"; shift 2 ;;
+    --extra-domain) EXTRA_DOMAINS="${EXTRA_DOMAINS:+$EXTRA_DOMAINS }${2:-}"; shift 2 ;;
+    --hub) HUB=1; shift ;;
+    --no-tls) TLS="none"; shift ;;
+    --public-port) PUBLIC_PORT="${2:-}"; shift 2 ;;
+    --staging) STAGING=1; shift ;;
+    --skip-dns-check) SKIP_DNS=1; shift ;;
+    --no-firewall) FIREWALL=0; shift ;;
+    --port) PORT="${2:-}"; shift 2 ;;
+    --instance) INSTANCE="${2:-}"; shift 2 ;;
+    --yes|-y) ASSUME_YES=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; die "Unknown option: $1" ;;
+  esac
+done
+
+# Names of this install. The default install keeps the plain names; --instance NAME gets its own set.
+[[ -z "$INSTANCE" || "$INSTANCE" =~ ^[a-z][a-z0-9]{0,15}$ ]] || die "--instance: 1-16 lower case letters or digits, starting with a letter"
+SLUG="xrpl-tools${INSTANCE:+-$INSTANCE}"
+APP_USER="xrpltools${INSTANCE:+-$INSTANCE}"
+BASE="/opt/$SLUG"
+ETC="/etc/$SLUG"
+ENV_FILE="$ETC/env"
+CONF_FILE="$ETC/install.conf"
+LIB="/var/lib/$SLUG"
+BACKUPS="/var/backups/$SLUG"
+ACME_ROOT="/var/www/$SLUG-acme"
+REDIS_SOCK="/run/$SLUG-redis/redis.sock"
+DB_NAME="xrpl_tools${INSTANCE:+_$INSTANCE}"
+DB_USER="$DB_NAME"
+SVC="$SLUG"
+RSVC="$SLUG-redis"
+CLI="/usr/local/bin/$SLUG"
+
+# Previous install: its settings are the defaults for this run (flags win).
+PREV_RELEASE=""; CURRENT_RELEASE=""
+if [[ -f "$CONF_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE" | sed 's/^/CONF_/')
+  DOMAIN="${DOMAIN:-${CONF_DOMAIN:-}}"; EMAIL="${EMAIL:-${CONF_EMAIL:-}}"; REPO="${REPO:-${CONF_REPO:-}}"
+  EXTRA_DOMAINS="${EXTRA_DOMAINS:-${CONF_EXTRA_DOMAINS:-}}"; PUBLIC_PORT="${PUBLIC_PORT:-${CONF_PUBLIC_PORT:-}}"
+  [[ "$HUB" == 1 ]] || HUB="${CONF_HUB:-0}"
+  [[ "$TLS" == "none" ]] || TLS="${CONF_TLS:-$TLS}"
+  CURRENT_RELEASE="${CONF_CURRENT_RELEASE:-}"; PREV_RELEASE="${CONF_PREV_RELEASE:-}"
+  PORT="${PORT:-${CONF_PORT:-}}"
+fi
+if [[ -z "$PORT" ]]; then
+  [[ -z "$INSTANCE" ]] || die "--instance needs its own --port (the default install uses 5890)"
+  PORT=5890
+fi
+REPO="${REPO:-$DEFAULT_REPO}"
+# Never downgrade by accident: without --version a rerun keeps a newer installed release.
+INSTALLED_VERSION="$(basename "${CURRENT_RELEASE:-}")"
+[[ "$INSTALLED_VERSION" =~ ^v[0-9] ]] || INSTALLED_VERSION=""
+# Newer of two versions; a release candidate is older than its release (v1.2.3-rc.1 < v1.2.3).
+newest() { printf '%s\n%s\n' "${1/-rc./~rc.}" "${2/-rc./~rc.}" | sort -V | tail -1 | sed 's/~rc\./-rc./'; }
+if [[ -z "$VERSION" ]]; then
+  VERSION="$DEFAULT_VERSION"
+  if [[ -n "$INSTALLED_VERSION" && "$(newest "$INSTALLED_VERSION" "$DEFAULT_VERSION")" == "$INSTALLED_VERSION" ]]; then
+    VERSION="$INSTALLED_VERSION"
+  fi
+elif [[ -n "$INSTALLED_VERSION" && "$VERSION" != "$INSTALLED_VERSION" && "$(newest "$INSTALLED_VERSION" "$VERSION")" == "$INSTALLED_VERSION" ]]; then
+  warn "Downgrade: $INSTALLED_VERSION is installed, you asked for $VERSION. Database changes of newer releases stay."
+  if [[ "$ASSUME_YES" != 1 && -r /dev/tty ]]; then
+    read -r -p "    Continue? [y/N] " ans </dev/tty || true
+    [[ "$ans" =~ ^[Yy] ]] || die "Stopped. Nothing changed."
+  fi
+fi
+
+ask() { # ask VAR "question"
+  local var="$1" q="$2" ans=""
+  [[ -n "${!var}" ]] && return 0
+  [[ "$ASSUME_YES" == 1 || ! -r /dev/tty ]] && die "Missing $q (use the flag, see --help)"
+  read -r -p "    $q: " ans </dev/tty || true
+  printf -v "$var" '%s' "$ans"
+}
+
+# --- preflight -------------------------------------------------------------------------------------
+step "Checking this server"
+[[ $EUID -eq 0 ]] || die "Run as root: sudo bash install.sh ..."
+# Read os-release in a subshell: it defines VERSION, which would overwrite ours.
+OS_ID="$(. /etc/os-release && echo "${ID:-}")"; OS_VER="$(. /etc/os-release && echo "${VERSION_ID:-}")"
+OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-unknown}")"
+[[ "$OS_ID" == "ubuntu" && ( "$OS_VER" == "22.04" || "$OS_VER" == "24.04" ) ]] \
+  || die "Supported: Ubuntu 22.04 and 24.04. This is $OS_NAME."
+[[ "$(uname -m)" == "x86_64" ]] || die "Supported: x86_64. This is $(uname -m)."
+ok "$OS_NAME, $(uname -m)"
+
+ask DOMAIN "Domain (e.g. tools.example.com)"
+DOMAIN="${DOMAIN,,}"
+NAME_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+if [[ "$TLS" == "none" ]]; then
+  [[ "$DOMAIN" =~ $NAME_RE || "$DOMAIN" == "localhost" ]] || die "Not a valid domain: $DOMAIN"
+else
+  [[ "$DOMAIN" =~ $NAME_RE ]] || die "Not a valid domain: $DOMAIN"
+  # certbot reuses an existing account (e.g. a server that already has certificates): then no e-mail is needed.
+  LE_ACCOUNT=0
+  compgen -G "/etc/letsencrypt/accounts/acme-v02.api.letsencrypt.org/directory/*" >/dev/null && LE_ACCOUNT=1
+  [[ "$LE_ACCOUNT" == 1 ]] || ask EMAIL "E-mail for Let's Encrypt notices"
+  [[ -z "$EMAIL" && "$LE_ACCOUNT" == 1 ]] || [[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "Not a valid e-mail address: $EMAIL"
+fi
+for d in $EXTRA_DOMAINS; do [[ "$d" =~ $NAME_RE ]] || die "Not a valid domain: $d"; done
+[[ "$PORT" =~ ^[0-9]+$ && "$PORT" -ge 1024 && "$PORT" -le 65535 ]] || die "--port must be 1024-65535"
+[[ -z "$PUBLIC_PORT" || "$PUBLIC_PORT" =~ ^[0-9]+$ ]] || die "--public-port must be a number"
+[[ -z "$SOURCE" || -f "$SOURCE/package.json" ]] || die "--source $SOURCE is not an XRPL TOOLS checkout"
+[[ -z "$COMMIT" || "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "--commit needs a full 40-character commit hash"
+[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$ ]] || die "--version must look like v1.2.3"
+
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+disk_mb=$(df -Pm / | awk 'NR==2 {print $4}')
+(( disk_mb >= 3000 )) || die "Need at least 3 GB free disk space on /, found ${disk_mb} MB."
+ok "${mem_mb} MB RAM, ${disk_mb} MB free disk"
+
+if [[ -f "$ENV_FILE" ]]; then
+  FRESH=0; info "Existing install found: repairing / updating it (data and secrets are kept)."
+else
+  FRESH=1
+fi
+
+port_owner() { { ss -Hltnp "sport = :$1" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2; } || true; }
+for p in 80 443; do
+  o="$(port_owner "$p")"
+  [[ -z "$o" || "$o" == "nginx" ]] || die "Port $p is used by '$o'. This installer needs nginx on 80/443."
+done
+o="$(port_owner "$PORT")"
+[[ -z "$o" || "$FRESH" == 0 ]] || die "Port $PORT is already in use by '$o'. Pick another with --port."
+
+# --- packages --------------------------------------------------------------------------------------
+step "Installing missing system packages"
+export DEBIAN_FRONTEND=noninteractive
+need=()
+command -v nginx >/dev/null || need+=(nginx)
+command -v curl >/dev/null || need+=(curl)
+command -v git >/dev/null || need+=(git)
+command -v xz >/dev/null || need+=(xz-utils)
+command -v openssl >/dev/null || need+=(openssl)
+[[ "$TLS" == "letsencrypt" ]] && ! command -v certbot >/dev/null && need+=(certbot)
+[[ "$FIREWALL" == 1 ]] && ! command -v ufw >/dev/null && need+=(ufw)
+MYSQL_INSTALLED_BY_US=0; REDIS_INSTALLED_BY_US=0
+if ! command -v mysqld >/dev/null; then need+=(mysql-server); MYSQL_INSTALLED_BY_US=1; fi
+if ! command -v redis-server >/dev/null; then need+=(redis-server); REDIS_INSTALLED_BY_US=1; fi
+if ((${#need[@]})); then
+  info "apt install ${need[*]}"
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends "${need[@]}" >/dev/null
+  ok "installed ${need[*]}"
+else
+  ok "nothing missing"
+fi
+# We only need the redis-server binary; our instance runs on a Unix socket. Stop the default 6379
+# instance only if we just installed it (an existing Redis belongs to someone else).
+if [[ "$REDIS_INSTALLED_BY_US" == 1 ]] && systemctl is-enabled --quiet redis-server 2>/dev/null; then
+  systemctl disable --now redis-server >/dev/null 2>&1 || true
+  info "default redis-server (6379) disabled: not needed"
+fi
+
+mysqld --version 2>/dev/null | grep -qi mariadb && die "MariaDB is not supported (MySQL 8 is required)."
+mysql_major=$(mysqld --version | grep -oE 'Ver [0-9]+' | grep -oE '[0-9]+' || echo 0)
+(( mysql_major >= 8 )) || die "MySQL 8 or newer is required (found $(mysqld --version))."
+if [[ "$MYSQL_INSTALLED_BY_US" == 1 ]]; then systemctl enable --now mysql >/dev/null 2>&1; fi
+mysql -uroot -N -e "SELECT 1" >/dev/null 2>&1 \
+  || die "Can't log in to MySQL as root over the local socket. Configure /root/.my.cnf with admin credentials and run again."
+ok "MySQL $(mysql -uroot -N -e 'SELECT VERSION()')"
+MYSQL_SOCK="$(mysql -uroot -N -e 'SELECT @@socket')"
+[[ -S "$MYSQL_SOCK" ]] || die "MySQL socket $MYSQL_SOCK not found."
+systemctl is-active --quiet nginx || systemctl enable --now nginx >/dev/null 2>&1
+ok "nginx $(nginx -v 2>&1 | sed -n 's#.*nginx/\([0-9.]*\).*#\1#p')"
+
+# --- user, directories, Node runtime ---------------------------------------------------------------
+step "Preparing user, directories and Node.js $NODE_VERSION"
+if ! id "$APP_USER" >/dev/null 2>&1; then
+  useradd --system --home-dir "$LIB" --no-create-home --shell /usr/sbin/nologin "$APP_USER"
+  ok "user $APP_USER created"
+fi
+install -d -m 0755 "$BASE" "$BASE/releases"
+install -d -m 0750 -o root -g "$APP_USER" "$ETC"
+install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$LIB" "$LIB/redis"
+# Read-only for the app: the hub admin adds module folders (sudo mkdir).
+install -d -m 0755 -o root -g root "$LIB/repositories"
+# Update requests: written by the app, read by the root updater. Its status lives in a root-owned folder
+# outside $LIB (which the app owns), so the app can't swap it for a link.
+install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$LIB/updates" "$LIB/updates/request"
+install -d -m 0750 -o root -g "$APP_USER" "$BASE/updater"
+# Custom work (R-405): pages, assets and styles the admin or the coding agent makes. Outside the release
+# folders, so updates never touch it; included in every backup.
+install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$LIB/custom"
+install -d -m 0700 "$BACKUPS"
+install -d -m 0755 "$ACME_ROOT"
+
+NODE_DIR="$BASE/node-v$NODE_VERSION"
+if [[ ! -x "$NODE_DIR/bin/node" ]]; then
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz" -o "$tmp/node.tar.xz"
+  echo "$NODE_SHA256_X64  $tmp/node.tar.xz" | sha256sum -c --quiet - || die "Node.js download failed its checksum."
+  mkdir -p "$NODE_DIR"
+  tar -xJf "$tmp/node.tar.xz" -C "$NODE_DIR" --strip-components=1
+  rm -rf "$tmp"
+  ok "Node.js $NODE_VERSION installed (checksum verified)"
+fi
+ln -sfn "$NODE_DIR" "$BASE/node"
+NODE="$BASE/node/bin/node"
+export PATH="$BASE/node/bin:$PATH"
+
+# --- release ---------------------------------------------------------------------------------------
+step "Fetching XRPL TOOLS $VERSION"
+REL="$BASE/releases/$VERSION"
+# A release folder from earlier counts only when it was built from the expected commit.
+if [[ -f "$REL/.install-complete" && -z "$SOURCE" && -n "$COMMIT" && "$(cut -d' ' -f4 "$REL/RELEASE" 2>/dev/null)" != "$COMMIT" ]]; then
+  rm -f "$REL/.install-complete"
+fi
+if [[ -f "$REL/.install-complete" && -z "$SOURCE" ]]; then
+  ok "release $VERSION already present"
+else
+  rm -rf "$REL.tmp"; mkdir -p "$REL.tmp"
+  if [[ -n "$SOURCE" ]]; then
+    tar -C "$SOURCE" --exclude=./node_modules --exclude=./.git --exclude=./.env --exclude=./.dev \
+        --exclude=./repositories --exclude=./releases.json --exclude=./coverage -cf - . | tar -C "$REL.tmp" -xf -
+    echo "source $SOURCE $(date -u +%FT%TZ)" > "$REL.tmp/RELEASE"
+  else
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$VERSION" "$REPO" "$REL.tmp" \
+      || die "Could not fetch $VERSION from $REPO."
+    if [[ -n "$COMMIT" && "$(git -C "$REL.tmp" rev-parse HEAD)" != "$COMMIT" ]]; then
+      rm -rf "$REL.tmp"
+      die "Refused: $VERSION in $REPO is not commit $COMMIT (the tag moved). Nothing was changed."
+    fi
+    echo "git $REPO $VERSION $(git -C "$REL.tmp" rev-parse HEAD)" > "$REL.tmp/RELEASE"
+    rm -rf "$REL.tmp/.git"
+  fi
+  # Dependencies without install scripts (none of the runtime packages needs one).
+  (cd "$REL.tmp" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=error >/dev/null) \
+    || die "npm ci failed (network to registry.npmjs.org?)"
+  chown -R root:root "$REL.tmp"; chmod -R go-w "$REL.tmp"
+  touch "$REL.tmp/.install-complete"
+  rm -rf "$REL"; mv "$REL.tmp" "$REL"
+  ok "release ready in $REL ($(cut -d' ' -f1,3- "$REL/RELEASE"))"
+fi
+
+# --- configuration ---------------------------------------------------------------------------------
+step "Writing configuration"
+env_get() { [[ -f "$ENV_FILE" ]] && grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- || true; }
+env_set() { # env_set KEY VALUE (keeps the file, replaces or appends one line)
+  local tmpf; tmpf="$(mktemp "$ETC/.env.XXXXXX")"
+  { [[ -f "$ENV_FILE" ]] && grep -vE "^$1=" "$ENV_FILE" || true; printf '%s=%s\n' "$1" "$2"; } > "$tmpf"
+  chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv "$tmpf" "$ENV_FILE"
+}
+if [[ "$TLS" == "none" ]]; then
+  PUBLIC_URL="http://$DOMAIN${PUBLIC_PORT:+:$PUBLIC_PORT}"
+else
+  PUBLIC_URL="https://$DOMAIN"
+fi
+[[ -n "$(env_get SESSION_SECRET)" ]] || env_set SESSION_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
+[[ -n "$(env_get SETTINGS_ENC_KEY)" ]] || env_set SETTINGS_ENC_KEY "$(openssl rand -hex 32)"
+# The password must pass MySQL's validate_password policy where it is on (upper, lower, digit, symbol).
+# A stored password is only kept once the MySQL user exists (an earlier run may have failed before that).
+DB_PASS="$(env_get MYSQL_PASSWORD)"
+db_user_exists=$(mysql -uroot -N -e "SELECT COUNT(*) FROM mysql.user WHERE user='$DB_USER' AND host='localhost'")
+if [[ -z "$DB_PASS" || "$db_user_exists" != 1 ]]; then DB_PASS="Xt9-$(openssl rand -hex 24)"; fi
+env_set NODE_ENV production
+env_set PORT "$PORT"
+env_set BIND_HOST 127.0.0.1
+env_set PUBLIC_URL "$PUBLIC_URL"
+env_set TRUST_PROXY loopback
+env_set MYSQL_SOCKET "$MYSQL_SOCK"
+env_set MYSQL_HOST localhost
+env_set MYSQL_PORT 3306
+env_set MYSQL_USER "$DB_USER"
+env_set MYSQL_PASSWORD "$DB_PASS"
+env_set MYSQL_DB "$DB_NAME"
+env_set REDIS_URL "unix://$REDIS_SOCK?db=0"
+env_set REDIS_PREFIX "xt:"
+env_set REPOSITORIES_DIR "$LIB/repositories"
+env_set UPDATES_DIR "$LIB/updates"
+env_set UPDATER_STATUS_DIR "$BASE/updater"
+if [[ "$TLS" == "none" ]]; then env_set ALLOW_HTTP_PUBLIC_URL 1; else env_set ALLOW_HTTP_PUBLIC_URL 0; fi
+[[ -n "$XRPL_NODE" ]] && env_set XRPL_NODE_PRIMARY "$XRPL_NODE"
+if [[ "$HUB" == 1 ]]; then
+  env_set REGISTRY_HUB 1
+  if [[ -z "$(env_get REGISTRY_SIGNING_KEY)" ]]; then
+    env_set REGISTRY_SIGNING_KEY "$("$NODE" "$REL/scripts/registry-keygen.js" --env | cut -d= -f2-)"
+    ok "registry signing key created"
+  fi
+fi
+ok "$ENV_FILE (secrets kept on re-run, readable only by root and $APP_USER)"
+# Saved answers, so a rerun (also after a failed first run) needs no flags.
+write_conf() {
+  cat > "$CONF_FILE" <<EOF
+# Written by install.sh $XT_INSTALLER_VERSION on $(date -u +%FT%TZ). Used by re-runs and xrpl-tools update.
+DOMAIN=$DOMAIN
+EMAIL=$EMAIL
+REPO=$REPO
+EXTRA_DOMAINS="$EXTRA_DOMAINS"
+TLS=$TLS
+HUB=$HUB
+PORT=$PORT
+PUBLIC_PORT=$PUBLIC_PORT
+CURRENT_RELEASE=$CURRENT_RELEASE
+PREV_RELEASE=$PREV_RELEASE
+EOF
+  chmod 0640 "$CONF_FILE"; chown root:"$APP_USER" "$CONF_FILE"
+}
+write_conf
+
+# --- MySQL -----------------------------------------------------------------------------------------
+step "Preparing the database"
+db_exists=$(mysql -uroot -N -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$DB_NAME'")
+if [[ "$db_exists" == 1 && "$FRESH" == 1 ]]; then
+  die "A database named $DB_NAME already exists but this server has no XRPL TOOLS config. Not touching it."
+fi
+mysql -uroot <<SQL
+CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASS';
+ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASS';
+GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+ok "database $DB_NAME, user $DB_USER@localhost over the local socket (rights on this database only)"
+
+# --- systemd services ------------------------------------------------------------------------------
+step "Installing services"
+REDIS_BIN="$(command -v redis-server)"
+sed -e "s#@LIB@#$LIB#g" -e "s#@REDIS_SOCK@#$REDIS_SOCK#g" "$REL/deploy/redis.conf" > "$ETC/redis.conf"
+chown root:"$APP_USER" "$ETC/redis.conf"; chmod 0640 "$ETC/redis.conf"
+unit() { sed -e "s#@LIB@#$LIB#g" -e "s#@REDIS_BIN@#$REDIS_BIN#g" -e "s#@ETC@#$ETC#g" -e "s#@USER@#$APP_USER#g" -e "s#@BASE@#$BASE#g" \
+  -e "s#@ENV_FILE@#$ENV_FILE#g" -e "s#@SLUG@#$SLUG#g" -e "s#@INSTANCE@#${INSTANCE:+ ($INSTANCE)}#g" "$REL/deploy/systemd/$1"; }
+unit xrpl-tools-redis.service > "/etc/systemd/system/$RSVC.service"
+unit xrpl-tools.service > "/etc/systemd/system/$SVC.service"
+unit xrpl-tools-updater.service > "/etc/systemd/system/$SVC-updater.service"
+unit xrpl-tools-updater.timer > "/etc/systemd/system/$SVC-updater.timer"
+systemctl daemon-reload
+systemctl enable --now "$RSVC" >/dev/null 2>&1
+systemctl restart "$RSVC"
+for _ in $(seq 1 20); do [[ -S "$REDIS_SOCK" ]] && break; sleep 0.5; done
+[[ -S "$REDIS_SOCK" ]] || die "Redis did not start: journalctl -u $RSVC"
+ok "$RSVC (socket $REDIS_SOCK)"
+
+as_app() { runuser -u "$APP_USER" -- env ENV_FILE="$ENV_FILE" NODE_ENV=production "$@"; }
+
+step "Running database migrations"
+(cd "$REL" && as_app "$NODE" --dns-result-order=ipv4first src/db/migrate.js)
+
+wait_ready() { # wait_ready SECONDS -> 0 when /readyz says MySQL+Redis+migrations are fine
+  local deadline=$(( $(date +%s) + $1 )) body=""
+  while (( $(date +%s) < deadline )); do
+    body="$(curl -s -m 5 "http://127.0.0.1:$PORT/readyz" || true)"
+    if [[ "$body" == *'"mysql":{"ok":true'* && "$body" == *'"redis":{"ok":true'* ]]; then
+      [[ "$body" == *'"xrpl":{"ok":true'* ]] || warn "XRPL node not reachable yet (the app keeps retrying): $XRPL_NODE"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "$body" >&2
+  return 1
+}
+
+step "Starting XRPL TOOLS $VERSION"
+TARGET="$(readlink -f "$BASE/current" 2>/dev/null || true)"
+ln -sfn "$REL" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
+systemctl enable "$SVC" >/dev/null 2>&1
+systemctl restart "$SVC"
+if wait_ready 90; then
+  ok "running: $(curl -s "http://127.0.0.1:$PORT/healthz")"
+  if [[ -n "$TARGET" && "$TARGET" != "$REL" ]]; then PREV_RELEASE="$TARGET"; fi
+  CURRENT_RELEASE="$REL"
+else
+  if [[ -n "$TARGET" && "$TARGET" != "$REL" && -d "$TARGET" ]]; then
+    warn "New release is not healthy: rolling back to $TARGET"
+    ln -sfn "$TARGET" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
+    systemctl restart "$SVC"
+    wait_ready 60 && warn "Rolled back. The previous release runs again." || warn "Rollback did not come up either."
+  fi
+  journalctl -u "$SVC" -n 30 --no-pager >&2 || true
+  die "XRPL TOOLS did not become ready. Logs above (journalctl -u $SVC)."
+fi
+
+# --- nginx + TLS -----------------------------------------------------------------------------------
+step "Configuring nginx for $DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS}"
+SITE="/etc/nginx/sites-available/$SLUG-$DOMAIN.conf"
+ENABLED="/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf"
+for name in $DOMAIN $EXTRA_DOMAINS; do
+  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$name([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -v "/$SLUG-$DOMAIN.conf" || true)"
+  [[ -z "$clash" ]] || die "nginx already serves $name in: $clash. Not changing other sites."
+done
+render_site() { # render_site TEMPLATE
+  sed -e "s#@SERVER_NAMES@#$DOMAIN $EXTRA_DOMAINS#g" -e "s#@DOMAIN@#$DOMAIN#g" -e "s#@PORT@#$PORT#g" -e "s#@ACME_ROOT@#$ACME_ROOT#g" \
+    "$REL/deploy/nginx/$1" > "$SITE.new"
+  mv "$SITE.new" "$SITE"
+  ln -sfn "$SITE" "$ENABLED"
+  if ! nginx -t >/dev/null 2>&1; then
+    nginx -t || true
+    rm -f "$ENABLED"
+    die "nginx config test failed; our site was disabled again, nothing else changed."
+  fi
+  systemctl reload nginx
+}
+CERT="/etc/letsencrypt/live/$DOMAIN/fullchain.pem"
+if [[ "$TLS" == "none" ]]; then
+  render_site http-only.conf
+  ok "HTTP only (test mode)"
+else
+  # HTTP site for the challenge unless our HTTPS site already runs (an old certificate alone is not enough).
+  [[ -f "$CERT" && -f "$SITE" ]] || render_site http-acme.conf
+  if [[ "$SKIP_DNS" == 0 ]]; then
+    token="$(openssl rand -hex 16)"; install -d "$ACME_ROOT/.well-known/acme-challenge"
+    echo "$token" > "$ACME_ROOT/.well-known/acme-challenge/xrpl-tools-$token"
+    for name in $DOMAIN $EXTRA_DOMAINS; do
+      # nginx reload is asynchronous: give the new site a few seconds.
+      got=""
+      for _ in 1 2 3 4 5 6; do
+        got="$(curl -s -m 10 "http://$name/.well-known/acme-challenge/xrpl-tools-$token" || true)"
+        [[ "$got" == "$token" ]] && break
+        sleep 3
+      done
+      [[ "$got" == "$token" ]] || { rm -f "$ACME_ROOT/.well-known/acme-challenge/xrpl-tools-$token"; \
+        die "http://$name does not reach this server. Point its DNS A record here (no proxy) and run again, or use --skip-dns-check."; }
+    done
+    rm -f "$ACME_ROOT/.well-known/acme-challenge/xrpl-tools-$token"
+    ok "DNS: $DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS} reach this server"
+  fi
+  cert_args=(certonly --webroot -w "$ACME_ROOT" --cert-name "$DOMAIN" -d "$DOMAIN")
+  for d in $EXTRA_DOMAINS; do cert_args+=(-d "$d"); done
+  [[ -n "$EMAIL" ]] && cert_args+=(--email "$EMAIL")
+  cert_args+=(--agree-tos --no-eff-email --non-interactive --keep-until-expiring --expand
+              --deploy-hook "systemctl reload nginx")
+  [[ "$STAGING" == 1 ]] && cert_args+=(--staging)
+  certbot "${cert_args[@]}" >/dev/null || die "Let's Encrypt failed (see /var/log/letsencrypt/letsencrypt.log)."
+  render_site https.conf
+  ok "HTTPS with Let's Encrypt$([[ $STAGING == 1 ]] && echo ' (staging)'), renews automatically"
+fi
+
+# --- firewall --------------------------------------------------------------------------------------
+if [[ "$FIREWALL" == 1 ]]; then
+  step "Firewall"
+  if ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+    ok "ufw is active: allowed 80 and 443 (other rules unchanged)"
+  else
+    ssh_ports="$(sshd -T 2>/dev/null | awk '/^port / {print $2}' | sort -u)"; ssh_ports="${ssh_ports:-22}"
+    for p in $ssh_ports; do ufw allow "$p/tcp" >/dev/null; done
+    ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+    ufw --force enable >/dev/null
+    ok "ufw enabled: SSH ($ssh_ports), 80, 443"
+  fi
+fi
+
+# --- CLI, saved config, old releases ---------------------------------------------------------------
+# New file + rename: a running `xrpl-tools update` keeps reading its old copy.
+sed "s/^INSTANCE=\"\"$/INSTANCE=\"$INSTANCE\"/" "$REL/deploy/bin/xrpl-tools" > "$CLI.new.$$"
+chmod 0755 "$CLI.new.$$" && mv -f "$CLI.new.$$" "$CLI"
+write_conf
+# Root updater (R-403): carries out update requests from the admin panel and auto-update. Started only
+# now, because it runs the command installed just above.
+systemctl enable --now "$SVC-updater.timer" >/dev/null 2>&1 || warn "updater timer did not start: systemctl status $SVC-updater.timer"
+# Keep the current, the previous and one more release.
+mapfile -t old < <(ls -1dt "$BASE"/releases/*/ 2>/dev/null | sed 's#/$##' | grep -vxF -e "$CURRENT_RELEASE" -e "$PREV_RELEASE" | tail -n +2)
+for d in "${old[@]}"; do rm -rf "$d"; done
+
+# --- setup code ------------------------------------------------------------------------------------
+step "Done"
+info "Site:     $PUBLIC_URL"
+info "Version:  $VERSION"
+info "Manage:   $SLUG status | logs | update | backup | doctor | setup-code"
+# Inside an if condition a non-zero exit does not fire the ERR trap (exit 2 = setup closed).
+if code_out="$(cd "$BASE/current" && as_app "$NODE" scripts/setup-code.js --plain 2>&1)"; then rc=0; else rc=$?; fi
+if [[ $rc -eq 0 ]]; then
+  if [[ "$FRESH" == 1 ]]; then
+    printf '\n    %sOpen %s/setup and enter this one-time setup code:%s\n\n        %s%s%s\n\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
+    info "It is valid for 7 days and works once. Lost it? Run: sudo $SLUG setup-code"
+  else
+    printf '\n    %sSetup is still open. New one-time code for %s/setup:%s %s%s%s\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
+  fi
+elif [[ $rc -eq 2 ]]; then
+  ok "An admin exists: log in at $PUBLIC_URL/admin"
+else
+  warn "Could not create a setup code: $code_out"
+fi
+if [[ "$HUB" == 1 ]]; then
+  if hub_key="$(cd "$BASE/current" && as_app "$NODE" scripts/registry-pubkey.js --plain 2>&1)"; then
+    info "Registry hub public key (installations trust this): $hub_key"
+  else
+    warn "Could not read the hub key: $hub_key"
+  fi
+fi
+trap - ERR

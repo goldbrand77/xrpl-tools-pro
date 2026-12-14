@@ -1,0 +1,30 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap">
+  <% if (maintenance) { %><div class="notice warn">Maintenance in progress. New logins are paused.</div><% } %>
+  <section class="hero">
+    <h1><%= app.name %></h1>
+    <p><%= app.description %></p>
+    <% if (owner.connected) { %>
+      <div class="row">
+        <a class="btn primary" href="/account">Open account</a>
+        <% if (owner.access.isAdmin) { %><a class="btn" href="/admin">Admin panel</a><% } %>
+      </div>
+    <% } else { %>
+      <div class="row">
+        <button class="btn primary" type="button" data-action="open-connect">Connect wallet</button>
+        <a class="btn" href="/wallet/create">Create wallet with passkey</a>
+      </div>
+    <% } %>
+  </section>
+  <section class="cards">
+    <div class="card"><h3>Xaman</h3><p class="muted small">Sign in by scanning a QR code with the Xaman app.</p></div>
+    <div class="card"><h3>WalletConnect</h3><p class="muted small">Use any XRPL wallet that supports WalletConnect v2.</p></div>
+    <div class="card"><h3>Passkey</h3><p class="muted small">Log in with a passkey, or create a new XRPL wallet that is unlocked with your passkey on this device.</p></div>
+  </section>
+  <section class="card">
+    <h2>Modules</h2>
+    <p class="muted small">Modules (Airdrop, Account Control, NFT Creator, NFT Marketplace, IOU DEX, IOU Launchpad) come in a later step.</p>
+  </section>
+</main>
+<%- include('partials/footer') %>

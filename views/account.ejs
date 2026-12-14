@@ -1,0 +1,37 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap" id="account-page" data-wallet="<%= owner.wallet_address %>" data-provider="<%= owner.provider %>">
+  <h1>Account</h1>
+  <div class="cards">
+    <div class="card">
+      <h3>Wallet</h3>
+      <dl class="kv">
+        <dt>Address</dt><dd class="mono"><%= owner.wallet_address %></dd>
+        <dt>Login</dt><dd><%= owner.provider === 'WEBAUTHN' ? 'Passkey' : owner.provider %></dd>
+        <dt>Role</dt><dd><%= owner.role %></dd>
+        <dt>Ledger</dt><dd id="ledger-state" class="muted">checking…</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Wallet vault on this device</h3>
+      <p id="vault-state" class="muted small">checking…</p>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="row"><h2>Passkeys</h2><span class="muted small" id="pk-count"></span></div>
+    <table><thead><tr><th>Credential</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table>
+    <p class="muted small" id="pk-empty">No passkeys yet.</p>
+    <div class="row">
+      <button class="btn" type="button" id="btn-add-passkey">Add passkey for this wallet</button>
+      <span class="muted small" id="pk-hint">After adding, you can log in with the passkey alone.</span>
+    </div>
+    <p class="status" id="pk-status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Send and receive</h2>
+    <p class="muted small">Balance, payments and your receive QR code are on the <a href="/wallet">Wallet</a> page.</p>
+  </section>
+</main>
+<%- include('partials/footer', { scripts: [{ src: '/js/account.js', module: true }] }) %>

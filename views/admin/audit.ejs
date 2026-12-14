@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const fmt = (d) => new Date(d).toISOString().replace('T', ' ').slice(0, 19); %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Audit log</h1>
+    <section class="card">
+      <h2>Admin changes</h2>
+      <p class="muted small">Setting changes and connection tests. Values are never logged.</p>
+      <table><thead><tr><th>When (UTC)</th><th>Admin</th><th>Action</th><th>Setting</th></tr></thead><tbody>
+      <% adminRows.forEach(function (a) { %><tr><td><%= fmt(a.created_at) %></td><td class="mono"><%= a.account %></td><td><%= a.action %></td><td class="mono"><%= a.setting_key || '' %></td></tr><% }) %>
+      </tbody></table>
+    </section>
+    <section class="card">
+      <h2>Payments</h2>
+      <p class="muted small">Payments started from the Wallet page. Each one is signed in the user's own wallet; validated means the ledger confirmed it.</p>
+      <% const short = (a) => a ? a.slice(0, 8) + '…' + a.slice(-4) : ''; const badge = { VALIDATED: 'ok', PENDING: '', REJECTED: 'warn', EXPIRED: 'warn', FAILED: 'bad' }; %>
+      <div class="table-scroll"><table><thead><tr><th>When (UTC)</th><th>From</th><th>Signed with</th><th>To</th><th class="num">XRP</th><th>Tag</th><th>Status</th><th>Tx</th></tr></thead><tbody>
+      <% paymentRows.forEach(function (p) { %><tr><td><%= fmt(p.created_at) %></td><td class="mono" title="<%= p.wallet_address %>"><%= short(p.wallet_address) %></td><td><%= p.provider === 'WEBAUTHN' ? 'PASSKEY' : p.provider %></td><td class="mono" title="<%= p.destination %>"><%= short(p.destination) %></td><td class="num"><%= (Number(p.amount_drops) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 6 }) %></td><td><%= p.destination_tag ?? '' %></td><td><span class="badge <%= badge[p.status] || '' %>"><%= p.status %></span><% if (p.error_code) { %> <span class="muted small"><%= p.error_code %></span><% } %></td><td class="mono"><%= p.tx_hash ? p.tx_hash.slice(0, 10) + '…' : '' %></td></tr><% }) %>
+      </tbody></table></div>
+      <% if (!paymentRows.length) { %><p class="muted small">No payments yet.</p><% } %>
+    </section>
+    <section class="card">
+      <h2>Passkey events</h2>
+      <table><thead><tr><th>When (UTC)</th><th>Wallet</th><th>Event</th><th>Status</th><th>Error</th></tr></thead><tbody>
+      <% webauthnRows.forEach(function (a) { %><tr><td><%= fmt(a.created_at) %></td><td class="mono"><%= a.wallet_address ? a.wallet_address.slice(0, 10) + '…' : '' %></td><td><%= a.event %></td><td><span class="badge <%= a.status === 'SUCCESS' ? 'ok' : 'bad' %>"><%= a.status %></span></td><td class="muted"><%= a.error_message || '' %></td></tr><% }) %>
+      </tbody></table>
+    </section>
+    <section class="card">
+      <h2>Wallet onboarding events</h2>
+      <table><thead><tr><th>When (UTC)</th><th>User</th><th>Event</th><th>Status</th><th>Error</th></tr></thead><tbody>
+      <% onboardingRows.forEach(function (a) { %><tr><td><%= fmt(a.created_at) %></td><td><%= a.user_id || '' %></td><td><%= a.event %></td><td><span class="badge <%= a.status === 'SUCCESS' ? 'ok' : 'bad' %>"><%= a.status %></span></td><td class="muted"><%= a.error_message || '' %></td></tr><% }) %>
+      </tbody></table>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

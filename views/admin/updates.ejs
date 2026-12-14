@@ -1,0 +1,84 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div id="updates-page" data-busy="<%= (st.request || (st.run && st.run.state === 'running')) ? '1' : '0' %>">
+    <div class="row">
+      <h1>Updates</h1>
+      <form method="post" action="/admin/updates/check">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn small" type="submit">Check now</button>
+      </form>
+    </div>
+    <% if (msg) { %><div class="notice <%= msgOk ? 'ok' : 'bad' %>"><%= msg %></div><% } %>
+
+    <% if (!st.updaterSeen || (Date.now() - new Date(st.updaterSeen).getTime()) > 5 * 60 * 1000) { %>
+    <div class="notice warn">
+      The server updater is not running, so updates can't be started from here.
+      On the server run <span class="mono">sudo <%= cli %> update</span> once: it installs the updater.
+    </div>
+    <% } %>
+
+    <% if (st.request || (st.run && st.run.state === 'running')) { %>
+    <section class="card">
+      <div class="row"><h2>Update in progress</h2><span class="badge warn"><%= st.run && st.run.state === 'running' ? 'running' : 'waiting for the server' %></span></div>
+      <p class="muted small">
+        <% if (st.run && st.run.state === 'running') { %>Installing <span class="mono"><%= st.run.tag %></span>: backup, new release, health check. The site may be unavailable for up to a minute.<% } else { %>Requested <span class="mono"><%= st.request.tag %></span><%= st.request.reason === 'auto' ? ' (automatic)' : '' %>. The server starts it within a minute.<% } %>
+      </p>
+      <% if (st.request && !(st.run && st.run.state === 'running')) { %>
+      <form method="post" action="/admin/updates/cancel">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn small" type="submit">Withdraw request</button>
+      </form>
+      <% } %>
+    </section>
+    <% } else if (st.update && st.update.target) { %>
+    <section class="card">
+      <div class="row">
+        <h2>Update available: <span class="mono"><%= st.update.target.tag %></span></h2>
+        <% if (st.update.security) { %><span class="badge bad">security fix</span><% } %>
+        <% if (st.update.target.channel === 'beta') { %><span class="badge warn">beta</span><% } %>
+      </div>
+      <% st.update.notes.forEach(function (n) { %>
+      <div class="release-notes"><strong class="mono">v<%= n.version %></strong><% if (n.security) { %> <span class="badge bad">security</span><% } %><p class="small"><%= n.notes %></p></div>
+      <% }) %>
+      <% if (st.update.extensionChange) { %><div class="notice warn">This release changes the interface for custom pages. Check your custom work after the update. It is never installed automatically.</div><% } %>
+      <p class="muted small">A backup is made first. If the new release doesn't start, the previous one runs again automatically.</p>
+      <form method="post" action="/admin/updates/install">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="tag" value="<%= st.update.target.tag %>">
+        <button class="btn primary" type="submit">Update to <%= st.update.target.tag %></button>
+      </form>
+    </section>
+    <% } else if (st.update && st.update.blocked === 'STEPS') { %>
+    <section class="card">
+      <h2>Update in steps</h2>
+      <p class="muted small"><span class="mono"><%= st.update.newest.tag %></span> needs at least v<%= st.update.newest.min_from %>. On the server run <span class="mono">sudo <%= cli %> update</span> with the versions in between, or contact the hub.</p>
+    </section>
+    <% } else if (!st.lastError) { %>
+    <div class="notice ok">This install is up to date.</div>
+    <% } %>
+
+    <% if (st.run && st.run.state && st.run.state !== 'running') { %>
+    <section class="card">
+      <div class="row"><h2>Last update</h2><span class="badge <%= st.run.state === 'success' ? 'ok' : 'bad' %>"><%= st.run.state.replace('_', ' ') %></span></div>
+      <p class="small"><span class="mono"><%= st.run.from || '?' %> → <%= st.run.tag %></span> · <%= st.run.at ? st.run.at.replace('T', ' ').slice(0, 19) + ' UTC' : '' %></p>
+      <% if (st.run.message) { %><p class="muted small"><%= st.run.message %></p><% } %>
+    </section>
+    <% } %>
+
+    <section class="card">
+      <dl class="kv small">
+        <dt>Installed</dt><dd class="mono"><%= st.current.tag %><% if (st.current.commit) { %> · <%= st.current.commit.slice(0, 12) %><% } %></dd>
+        <dt>Channel</dt><dd><%= st.channel %></dd>
+        <dt>Automatic</dt><dd><%= auto === 'off' ? 'off' : auto === 'all' ? 'all releases' : 'security fixes only' %><% if (auto !== 'off') { %>, from <%= String(windowStart).padStart(2, '0') %>:00 UTC for 3 hours<% } %></dd>
+        <dt>Release list</dt><dd class="mono"><%= st.url || '—' %></dd>
+        <dt>Signed by key</dt><dd class="mono"><%= st.keyId || '—' %></dd>
+        <dt>Last checked</dt><dd><%= st.checkedAt ? new Date(st.checkedAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'never' %></dd>
+        <% if (st.lastError) { %><dt>Last error</dt><dd class="bad"><%= st.lastError %></dd><% } %>
+      </dl>
+      <p class="small"><a href="/admin/settings#updates">Update settings →</a></p>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/admin_updates.js' }] }) %>

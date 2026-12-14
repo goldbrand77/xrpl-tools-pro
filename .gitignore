@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.dev/
+logs/
+*.log
+repositories/
+coverage/
+dist/
+/releases.json

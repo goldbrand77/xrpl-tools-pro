@@ -1,0 +1,21 @@
+<div class="modal-bg hidden" id="connect-modal" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+  <div class="modal">
+    <header>
+      <h2 id="connect-title">Connect</h2>
+      <button class="close" type="button" data-action="close-connect" aria-label="Close">×</button>
+    </header>
+    <div id="connect-choices">
+      <button class="provider hidden" type="button" data-provider="xaman"><span class="ico">X</span><span>Xaman<small>Scan with the Xaman app</small></span></button>
+      <button class="provider hidden" type="button" data-provider="walletconnect"><span class="ico">W</span><span>WalletConnect<small>Any XRPL wallet with WalletConnect</small></span></button>
+      <button class="provider hidden" type="button" data-provider="passkey"><span class="ico">P</span><span>Log in with passkey<small>Face ID, fingerprint or security key</small></span></button>
+      <a class="provider hidden" href="/wallet/create" data-provider="create"><span class="ico">+</span><span>Create wallet with passkey<small>New XRPL wallet, secured on this device</small></span></a>
+      <p class="muted small hidden" id="connect-none">No login method is configured yet. An admin can enable one in the admin panel.</p>
+    </div>
+    <div id="connect-flow" class="hidden">
+      <img class="qr hidden" id="connect-qr" alt="QR code">
+      <div class="row" id="connect-links"></div>
+      <p class="status" id="connect-status"></p>
+      <button class="btn block" type="button" data-action="connect-back">Back</button>
+    </div>
+  </div>
+</div>

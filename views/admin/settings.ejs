@@ -1,0 +1,68 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const sub = (typeof submitted !== 'undefined') ? submitted : {}; %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Settings</h1>
+    <p class="muted small">Saved values apply without a restart (within 15 seconds). Source shows where the active value comes from: <span class="badge">admin</span> this panel, <span class="badge">env</span> the .env file, <span class="badge">default</span> built-in. Secrets are stored encrypted and never shown again.</p>
+    <% groups.forEach(function (g) { %>
+    <section class="card" id="<%= g.id %>">
+      <h2><%= g.title %></h2>
+      <p class="muted small"><%= g.description %></p>
+      <% if (saved === g.id) { %><div class="notice ok">Saved.</div><% } %>
+      <% if (errorGroup === g.id) { %><div class="notice bad">Not saved: fix the fields below.</div><% } %>
+      <form method="post" action="/admin/settings/<%= g.id %>" data-group="<%= g.id %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="grid2">
+        <% g.fields.forEach(function (f) {
+             const err = errorGroup === g.id ? errors[f.key] : null;
+             const val = (errorGroup === g.id && sub[f.key] !== undefined) ? sub[f.key] : f.value; %>
+          <div class="field">
+            <span class="src">
+              <span class="badge"><%= f.source %></span>
+              <% if (f.source === 'admin') { %>
+                <label class="check small"><input type="checkbox" name="<%= f.type === 'secret' ? 'clear__' : 'reset__' %><%= f.key %>" value="1"> <%= f.type === 'secret' ? 'clear' : 'reset' %></label>
+              <% } %>
+            </span>
+            <% if (f.type === 'bool') { %>
+              <label class="check"><input type="checkbox" name="<%= f.key %>" value="1" <%= val === true || val === '1' ? 'checked' : '' %>> <%= f.label %></label>
+            <% } else { %>
+              <label for="f-<%= f.key %>"><%= f.label %></label>
+              <% if (f.type === 'enum') { %>
+                <select id="f-<%= f.key %>" name="<%= f.key %>">
+                  <% f.options.forEach(function (o) { %><option value="<%= o %>" <%= String(val) === o ? 'selected' : '' %>><%= o %></option><% }) %>
+                </select>
+              <% } else if (f.type === 'secret') { %>
+                <input type="password" id="f-<%= f.key %>" name="<%= f.key %>" autocomplete="new-password"
+                  placeholder="<%= f.secret.set ? ('set' + (f.secret.last4 ? ' · ends ' + f.secret.last4 : '') + ' · leave empty to keep') : 'not set' %>">
+              <% } else if (f.type === 'int') { %>
+                <input type="number" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" <% if (f.min !== undefined) { %>min="<%= f.min %>"<% } %> <% if (f.max !== undefined) { %>max="<%= f.max %>"<% } %>>
+              <% } else { %>
+                <input type="text" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" spellcheck="false">
+              <% } %>
+            <% } %>
+            <% if (f.help) { %><div class="help"><%= f.help %></div><% } %>
+            <% if (f.env) { %><div class="help mono">env: <%= f.env %></div><% } %>
+            <% if (err) { %><div class="err"><%= err %></div><% } %>
+          </div>
+        <% }) %>
+        </div>
+        <div class="row">
+          <button class="btn primary" type="submit">Save <%= g.title %></button>
+          <% if (g.id === 'xrpl') { %>
+            <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_primary">Test primary</button>
+            <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_fallback">Test fallback</button>
+          <% } else if (g.id === 'xaman') { %>
+            <button class="btn" type="button" data-test="xaman">Test saved keys</button>
+          <% } else if (g.id === 'walletconnect') { %>
+            <button class="btn" type="button" data-test="walletconnect">Test saved project ID</button>
+          <% } %>
+          <span class="status" data-test-result="<%= g.id %>"></span>
+        </div>
+      </form>
+    </section>
+    <% }) %>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/admin.js', module: true }] }) %>

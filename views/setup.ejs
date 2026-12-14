@@ -1,0 +1,78 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap narrow">
+  <h1>Set up <%= app.name %></h1>
+  <p class="muted">This site has no admin yet. The person who installed it claims admin here with the setup code the installer printed.</p>
+  <% if (error) { %><div class="notice bad"><%= error %></div><% } %>
+  <% if (notice) { %><div class="notice ok"><%= notice %></div><% } %>
+  <ol class="steps card">
+    <li class="<%= step === 'code' ? '' : 'done' %>">
+      <h3>Setup code</h3>
+      <% if (step === 'code') { %>
+        <% if (!state.hasCode) { %>
+          <p class="small warn">No setup code exists yet. On the server run <code><%= setupCmd %></code><% if (setupCmd.startsWith("npm")) { %> in the app folder<% } %>.</p>
+        <% } %>
+        <form method="post" action="/setup/code" class="field" autocomplete="off">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label for="setup-code">Code from the installer (XXXX-XXXX-XXXX-XXXX)</label>
+          <input id="setup-code" type="text" name="code" class="mono" required maxlength="32" spellcheck="false" autocapitalize="characters">
+          <div class="help">Lost it? On the server: <code><%= setupCmd %></code> prints a new one.</div>
+          <button class="btn primary" type="submit">Continue</button>
+        </form>
+      <% } else { %>
+        <p class="small ok">Code accepted.</p>
+      <% } %>
+    </li>
+    <li class="<%= step === 'code' ? 'locked' : (step === 'claim' ? 'done' : '') %>">
+      <h3>Connect your admin wallet</h3>
+      <% if (step === 'connect') { %>
+        <p class="muted small">Use Xaman, WalletConnect or a passkey. No wallet yet? Create one with a passkey: it is made in this browser and the seed never leaves it.</p>
+        <div class="row">
+          <button class="btn primary" type="button" data-action="open-connect">Connect wallet</button>
+          <a class="btn" href="/wallet/create">Create wallet with passkey</a>
+        </div>
+        <% if (!providers.xaman || !providers.walletconnect) { %>
+        <details class="setup-providers"<%= error && /Xaman|WalletConnect|value/.test(error) ? ' open' : '' %>>
+          <summary>Log in with Xaman or WalletConnect? Add their keys first</summary>
+          <p class="muted small">They need keys from their developer consoles. You can also add them later in Admin → Settings.</p>
+          <form method="post" action="/setup/providers" autocomplete="off">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <% if (!providers.xaman) { %>
+            <div class="field">
+              <label for="xaman-key">Xaman API key</label>
+              <input id="xaman-key" type="text" name="xaman_api_key" class="mono" maxlength="128" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="xaman-secret">Xaman API secret</label>
+              <input id="xaman-secret" name="xaman_api_secret" type="password" class="mono" maxlength="128" spellcheck="false">
+              <div class="help">From <a href="https://apps.xumm.dev" target="_blank" rel="noopener noreferrer">apps.xumm.dev</a>. Checked with Xaman before saving.</div>
+            </div>
+            <% } %>
+            <% if (!providers.walletconnect) { %>
+            <div class="field">
+              <label for="wc-project">WalletConnect project ID</label>
+              <input id="wc-project" type="text" name="wc_project_id" class="mono" maxlength="128" spellcheck="false">
+              <div class="help">From <a href="https://dashboard.reown.com" target="_blank" rel="noopener noreferrer">dashboard.reown.com</a>. Add this site's domain to the project's allowed domains.</div>
+            </div>
+            <% } %>
+            <button class="btn" type="submit">Save</button>
+          </form>
+        </details>
+        <% } %>
+      <% } else if (step === 'claim') { %>
+        <p class="small ok">Connected: <span class="mono"><%= owner.wallet_address %></span></p>
+      <% } %>
+    </li>
+    <li class="<%= step === 'claim' ? '' : 'locked' %>">
+      <h3>Become admin</h3>
+      <% if (step === 'claim') { %>
+        <p class="muted small">This wallet becomes the admin of this site. You can add more admins later in the admin panel.</p>
+        <form method="post" action="/setup/claim">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn primary" type="submit">Make <span class="mono"><%= owner.wallet_address.slice(0, 8) %>…</span> admin</button>
+        </form>
+      <% } %>
+    </li>
+  </ol>
+</main>
+<%- include('partials/footer') %>

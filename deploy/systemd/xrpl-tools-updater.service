@@ -1,0 +1,12 @@
+[Unit]
+Description=XRPL TOOLS@INSTANCE@ updater (installs releases the admin panel or auto-update asked for)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Runs as root: it carries out update requests the app leaves in @LIB@/updates/request, after
+# checking the release against the hub's signed list. The app itself never runs as root.
+Environment=HOME=/root
+ExecStart=/usr/local/bin/@SLUG@ updater-run
+TimeoutStartSec=30min
