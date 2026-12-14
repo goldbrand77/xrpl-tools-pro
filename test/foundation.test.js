@@ -231,3 +231,17 @@ describe("footer credit", () => {
     }
   });
 });
+
+describe("migrations", () => {
+  test("an earlier, comment-only version of a migration is accepted and its checksum updated; other changes are refused", async () => {
+    const { migrate, EQUIVALENT_CHECKSUMS } = await import("../src/db/migrate.js");
+    const legacy = EQUIVALENT_CHECKSUMS["001_core"][0];
+    await query("UPDATE schema_migrations SET checksum = ? WHERE id = '001_core'", [legacy]);
+    assert.deepEqual(await migrate({ log: () => {} }), []);
+    const [row] = await query("SELECT checksum FROM schema_migrations WHERE id = '001_core'");
+    assert.notEqual(row.checksum, legacy, "checksum moved to the current file");
+    await query("UPDATE schema_migrations SET checksum = ? WHERE id = '001_core'", ["0".repeat(64)]);
+    await assert.rejects(migrate({ log: () => {} }), /001_core was changed after it was applied/);
+    await query("UPDATE schema_migrations SET checksum = ? WHERE id = '001_core'", [row.checksum]);
+  });
+});

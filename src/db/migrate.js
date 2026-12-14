@@ -9,6 +9,14 @@ import { getEnv } from "../config/env.js";
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "migrations");
 
+// Earlier versions of migration files whose SQL is identical and only the comments were reworded
+// (v0.3.0). An install that applied the earlier file is up to date; its stored checksum is updated.
+export const EQUIVALENT_CHECKSUMS = Object.freeze({
+  "001_core": ["7a69e9f765d828cbfcec94e30391ed394ac1fe6e3b855a34ff58627a90db63ee"],
+  "002_webauthn": ["40892597699c7aa1554e779871245ac06aeab8ad68125f0ca4bbbff20ba17a11"],
+  "003_onboarding": ["31038edb28630fc0d6e351dc08fbabc4cf97b18dd1914e3247289f4ef30b01d1"]
+});
+
 export async function listMigrations() {
   const files = (await fs.readdir(DIR)).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
   return Promise.all(files.map(async (file) => {
@@ -43,8 +51,12 @@ export async function migrate({ log = console.log } = {}) {
     const done = [];
     for (const m of migrations) {
       if (applied.has(m.id)) {
-        if (applied.get(m.id) !== m.checksum) {
-          throw new Error(`Migration ${m.id} was changed after it was applied. Add a new migration instead.`);
+        const stored = applied.get(m.id);
+        if (stored !== m.checksum) {
+          if (!(EQUIVALENT_CHECKSUMS[m.id] || []).includes(stored)) {
+            throw new Error(`Migration ${m.id} was changed after it was applied. Add a new migration instead.`);
+          }
+          await conn.query("UPDATE schema_migrations SET checksum = ? WHERE id = ? AND checksum = ?", [m.checksum, m.id, stored]);
         }
         continue;
       }
