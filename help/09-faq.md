@@ -34,4 +34,8 @@ Mainnet unless a **testnet** or **devnet** badge appears next to the site name.
 
 ## I found a security problem.
 
-Please tell the admins of this site, or report it at xrpl.army. Don't post details in public before it is fixed.
+Send it through the [support form](/support) with the topic **Security report**, or report it at xrpl.army. Don't post details in public before it is fixed.
+
+## How do I contact support?
+
+Use the [support form](/support), linked at the bottom of every page. You get a ticket number; mention it if you write again about the same request. Never send your seed or secret key: nobody from {{app}} will ever ask for it.

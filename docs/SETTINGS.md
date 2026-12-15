@@ -107,6 +107,20 @@ XRP payments from the Wallet page. Every payment is signed in the user's own wal
 | `payments.max_xrp` | int 1–100000 | `100000` | `PAYMENTS_MAX_XRP` | Maximum per payment (XRP). Upper limit for one payment. 100000 is the hard ceiling of this release. |
 | `payments.max_per_hour` | int 1–1000 | `30` | `PAYMENTS_MAX_PER_HOUR` | Payments per user and hour. Started payments (signed or not) per wallet and hour. |
 
+## Support and legal
+
+The /support form and the operator details shown on the Terms of Service and Privacy Policy pages.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `support.enabled` | bool | `true` | `SUPPORT_ENABLED` | Support form enabled. Messages arrive in Admin -> Messages (bell icon). |
+| `support.max_per_hour` | int 1–100 | `5` | `SUPPORT_MAX_PER_HOUR` | Max messages / hour per visitor |
+| `legal.operator` | string | `(empty)` | `LEGAL_OPERATOR` | Operator. Person or company that runs this site, as named in the Terms and the Privacy Policy. Empty: app name. |
+| `legal.address` | string | `(empty)` | `LEGAL_ADDRESS` | Operator address. Postal address, if the law of your country requires one. Empty: not shown. |
+| `legal.contact_email` | string | `(empty)` | `LEGAL_CONTACT_EMAIL` | Contact email. Shown on the legal pages. Empty: the support form is the contact. |
+| `legal.governing_law` | string | `(empty)` | `LEGAL_GOVERNING_LAW` | Governing law. For example: the laws of Germany. Empty: the law of the operator's place of business. |
+| `legal.updated` | string | `(empty)` | `LEGAL_UPDATED` | Last updated. Date shown on both legal pages. Empty: the release date of this version. |
+
 ## Updates
 
 New releases come from the registry hub, signed with its key. The server installs them; this app only asks for it.

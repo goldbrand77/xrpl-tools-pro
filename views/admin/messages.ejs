@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const fmt = (d) => new Date(d).toISOString().replace('T', ' ').slice(0, 16); const badge = { NEW: 'bad', READ: '', CLOSED: 'ok' }; %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Messages</h1>
+    <% if (msg === 'closed') { %><div class="notice ok">The message is closed. You find it under Closed.</div><% } %>
+    <% if (msg === 'unread') { %><div class="notice ok">The message is marked as unread.</div><% } %>
+    <% if (msg === 'deleted') { %><div class="notice ok">The message was deleted.</div><% } %>
+    <section class="card">
+      <p class="muted small">Messages from the <a href="/support">support form</a>. Answer by email, or look up the sender's wallet. Message text is shown as plain text; links in it are not clickable.</p>
+      <nav class="inline-forms" aria-label="Filter">
+        <a class="btn small<%= status === '' ? ' primary' : '' %>" href="/admin/messages">Open</a>
+        <a class="btn small<%= status === 'NEW' ? ' primary' : '' %>" href="/admin/messages?status=NEW">New</a>
+        <a class="btn small<%= status === 'READ' ? ' primary' : '' %>" href="/admin/messages?status=READ">Read</a>
+        <a class="btn small<%= status === 'CLOSED' ? ' primary' : '' %>" href="/admin/messages?status=CLOSED">Closed</a>
+      </nav>
+      <% if (!rows.length) { %>
+      <p class="muted">No messages here.</p>
+      <% } else { %>
+      <div class="table-scroll"><table><thead><tr><th>Received (UTC)</th><th>Ticket</th><th>Topic</th><th>From</th><th>Subject</th><th>Status</th></tr></thead><tbody>
+      <% rows.forEach(function (m) { %>
+      <tr class="<%= m.status === 'NEW' ? 'unread' : '' %>">
+        <td><%= fmt(m.created_at) %></td>
+        <td class="mono"><a href="/admin/messages/<%= m.id %>"><%= m.ticket %></a></td>
+        <td><%= topicLabel(m.topic) %></td>
+        <td><%= m.name || m.email || (m.wallet_address ? m.wallet_address.slice(0, 8) + '…' : '') %></td>
+        <td><a href="/admin/messages/<%= m.id %>"><%= m.subject %></a></td>
+        <td><span class="badge <%= badge[m.status] %>"><%= m.status.toLowerCase() %></span></td>
+      </tr>
+      <% }) %>
+      </tbody></table></div>
+      <% } %>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -18,6 +18,7 @@ import { hubIdentity } from "../registry/hub.js";
 import { updateStatus, requestUpdate, cancelUpdateRequest, readUpdateRequest } from "../registry/updates.js";
 import { logger } from "../lib/logger.js";
 import { cliName } from "../help/wiki.js";
+import { STATUSES, listSupportMessages, getSupportMessage, setSupportStatus, deleteSupportMessage, topicLabel } from "../services/support.js";
 
 async function providerOverview() {
   const xc = await xamanConfig();
@@ -224,6 +225,50 @@ export function adminRouter() {
   r.post("/updates/cancel", async (req, res) => {
     if (cancelUpdateRequest()) await recordAdminAction(req.owner.wallet_address, "UPDATE_CANCEL", clientIp(req)).catch(() => {});
     return res.redirect(303, "/admin/updates?msg=canceled");
+  });
+
+  // Support inbox (bell icon). Message text is shown as plain text only.
+  r.get("/messages", async (req, res) => {
+    const status = STATUSES.includes(String(req.query.status || "")) ? String(req.query.status) : "";
+    res.render("admin/messages", {
+      title: "Messages",
+      rows: await listSupportMessages({ status }),
+      status,
+      topicLabel,
+      msg: String(req.query.msg || "")
+    });
+  });
+
+  r.get("/messages/:id", async (req, res, next) => {
+    const m = await getSupportMessage(req.params.id);
+    if (!m) return next();
+    if (m.status === "NEW") {
+      await setSupportStatus(m.id, "READ");
+      m.status = "READ";
+      res.locals.supportNew = Math.max(0, (res.locals.supportNew || 1) - 1);
+    }
+    res.render("admin/message", { title: `Message ${m.ticket}`, m, topicLabel });
+  });
+
+  r.post("/messages/:id/status", async (req, res, next) => {
+    const m = await getSupportMessage(req.params.id);
+    if (!m) return next();
+    const status = String(req.body?.status || "");
+    if (!STATUSES.includes(status)) return res.redirect(303, `/admin/messages/${m.id}`);
+    await setSupportStatus(m.id, status);
+    await recordAdminAction(req.owner.wallet_address, `SUPPORT_${status}`, clientIp(req), m.ticket).catch(() => {});
+    // Back to the list after "Close" and "Mark as unread": opening the message again would mark it read.
+    if (status === "CLOSED") return res.redirect(303, "/admin/messages?msg=closed");
+    if (status === "NEW") return res.redirect(303, "/admin/messages?msg=unread");
+    return res.redirect(303, `/admin/messages/${m.id}`);
+  });
+
+  r.post("/messages/:id/delete", async (req, res, next) => {
+    const m = await getSupportMessage(req.params.id);
+    if (!m) return next();
+    await deleteSupportMessage(m.id);
+    await recordAdminAction(req.owner.wallet_address, "SUPPORT_DELETE", clientIp(req), m.ticket).catch(() => {});
+    return res.redirect(303, "/admin/messages?msg=deleted");
   });
 
   r.get("/audit", async (req, res) => {

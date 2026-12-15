@@ -69,6 +69,13 @@ function createRenderer() {
 
 const md = createRenderer();
 
+/** Render trusted-layout Markdown (raw HTML off) to HTML. Returns { html, toc }. */
+export function renderMarkdown(source) {
+  const env = {};
+  const html = md.render(source, env);
+  return { html, toc: env.toc || [] };
+}
+
 // Plain text of a Markdown page, for search.
 export function plainText(markdown) {
   return markdown

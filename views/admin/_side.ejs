@@ -1,5 +1,6 @@
 <aside class="side">
   <a href="/admin" class="<%= path === '/admin' || path === '/admin/' ? 'active' : '' %>">Overview</a>
+  <a href="/admin/messages" class="<%= path.startsWith('/admin/messages') ? 'active' : '' %>">Messages<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></a>
   <a href="/admin/settings" class="<%= path === '/admin/settings' ? 'active' : '' %>">Settings</a>
   <a href="/admin/modules" class="<%= path === '/admin/modules' ? 'active' : '' %>">Modules</a>
   <a href="/admin/updates" class="<%= path === '/admin/updates' ? 'active' : '' %>">Updates</a>
@@ -13,6 +14,7 @@
   <a href="/admin/settings#walletconnect">WalletConnect</a>
   <a href="/admin/settings#webauthn">Passkey</a>
   <a href="/admin/settings#vault">Passkey wallet</a>
+  <a href="/admin/settings#support">Support and legal</a>
   <a href="/admin/settings#updates">Updates</a>
   <a href="/admin/settings#modules">Modules</a>
 </aside>

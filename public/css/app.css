@@ -29,7 +29,8 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 /* Header */
 .topbar { border-bottom: 1px solid var(--line); background: rgba(11, 15, 20, 0.92); position: sticky; top: 0; z-index: 10; }
 .topbar .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
-.brand { font-weight: 700; letter-spacing: 0.04em; color: var(--text); }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.04em; color: var(--text); }
+.brand-logo { width: 28px; height: 28px; display: block; }
 .brand span { color: var(--accent); }
 .nav { display: flex; gap: 14px; flex: 1; }
 .nav a { color: var(--muted); }
@@ -51,10 +52,10 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
 .btn.block { width: 100%; }
 label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-input[type="text"], input[type="password"], input[type="number"], input[type="url"], select {
+input[type="text"], input[type="password"], input[type="number"], input[type="url"], input[type="email"], select, textarea {
   width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: #0d131b; color: var(--text); font: inherit;
 }
-input:focus, select:focus { outline: 2px solid rgba(63, 182, 255, 0.35); border-color: var(--accent); }
+input:focus, select:focus, textarea:focus { outline: 2px solid rgba(63, 182, 255, 0.35); border-color: var(--accent); }
 .check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
 .field { margin-bottom: 14px; }
 .field .help { font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -237,3 +238,26 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1p
 /* Sprint 3: updates (R-4xx) */
 .release-notes { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .release-notes p { margin: 4px 0 0; white-space: pre-line; }
+
+/* Support form, legal pages, bell icon (support inbox). */
+.page-narrow { max-width: 820px; padding-top: 28px; padding-bottom: 20px; }
+.legal h2 { font-size: 20px; }
+.support-form textarea { box-sizing: border-box; resize: vertical; min-height: 160px; line-height: 1.5; }
+.support-form select, .support-form input[type="text"], .support-form input[type="email"] { width: 100%; box-sizing: border-box; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+@media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.support-done h2 { margin-top: 0; }
+.icon-link.bell { position: relative; }
+.bell-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.footer-links a { color: var(--muted); }
+.footer-links a:hover { color: var(--text); }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; font-size: 14.5px; line-height: 1.6; }
+.msg-meta { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; font-size: 14px; }
+.msg-meta dt { color: var(--muted); }
+.msg-meta dd { margin: 0; overflow-wrap: anywhere; }
+.inline-forms { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.inline-forms form { margin: 0; }
+tr.unread td { font-weight: 600; }
+.notice.spaced { margin: 14px 0 0; }

@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const fmt = (d) => new Date(d).toISOString().replace('T', ' ').slice(0, 19); %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <p class="small"><a href="/admin/messages">← All messages</a></p>
+    <h1><%= m.subject %></h1>
+    <section class="card">
+      <dl class="msg-meta">
+        <dt>Ticket</dt><dd class="mono"><%= m.ticket %></dd>
+        <dt>Status</dt><dd><%= m.status.toLowerCase() %></dd>
+        <dt>Received</dt><dd><%= fmt(m.created_at) %> UTC</dd>
+        <dt>Topic</dt><dd><%= topicLabel(m.topic) %></dd>
+        <dt>Name</dt><dd><%= m.name || '—' %></dd>
+        <dt>Email</dt><dd><% if (m.email) { %><a href="mailto:<%= m.email %>?subject=<%= encodeURIComponent('Re: [' + m.ticket + '] ' + m.subject) %>"><%= m.email %></a><% } else { %>—<% } %></dd>
+        <dt>Wallet</dt><dd class="mono"><%= m.wallet_address || 'not connected' %></dd>
+      </dl>
+      <div class="message-body"><%= m.message %></div>
+      <% if (m.topic === 'security') { %><div class="notice warn small spaced">Security report: handle it with priority and do not share details publicly until it is fixed.</div><% } %>
+      <div class="inline-forms">
+        <% if (m.email) { %><a class="btn primary small" href="mailto:<%= m.email %>?subject=<%= encodeURIComponent('Re: [' + m.ticket + '] ' + m.subject) %>">Reply by email</a><% } %>
+        <% if (m.status !== 'CLOSED') { %>
+        <form method="post" action="/admin/messages/<%= m.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="status" value="CLOSED"><button class="btn small" type="submit">Close</button></form>
+        <form method="post" action="/admin/messages/<%= m.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="status" value="NEW"><button class="btn small" type="submit">Mark as unread</button></form>
+        <% } else { %>
+        <form method="post" action="/admin/messages/<%= m.id %>/status"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="status" value="READ"><button class="btn small" type="submit">Reopen</button></form>
+        <% } %>
+        <form method="post" action="/admin/messages/<%= m.id %>/delete" data-confirm="Delete this message for good?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn small danger" type="submit">Delete</button></form>
+      </div>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/confirm.js' }] }) %>

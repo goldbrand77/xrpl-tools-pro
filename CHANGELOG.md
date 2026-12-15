@@ -13,6 +13,9 @@
 - `xrpl-tools update` checks the commit against the signed release list; `--signed-only` refuses unlisted tags. `install.sh --commit HASH`.
 - Custom folder `/var/lib/xrpl-tools/custom` for your own pages and files: never touched by updates, included in backups (with a hub's modules and release list).
 - **Help** (book icon in the top bar): a wiki that explains how to use the program. Getting started, connecting a wallet, the passkey wallet and seed backup, send and receive, modules, troubleshooting, FAQ; admin pages for the admin panel and for updates and backups. Search with `/`. Pages are Markdown files in `help/`, rendered on the server without raw HTML. Help is also open during setup.
+- **Support** (`/support`): a contact form with topics, ticket number, spam protection and a per-visitor limit. Messages arrive in **Admin → Messages**; a bell icon in the top bar shows new ones. Admins read, close or delete them; closing and deleting are audited.
+- **Terms of Service** (`/terms`) and **Privacy Policy** (`/privacy`) for a non-custodial XRPL site, filled with the operator details from Settings → Support and legal. Footer links to Help, Support, Terms and Privacy on every page.
+- New logo: favicon, home-screen icon, header and the icon shown in wallet apps.
 
 ## v0.2.1 (2026-12-14)
 

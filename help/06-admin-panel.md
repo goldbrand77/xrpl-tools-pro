@@ -45,6 +45,16 @@ Secrets (API secret, project ID) are stored encrypted and never shown again; the
 
 Give admin rights only to wallets you trust: an admin can change every setting.
 
+## Messages
+
+Messages from the [support form](/support) arrive in **Messages**. The bell icon in the header shows how many are new. Open a message to read it; it then counts as read. Reply by email, then **Close** it. **Delete** removes it for good, for example when the sender asks you to erase their data. Closing and deleting are recorded in the audit log.
+
+Under **Settings → Support and legal** you can switch the form off and set how many messages one visitor may send per hour.
+
+## Terms and Privacy Policy
+
+The [Terms of Service](/terms) and the [Privacy Policy](/privacy) are filled with the details under **Settings → Support and legal**: operator, address, contact email, governing law and date. The texts are general templates for a non-custodial XRPL site. Have them reviewed for your country and your setup before you go live.
+
 ## Audit log
 
 **Admin → Audit log** shows:

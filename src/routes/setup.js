@@ -14,7 +14,7 @@ export const SETUP_COOKIE = "xt_setup";
 const SETUP_TOKEN_TTL_SEC = 30 * 60;
 
 // While setup is open, pages lead to /setup. The connect API, wallet creation, help, assets and health stay reachable.
-const OPEN_PREFIXES = ["/setup", "/api/", "/wallet/create", "/help/", "/assets/", "/css/", "/js/", "/vendor/", "/favicon.ico", "/healthz", "/readyz"];
+const OPEN_PREFIXES = ["/setup", "/api/", "/wallet/create", "/help/", "/support", "/terms", "/privacy", "/assets/", "/css/", "/js/", "/vendor/", "/favicon.ico", "/healthz", "/readyz"];
 
 export async function setupGate(req, res, next) {
   try {

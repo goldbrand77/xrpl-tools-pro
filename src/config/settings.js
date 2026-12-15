@@ -10,6 +10,7 @@ export const GROUPS = Object.freeze([
   { id: "webauthn", title: "Passkey", description: "Passkey registration and passkey login." },
   { id: "vault", title: "Passkey wallet", description: "Wallet created in the browser; seed encrypted on the device and unlocked with the passkey." },
   { id: "payments", title: "Send and receive", description: "XRP payments from the Wallet page. Every payment is signed in the user's own wallet; this server never holds keys." },
+  { id: "support", title: "Support and legal", description: "The /support form and the operator details shown on the Terms of Service and Privacy Policy pages." },
   { id: "updates", title: "Updates", description: "New releases come from the registry hub, signed with its key. The server installs them; this app only asks for it." },
   { id: "modules", title: "Modules", description: "Where the list of available modules comes from. The list is signed by the hub and checked here." }
 ]);
@@ -56,6 +57,15 @@ export const DEFINITIONS = Object.freeze([
   { key: "wc.url", group: "walletconnect", type: T.url, label: "dApp URL", env: "WALLETCONNECT_URL", default: "", help: "Empty: PUBLIC_URL." },
   { key: "wc.chain_id", group: "walletconnect", type: T.enum, label: "Requested chain", env: "WALLETCONNECT_CHAIN_ID", default: "auto", options: ["auto", "xrpl:0", "xrpl:1", "xrpl:2"], help: "auto: from network (mainnet xrpl:0, testnet xrpl:1, devnet xrpl:2). Requested as optional; the wallet's XRPL account is accepted." },
   { key: "wc.icon_urls", group: "walletconnect", type: T.urlList, label: "Icon URLs", env: "WALLETCONNECT_ICON_URLS", default: "", help: "Comma-separated absolute URLs. Empty: app icon." },
+
+  // Support and legal
+  { key: "support.enabled", group: "support", type: T.bool, label: "Support form enabled", env: "SUPPORT_ENABLED", default: true, help: "Messages arrive in Admin -> Messages (bell icon)." },
+  { key: "support.max_per_hour", group: "support", type: T.int, label: "Max messages / hour per visitor", env: "SUPPORT_MAX_PER_HOUR", default: 5, min: 1, max: 100 },
+  { key: "legal.operator", group: "support", type: T.string, label: "Operator", env: "LEGAL_OPERATOR", default: "", maxLength: 160, help: "Person or company that runs this site, as named in the Terms and the Privacy Policy. Empty: app name." },
+  { key: "legal.address", group: "support", type: T.string, label: "Operator address", env: "LEGAL_ADDRESS", default: "", maxLength: 240, help: "Postal address, if the law of your country requires one. Empty: not shown." },
+  { key: "legal.contact_email", group: "support", type: T.string, label: "Contact email", env: "LEGAL_CONTACT_EMAIL", default: "", maxLength: 254, help: "Shown on the legal pages. Empty: the support form is the contact." },
+  { key: "legal.governing_law", group: "support", type: T.string, label: "Governing law", env: "LEGAL_GOVERNING_LAW", default: "", maxLength: 120, help: "For example: the laws of Germany. Empty: the law of the operator's place of business." },
+  { key: "legal.updated", group: "support", type: T.string, label: "Last updated", env: "LEGAL_UPDATED", default: "", maxLength: 40, help: "Date shown on both legal pages. Empty: the release date of this version." },
 
   // Passkey (WebAuthn)
   { key: "webauthn.enabled", group: "webauthn", type: T.bool, label: "Passkey enabled", env: "WEBAUTHN_ENABLED", default: true },

@@ -18,6 +18,8 @@ import { setupGate, setupRouter } from "./routes/setup.js";
 import { signedRegistry } from "./registry/hub.js";
 import { signedReleases } from "./registry/releases.js";
 import { helpRouter } from "./routes/help.js";
+import { publicPagesRouter } from "./routes/public_pages.js";
+import { countNewSupportMessages } from "./services/support.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -64,7 +66,7 @@ export function createApp() {
   app.get("/vendor/simplewebauthn-browser.umd.min.js", (req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"))
   );
-  app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/logo.png")));
+  app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
 
   app.use(express.json({ limit: "200kb" }));
   app.use(express.urlencoded({ extended: false, limit: "100kb" }));
@@ -75,13 +77,18 @@ export function createApp() {
   app.use(async (req, res, next) => {
     try {
       const s = await getSettings();
-      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"] };
+      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"], support: Boolean(s["support.enabled"]) };
     } catch {
       res.locals.app = { name: "XRPL TOOLS", description: "", network: "" };
     }
     res.locals.owner = req.owner;
     res.locals.path = req.path;
     res.locals.appVersion = APP_VERSION;
+    // Bell icon in the header: new support messages, for admins only.
+    res.locals.supportNew = 0;
+    if (req.owner?.connected && req.owner.access?.isAdmin && req.method === "GET") {
+      res.locals.supportNew = await countNewSupportMessages().catch(() => 0);
+    }
     next();
   });
 
@@ -125,6 +132,7 @@ export function createApp() {
 
   app.use("/admin", adminRouter());
   app.use("/help", helpRouter());
+  app.use(publicPagesRouter());
 
   // Pages ------------------------------------------------------------------------
   app.get("/", async (req, res) => {
@@ -146,6 +154,7 @@ export function createApp() {
   // give the layout safe defaults so the error page itself never fails.
   const errorLocals = (res) => {
     res.locals.app ??= { name: "XRPL TOOLS", description: "", network: "" };
+    res.locals.supportNew ??= 0;
     res.locals.owner ??= { connected: false, access: {} };
     res.locals.path ??= "";
     res.locals.csrfToken ??= "";

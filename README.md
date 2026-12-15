@@ -1,3 +1,5 @@
+<p align="center"><img src="public/assets/logo/logo-with-text-512.png" alt="XRPL TOOLS PRO" width="220"></p>
+
 # XRPL TOOLS
 
 A self-hosted web platform for the XRP Ledger community. Run it on your own server and domain. Your users log in with their own XRPL wallet, then send and receive XRP and use the tools you enable. You manage everything from an admin panel, and no config files need editing.
