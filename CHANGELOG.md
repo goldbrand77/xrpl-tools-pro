@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New logo: a white "A" with a blue bar on a dark rounded square. SVG favicon with PNG fallbacks; the icon also stays visible on light backgrounds (browser tabs, wallet apps).
+
 ## v0.3.0 (2026-12-14)
 
 - **Wallet** page: balance, reserve and what is available to send; **Send XRP** with a review step; **Receive** with QR code (optionally with a destination tag); payment history with links to the explorer.

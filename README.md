@@ -1,4 +1,4 @@
-<p align="center"><img src="public/assets/logo/logo-with-text-512.png" alt="XRPL TOOLS PRO" width="220"></p>
+<p align="center"><img src="public/assets/logo/logo.svg" alt="XRPL TOOLS" width="140"></p>
 
 # XRPL TOOLS
 
