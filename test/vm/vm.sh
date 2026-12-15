@@ -70,7 +70,7 @@ EOF
   ssh) shift 2; line="$(printf '%q ' "$@")"; vssh "sudo bash -c $(printf '%q' "$line")" ;;
   push)
     tar -C "$ROOT" --exclude=./node_modules --exclude=./.git --exclude=./.env --exclude=./.dev --exclude=./coverage -czf - . \
-      | vssh 'sudo rm -rf /root/src && sudo mkdir -p /root/src && sudo tar -C /root/src -xzf -'
+      | vssh 'sudo rm -rf /root/src && sudo mkdir -p /root/src && sudo tar -C /root/src --no-same-owner -xzf -'
     echo "pushed $(cd "$ROOT" && git rev-parse --short HEAD)$(cd "$ROOT" && git diff --quiet || echo '+dirty') to $name:/root/src"
     ;;
   reboot) vssh 'sudo systemctl reboot' || true; sleep 8; wait_ssh; echo "$name back after reboot" ;;
