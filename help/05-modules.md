@@ -6,13 +6,19 @@ group: Using the app
 
 The core of {{app}} is wallet login, sending and receiving. **Modules** add more tools on top: Airdrop, Account Control, NFT Creator, NFT Marketplace, IOU DEX and IOU Launchpad are planned.
 
+## Included modules
+
+Some modules ship with {{app}} itself. They are listed under **Admin → Modules → Included with {{app}}** and stay off until an admin activates them.
+
+- **Coding Agent** (free): build your own pages, images and small tools with Claude Code. It runs in a sandbox on the server and changes only a draft; nothing goes live until an admin publishes it. Open the module to read how it is kept safe, then tick the confirmation and click **Activate**. The server starts the agent within a minute. **Deactivate** stops it; drafts and published pages are kept.
+
 ## Where modules come from
 
 Modules are listed by a **registry hub**. The hub signs the list with its key, and this site checks that signature before showing it. A list that is changed on the way, or comes from somewhere else, is refused.
 
 ## What you can do today
 
-This release shows which modules exist and which are coming soon. Installing and using modules comes in a later release. Admins see the list under **Admin → Modules**.
+Modules from the registry hub are listed with their status. Installing those comes in a later release. Admins see the list under **Admin → Modules**.
 
 ## For admins
 

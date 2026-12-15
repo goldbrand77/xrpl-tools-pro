@@ -92,11 +92,14 @@ done
 [[ -z "$INSTANCE" || "$INSTANCE" =~ ^[a-z][a-z0-9]{0,15}$ ]] || die "--instance: 1-16 lower case letters or digits, starting with a letter"
 SLUG="xrpl-tools${INSTANCE:+-$INSTANCE}"
 APP_USER="xrpltools${INSTANCE:+-$INSTANCE}"
+# Coding Agent module (Sprint 4): its own user and folder; the service runs only while the module is active.
+AGENT_USER="xrpltools-agent${INSTANCE:+-$INSTANCE}"
 BASE="/opt/$SLUG"
 ETC="/etc/$SLUG"
 ENV_FILE="$ETC/env"
 CONF_FILE="$ETC/install.conf"
 LIB="/var/lib/$SLUG"
+AGENT_DIR="/var/lib/$SLUG-agent"
 BACKUPS="/var/backups/$SLUG"
 ACME_ROOT="/var/www/$SLUG-acme"
 REDIS_SOCK="/run/$SLUG-redis/redis.sock"
@@ -208,6 +211,7 @@ command -v curl >/dev/null || need+=(curl)
 command -v git >/dev/null || need+=(git)
 command -v xz >/dev/null || need+=(xz-utils)
 command -v openssl >/dev/null || need+=(openssl)
+command -v bwrap >/dev/null || need+=(bubblewrap)   # sandbox of the Coding Agent module
 [[ "$TLS" == "letsencrypt" ]] && ! command -v certbot >/dev/null && need+=(certbot)
 [[ "$FIREWALL" == 1 ]] && ! command -v ufw >/dev/null && need+=(ufw)
 MYSQL_INSTALLED_BY_US=0; REDIS_INSTALLED_BY_US=0
@@ -258,6 +262,15 @@ install -d -m 0750 -o root -g "$APP_USER" "$BASE/updater"
 # Custom work (R-405): pages, assets and styles the admin or the coding agent makes. Outside the release
 # folders, so updates never touch it; included in every backup.
 install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$LIB/custom"
+# Coding Agent: own system user, not in the app's group (it must not read the app's settings). The app user
+# joins the agent's group to talk to its service and to read drafts for review and publishing.
+if ! id "$AGENT_USER" >/dev/null 2>&1; then
+  useradd --system --home-dir "$AGENT_DIR" --no-create-home --shell /usr/sbin/nologin "$AGENT_USER"
+  ok "user $AGENT_USER created"
+fi
+id -nG "$AGENT_USER" | tr ' ' '\n' | grep -qx "$APP_USER" && die "$AGENT_USER must not be in group $APP_USER"
+usermod -aG "$AGENT_USER" "$APP_USER"
+install -d -m 0750 -o "$AGENT_USER" -g "$AGENT_USER" "$AGENT_DIR"
 install -d -m 0700 "$BACKUPS"
 install -d -m 0755 "$ACME_ROOT"
 
@@ -345,6 +358,7 @@ env_set REDIS_PREFIX "xt:"
 env_set REPOSITORIES_DIR "$LIB/repositories"
 env_set UPDATES_DIR "$LIB/updates"
 env_set UPDATER_STATUS_DIR "$BASE/updater"
+env_set AGENT_SOCKET "/run/$SLUG-agent/agent.sock"
 if [[ "$TLS" == "none" ]]; then env_set ALLOW_HTTP_PUBLIC_URL 1; else env_set ALLOW_HTTP_PUBLIC_URL 0; fi
 [[ -n "$XRPL_NODE" ]] && env_set XRPL_NODE_PRIMARY "$XRPL_NODE"
 if [[ "$HUB" == 1 ]]; then
@@ -394,12 +408,13 @@ step "Installing services"
 REDIS_BIN="$(command -v redis-server)"
 sed -e "s#@LIB@#$LIB#g" -e "s#@REDIS_SOCK@#$REDIS_SOCK#g" "$REL/deploy/redis.conf" > "$ETC/redis.conf"
 chown root:"$APP_USER" "$ETC/redis.conf"; chmod 0640 "$ETC/redis.conf"
-unit() { sed -e "s#@LIB@#$LIB#g" -e "s#@REDIS_BIN@#$REDIS_BIN#g" -e "s#@ETC@#$ETC#g" -e "s#@USER@#$APP_USER#g" -e "s#@BASE@#$BASE#g" \
+unit() { sed -e "s#@AGENT_USER@#$AGENT_USER#g" -e "s#@AGENT_DIR@#$AGENT_DIR#g" -e "s#@LIB@#$LIB#g" -e "s#@REDIS_BIN@#$REDIS_BIN#g" -e "s#@ETC@#$ETC#g" -e "s#@USER@#$APP_USER#g" -e "s#@BASE@#$BASE#g" \
   -e "s#@ENV_FILE@#$ENV_FILE#g" -e "s#@SLUG@#$SLUG#g" -e "s#@INSTANCE@#${INSTANCE:+ ($INSTANCE)}#g" "$REL/deploy/systemd/$1"; }
 unit xrpl-tools-redis.service > "/etc/systemd/system/$RSVC.service"
 unit xrpl-tools.service > "/etc/systemd/system/$SVC.service"
 unit xrpl-tools-updater.service > "/etc/systemd/system/$SVC-updater.service"
 unit xrpl-tools-updater.timer > "/etc/systemd/system/$SVC-updater.timer"
+unit xrpl-tools-agent.service > "/etc/systemd/system/$SVC-agent.service"   # enabled only by the module
 systemctl daemon-reload
 systemctl enable --now "$RSVC" >/dev/null 2>&1
 systemctl restart "$RSVC"
@@ -524,6 +539,25 @@ write_conf
 # Root updater (R-403): carries out update requests from the admin panel and auto-update. Started only
 # now, because it runs the command installed just above.
 systemctl enable --now "$SVC-updater.timer" >/dev/null 2>&1 || warn "updater timer did not start: systemctl status $SVC-updater.timer"
+
+# --- Coding Agent sandbox ---------------------------------------------------------------------------
+# The module is off until an admin activates it; check now that its sandbox works on this server.
+sandbox_ok() {
+  runuser -u "$AGENT_USER" -- bwrap --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin \
+    --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev /usr/bin/true >/dev/null 2>&1
+}
+if sandbox_ok; then
+  ok "Coding Agent sandbox works (module off until an admin activates it)"
+elif [[ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" == 1 && -d /etc/apparmor.d ]]; then
+  install -m 0644 "$REL/deploy/apparmor/xrpl-tools-bwrap" /etc/apparmor.d/xrpl-tools-bwrap
+  apparmor_parser -r /etc/apparmor.d/xrpl-tools-bwrap >/dev/null 2>&1 || true
+  if sandbox_ok; then ok "Coding Agent sandbox works (AppArmor rule for bubblewrap added)"
+  else warn "Coding Agent sandbox does not work on this server; the module will report it."; fi
+else
+  warn "Coding Agent sandbox does not work on this server; the module will report it."
+fi
+# A running agent service gets the new release's code.
+if systemctl is-active --quiet "$SVC-agent"; then systemctl restart "$SVC-agent" && ok "$SVC-agent restarted"; fi
 # Keep the current, the previous and one more release.
 mapfile -t old < <(ls -1dt "$BASE"/releases/*/ 2>/dev/null | sed 's#/$##' | grep -vxF -e "$CURRENT_RELEASE" -e "$PREV_RELEASE" | tail -n +2)
 for d in "${old[@]}"; do rm -rf "$d"; done

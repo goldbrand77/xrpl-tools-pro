@@ -1,0 +1,11 @@
+# Ubuntu 23.10+ restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1).
+# bubblewrap needs them for the Coding Agent's sandbox. This profile allows user namespaces for
+# /usr/bin/bwrap only; installed by install.sh only when the sandbox check fails without it.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile xrpl-tools-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/xrpl-tools-bwrap>
+}

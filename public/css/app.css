@@ -70,7 +70,8 @@ h1, .card { scroll-margin-top: 70px; }
 h1 { font-size: 26px; margin: 0 0 6px; }
 h2 { font-size: 18px; margin: 0 0 10px; }
 h3 { font-size: 15px; margin: 0 0 8px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; margin-top:16px;}
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .stat { font-size: 26px; font-weight: 700; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
@@ -293,3 +294,13 @@ tr.unread td { font-weight: 600; }
 @media (max-width: 380px) {
   .brand .brand-name { display: none; }
 }
+
+/* Modules: built-in modules, price pill. */
+.section-title { font-size: 17px; margin: 22px 0 10px; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); }
+.pill.free { color: var(--ok); border-color: rgba(55, 200, 138, 0.45); background: rgba(55, 200, 138, 0.08); }
+.module-card.on { border-color: rgba(55, 200, 138, 0.45); }
+.module-card .btn { align-self: flex-start; margin-top: auto; }
+.safety-list { padding-left: 18px; }
+.safety-list li { margin: 8px 0; }
+.module-lead { margin-bottom: 18px; }

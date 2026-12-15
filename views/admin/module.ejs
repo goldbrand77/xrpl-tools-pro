@@ -1,0 +1,66 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <p class="small"><a href="/admin/modules">← Modules</a></p>
+    <div class="row"><h1><%= mod.name %></h1><span class="pill free">free</span><% if (enabled) { %><span class="badge ok">active</span><% } else { %><span class="badge">off</span><% } %></div>
+    <p class="lead module-lead"><%= mod.description %></p>
+
+    <% if (error === 'confirm') { %><div class="notice bad">Please confirm that you have read how the module works.</div><% } %>
+
+    <% if (service) { %>
+    <section class="card">
+      <h2>Status</h2>
+      <% if (service.pending === 'enable') { %>
+        <div class="notice warn">Starting: the server starts the sandboxed agent service within a minute. Reload this page to see the result.</div>
+      <% } else if (service.pending === 'disable') { %>
+        <div class="notice warn">Stopping: the server stops the agent service within a minute.</div>
+      <% } else if (enabled && service.state === 'active') { %>
+        <div class="notice ok">The agent service is running in its sandbox.</div>
+      <% } else if (service.state === 'failed') { %>
+        <div class="notice bad">The agent service could not be started<%= service.message ? ': ' + service.message : '.' %> See: <span class="mono">sudo <%= locals.cli || 'xrpl-tools' %> logs</span></div>
+      <% } else if (enabled) { %>
+        <div class="notice">Active. The agent service status is not known yet (on a development machine there is no service).</div>
+      <% } else { %>
+        <p class="muted">Off. No agent process runs on this server.</p>
+      <% } %>
+    </section>
+    <% } %>
+
+    <% if (mod.id === 'coding-agent') { %>
+    <section class="card">
+      <h2>What it does</h2>
+      <p>You describe what you want, for example a page for your community, an image gallery or a small calculator, and Claude Code builds it in a draft. You review the changes and a preview, then publish them under <span class="mono">/p/…</span> on this site, or discard them. Every step is saved, so you can undo a published version.</p>
+      <h2>How it is kept safe</h2>
+      <ul class="safety-list">
+        <li><strong>Own sandbox.</strong> The agent runs as its own system user in a sandbox. It sees only its draft folder: not the server's settings, the database, wallets or other files.</li>
+        <li><strong>Limited network.</strong> It can reach only the AI provider and the package registry, nothing else, not even this server's own services.</li>
+        <li><strong>Can't change the core.</strong> The stack's code, the footer credit, Help, Modules and wallet login stay as they are.</li>
+        <li><strong>Nothing goes live without you.</strong> The agent changes a draft only. You publish, and you can undo.</li>
+        <li><strong>Isolated pages.</strong> Published pages may use scripts, but run isolated: they cannot read logins, act as a user or touch the passkey wallet.</li>
+        <li><strong>Rules.</strong> The agent refuses to build anything that deceives or harms people, such as phishing pages, fake wallets or scams.</li>
+      </ul>
+      <h2>What you need</h2>
+      <p>An account with the AI provider: an API key, or a sign-in with your subscription, set after activation under Settings → Coding agent. Usage is billed by the provider to you.</p>
+    </section>
+    <% } %>
+
+    <section class="card">
+      <% if (!enabled) { %>
+      <form method="post" action="/admin/modules/<%= mod.id %>/enable">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="check"><input type="checkbox" name="confirm" value="yes"> I have read how the <%= mod.name %> works and want to activate it.</label>
+        <p><button class="btn primary" type="submit">Activate <%= mod.name %></button></p>
+      </form>
+      <% } else { %>
+      <form method="post" action="/admin/modules/<%= mod.id %>/disable" data-confirm="Deactivate the <%= mod.name %>? Running jobs stop. Your drafts and published pages are kept.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <p class="muted small">Deactivating stops the agent service. Your drafts and published pages are kept.</p>
+        <button class="btn danger" type="submit">Deactivate</button>
+      </form>
+      <% } %>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/confirm.js' }] }) %>

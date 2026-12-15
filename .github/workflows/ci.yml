@@ -47,7 +47,14 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Sandbox for the Coding Agent tests (bubblewrap + AppArmor rule, as install.sh sets up)
+        run: |
+          sudo apt-get install -y -qq bubblewrap
+          sudo install -m 0644 deploy/apparmor/xrpl-tools-bwrap /etc/apparmor.d/xrpl-tools-bwrap
+          sudo apparmor_parser -r /etc/apparmor.d/xrpl-tools-bwrap
       - run: npm test
+        env:
+          XT_REQUIRE_SANDBOX: "1" # the sandbox escape tests must run, never skip
 
   lint:
     name: Shell scripts

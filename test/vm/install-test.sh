@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full installer test in a throwaway VM (used by the nightly CI job, works locally too):
-# fresh install → browser setup wizard → rerun → update → rollback → signed one-click updates → reboot → uninstall.
+# fresh install → browser setup wizard → rerun → update → rollback → signed one-click updates → coding agent sandbox → reboot → uninstall.
 #   test/vm/install-test.sh noble|jammy [SSH_PORT HTTP_PORT]
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -9,7 +9,7 @@ NAME="ci-$REL"
 VM="$ROOT/test/vm/vm.sh"
 LOG="$ROOT/.dev/vm/$NAME-install.log"
 step() { printf '\n== %s\n' "$*"; }
-cleanup() { "$VM" down "$NAME" >/dev/null 2>&1 || true; }
+cleanup() { [[ "${KEEP_VM:-0}" == 1 ]] && { echo "KEEP_VM=1: VM $NAME left running"; return; }; "$VM" down "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 "$VM" fetch "$REL"
@@ -38,6 +38,9 @@ step "rollback"
 step "signed release channel and root updater (R-406)"
 "$VM" ssh "$NAME" bash /root/src/test/vm/update-scenario.sh
 
+step "Coding Agent module: sandbox and service (A-201/A-207)"
+"$VM" ssh "$NAME" bash /root/src/test/vm/agent-scenario.sh
+
 step "reboot"
 "$VM" reboot "$NAME"
 for _ in $(seq 1 30); do curl -fs "http://localhost:$HTTPP/healthz" >/dev/null && break; sleep 3; done
@@ -45,5 +48,5 @@ for _ in $(seq 1 30); do curl -fs "http://localhost:$HTTPP/healthz" >/dev/null &
 
 step "uninstall"
 "$VM" ssh "$NAME" xrpl-tools uninstall --yes | tail -2
-"$VM" ssh "$NAME" bash -c '! ls -d /opt/xrpl-tools /etc/xrpl-tools /usr/local/bin/xrpl-tools 2>/dev/null'
+"$VM" ssh "$NAME" bash -c '! ls -d /opt/xrpl-tools /etc/xrpl-tools /usr/local/bin/xrpl-tools /var/lib/xrpl-tools-agent 2>/dev/null && ! id xrpltools-agent 2>/dev/null'
 echo; echo "INSTALL TEST PASSED ($REL)"

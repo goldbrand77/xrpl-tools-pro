@@ -18,6 +18,7 @@ import { hubIdentity } from "../registry/hub.js";
 import { updateStatus, requestUpdate, cancelUpdateRequest, readUpdateRequest } from "../registry/updates.js";
 import { logger } from "../lib/logger.js";
 import { cliName } from "../help/wiki.js";
+import { BUILTIN_MODULES, builtinModule, moduleStates, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
 import { STATUSES, listSupportMessages, getSupportMessage, setSupportStatus, deleteSupportMessage, topicLabel } from "../services/support.js";
 
 async function providerOverview() {
@@ -169,7 +170,38 @@ export function adminRouter() {
 
   // Modules (Sprint 2, IN-303): read-only list from the registry hub ------------------
   r.get("/modules", async (req, res) => {
-    res.render("admin/modules", { title: "Modules", reg: await getModules(), hub: hubIdentity() });
+    const states = await moduleStates();
+    const builtin = BUILTIN_MODULES.map((m) => ({ ...m, enabled: Boolean(states.get(m.id)?.enabled), service: m.service ? serviceStatus(m.service) : null }));
+    const reg = await getModules();
+    // A hub may list a built-in module too: show it once, as the built-in entry.
+    reg.modules = reg.modules.filter((m) => !builtinModule(m.id));
+    res.render("admin/modules", { title: "Modules", reg, hub: hubIdentity(), builtin, msg: String(req.query.msg || "") });
+  });
+
+  // Built-in modules: details, activate, deactivate (Sprint 4).
+  r.get("/modules/:id", async (req, res, next) => {
+    const mod = builtinModule(req.params.id);
+    if (!mod) return next();
+    const state = (await moduleStates()).get(mod.id);
+    res.render("admin/module", {
+      title: mod.name,
+      mod,
+      enabled: Boolean(state?.enabled),
+      changedBy: state?.changedBy || "",
+      service: mod.service ? serviceStatus(mod.service) : null,
+      cli: cliName(),
+      error: String(req.query.error || "")
+    });
+  });
+
+  r.post("/modules/:id/:action", async (req, res, next) => {
+    const mod = builtinModule(req.params.id);
+    if (!mod || !["enable", "disable"].includes(req.params.action)) return next();
+    const enable = req.params.action === "enable";
+    if (enable && req.body?.confirm !== "yes") return res.redirect(303, `/admin/modules/${mod.id}?error=confirm`);
+    await setModuleEnabled(mod.id, enable, req.owner.wallet_address);
+    await recordAdminAction(req.owner.wallet_address, enable ? "MODULE_ENABLE" : "MODULE_DISABLE", clientIp(req), mod.id).catch(() => {});
+    return res.redirect(303, `/admin/modules/${mod.id}`);
   });
 
   r.post("/modules/refresh", async (req, res) => {

@@ -1,0 +1,47 @@
+[Unit]
+Description=XRPL TOOLS@INSTANCE@ coding agent (sandboxed)
+After=network-online.target
+Wants=network-online.target
+
+# Started and stopped by the root updater when an admin activates or deactivates the Coding Agent module.
+# Not enabled at install time.
+[Service]
+User=@AGENT_USER@
+Group=@AGENT_USER@
+WorkingDirectory=@BASE@/current
+Environment=NODE_ENV=production
+Environment=AGENT_DIR=@AGENT_DIR@
+Environment=AGENT_RUNTIME_DIR=/run/@SLUG@-agent
+Environment=NODE_DIR=@BASE@/node
+ExecStart=@BASE@/node/bin/node --dns-result-order=ipv4first src/agent/daemon.js
+RuntimeDirectory=@SLUG@-agent
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+# Limits for the service and every sandbox it starts.
+MemoryMax=2G
+CPUQuota=150%
+TasksMax=256
+LimitNOFILE=4096
+# Hardening. Namespaces stay allowed: bubblewrap needs them for the sandbox. ProtectKernelTunables,
+# ProtectKernelLogs and ProtectHostname are left out on purpose: they cover parts of /proc, and the kernel then refuses the
+# sandbox its own /proc (tested in test/vm/agent-scenario.sh). The sandbox has its own /proc and hostname and no /sys.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=@AGENT_DIR@
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

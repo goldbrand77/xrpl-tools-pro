@@ -9,7 +9,25 @@
         <button class="btn small" type="submit">Refresh now</button>
       </form>
     </div>
-    <p class="muted small">Modules published by the registry hub. Installing modules comes in a later release.</p>
+    <% if (builtin.length) { %>
+    <h2 class="section-title">Included with <%= app.name %></h2>
+    <div class="modules">
+      <% builtin.forEach(function (m) { %>
+        <div class="card module-card<%= m.enabled ? ' on' : '' %>">
+          <h3><%= m.name %></h3>
+          <div class="row">
+            <span class="pill <%= m.pricing.type === 'paid' ? '' : 'free' %>"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
+            <% if (m.enabled) { %><span class="badge ok">active</span><% } else { %><span class="badge">off</span><% } %>
+            <% if (m.service && m.service.pending) { %><span class="badge warn"><%= m.service.pending === 'enable' ? 'starting' : 'stopping' %></span><% } %>
+          </div>
+          <p class="muted small"><%= m.description %></p>
+          <a class="btn small<%= m.enabled ? '' : ' primary' %>" href="/admin/modules/<%= m.id %>"><%= m.enabled ? 'Manage' : 'Activate' %></a>
+        </div>
+      <% }) %>
+    </div>
+    <% } %>
+    <h2 class="section-title">From the registry hub</h2>
+    <p class="muted small">Modules published by the registry hub. Installing these comes in a later release.</p>
     <% if (reg.lastError) { %>
       <div class="notice <%= reg.modules.length ? 'warn' : 'bad' %>">
         Could not update the list: <%= reg.lastError %>.<% if (reg.modules.length) { %> Showing the last verified list.<% } %>
@@ -23,7 +41,7 @@
           <h3><%= m.name %></h3>
           <div class="row">
             <span class="badge <%= m.status === 'available' ? 'ok' : '' %>"><%= m.status === 'coming_soon' ? 'coming soon' : m.status %></span>
-            <span class="badge"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
+            <span class="pill <%= m.pricing.type === 'paid' ? '' : 'free' %>"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
             <% if (m.version) { %><span class="badge mono">v<%= m.version %></span><% } %>
           </div>
           <% if (m.description) { %><p class="muted small"><%= m.description %></p><% } %>
