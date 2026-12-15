@@ -137,6 +137,21 @@ describe("legal pages", () => {
     assert.match(res.text, /class="icon-link menu-toggle mob"[^>]*aria-controls="mobile-menu"/);
     assert.match(res.text, /id="mobile-menu" class="mobile-menu" hidden/);
     assert.match(res.text, /data-action="open-connect">Connect a wallet</);
-    assert.match(res.text, /<script src="\/js\/menu.js"><\/script>/);
+    assert.match(res.text, /<script src="\/js\/menu.js\?v=[0-9a-f]{10}"><\/script>/);
+  });
+});
+
+describe("asset caching", () => {
+  test("css and js links carry a version stamp; files are revalidated", async () => {
+    const { assetVersion } = await import("../src/app.js");
+    const v = assetVersion();
+    assert.match(v, /^[0-9a-f]{10}$/);
+    const agent = await newAgent();
+    const res = await agent.get("/").expect(200);
+    assert.match(res.text, new RegExp(`href="/css/app.css\\?v=${v}"`));
+    assert.match(res.text, new RegExp(`src="/js/menu.js\\?v=${v}"`));
+    const css = await agent.get(`/css/app.css?v=${v}`).expect(200);
+    assert.match(css.headers["cache-control"], /max-age=0/);
+    assert.ok(css.headers.etag);
   });
 });

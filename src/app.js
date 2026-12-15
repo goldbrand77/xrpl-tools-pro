@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -23,7 +25,27 @@ import { countNewSupportMessages } from "./services/support.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Version stamp for /css and /js links (?v=...): changes whenever a stylesheet or script changes,
+// so browsers never combine new pages with cached old files after an update.
+export function assetVersion(root = ROOT) {
+  const h = crypto.createHash("sha256");
+  for (const dir of ["public/css", "public/js"]) {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(root, dir)).sort();
+    } catch {
+      continue;
+    }
+    for (const n of names) {
+      const f = path.join(root, dir, n);
+      if (fs.statSync(f).isFile()) h.update(n).update(fs.readFileSync(f));
+    }
+  }
+  return h.digest("hex").slice(0, 10);
+}
+
 export function createApp() {
+  const ASSET_V = assetVersion();
   const env = getEnv();
   const app = express();
   app.disable("x-powered-by");
@@ -60,8 +82,11 @@ export function createApp() {
   // Static assets. Vendored browser libraries are served from node_modules (no CDN on pages that hold seeds).
   const staticOpts = { maxAge: env.isProd ? "1h" : 0, index: false };
   app.use("/assets", express.static(path.join(ROOT, "public/assets"), staticOpts));
-  app.use("/css", express.static(path.join(ROOT, "public/css"), staticOpts));
-  app.use("/js", express.static(path.join(ROOT, "public/js"), staticOpts));
+  // Stylesheets and scripts: revalidated on every load (ETag, 304 when unchanged), so an update never
+  // leaves a browser with old files next to new pages. Images keep the longer cache.
+  const codeOpts = { maxAge: 0, index: false };
+  app.use("/css", express.static(path.join(ROOT, "public/css"), codeOpts));
+  app.use("/js", express.static(path.join(ROOT, "public/js"), codeOpts));
   app.get("/vendor/xrpl-latest-min.js", (req, res) => res.sendFile(path.join(ROOT, "node_modules/xrpl/build/xrpl-latest-min.js")));
   app.get("/vendor/simplewebauthn-browser.umd.min.js", (req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"))
@@ -84,6 +109,7 @@ export function createApp() {
     res.locals.owner = req.owner;
     res.locals.path = req.path;
     res.locals.appVersion = APP_VERSION;
+    res.locals.assetV = ASSET_V;
     // Bell icon in the header: new support messages, for admins only.
     res.locals.supportNew = 0;
     if (req.owner?.connected && req.owner.access?.isAdmin && req.method === "GET") {
@@ -159,6 +185,7 @@ export function createApp() {
     res.locals.path ??= "";
     res.locals.csrfToken ??= "";
     res.locals.appVersion ??= APP_VERSION;
+    res.locals.assetV ??= ASSET_V;
   };
   app.use((req, res) => {
     errorLocals(res);

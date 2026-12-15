@@ -13,10 +13,10 @@
     <p class="muted small"><%= app.name %><% if (locals.appVersion) { %> · v<%= appVersion %><% } %></p>
   </div>
 </footer>
-<script src="/js/connect.js" type="module"></script>
-<script src="/js/menu.js"></script>
+<script src="/js/connect.js?v=<%= locals.assetV || '' %>" type="module"></script>
+<script src="/js/menu.js?v=<%= locals.assetV || '' %>"></script>
 <% if (typeof scripts !== 'undefined') { scripts.forEach(function (s) { %>
-<script src="<%= s.src %>"<% if (s.module) { %> type="module"<% } %>></script>
+<script src="<%= s.src %>?v=<%= locals.assetV || '' %>"<% if (s.module) { %> type="module"<% } %>></script>
 <% }) } %>
 </body>
 </html>

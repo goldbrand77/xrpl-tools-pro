@@ -18,6 +18,7 @@
 - New logo: favicon, home-screen icon, header and the icon shown in wallet apps.
 - Mobile: the top bar shows the logo, the bell (admins), Connect and a menu button; the menu holds all links, Help, Support and the connected wallet with Disconnect.
 - Footer link to the source code on GitHub.
+- Stylesheets and scripts carry a version stamp and are revalidated, so a browser never mixes cached old files with new pages after an update.
 
 ## v0.2.1 (2026-12-14)
 
