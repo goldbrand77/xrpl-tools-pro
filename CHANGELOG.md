@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.1 (2026-12-15)
 
 - New logo: a white "A" with a blue bar on a dark rounded square. SVG favicon with PNG fallbacks; the icon also stays visible on light backgrounds (browser tabs, wallet apps).
 
