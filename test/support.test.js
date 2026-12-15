@@ -132,5 +132,11 @@ describe("legal pages", () => {
     const agent = await newAgent();
     const res = await agent.get("/").expect(200);
     for (const href of ["/help", "/support", "/terms", "/privacy"]) assert.match(res.text, new RegExp(`href="${href}"`));
+    assert.match(res.text, /href="https:\/\/github.com\/goldbrand77\/xrpl-tools-pro" target="_blank" rel="noopener noreferrer"/);
+    // Mobile menu: toggle button, panel with the links, Connect when logged out.
+    assert.match(res.text, /class="icon-link menu-toggle mob"[^>]*aria-controls="mobile-menu"/);
+    assert.match(res.text, /id="mobile-menu" class="mobile-menu" hidden/);
+    assert.match(res.text, /data-action="open-connect">Connect a wallet</);
+    assert.match(res.text, /<script src="\/js\/menu.js"><\/script>/);
   });
 });

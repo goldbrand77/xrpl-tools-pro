@@ -77,7 +77,7 @@ describe("help pages", () => {
     const agent = await newAgent();
     const index = await agent.get("/help").expect(200);
     assert.match(index.text, /How to use XRPL TOOLS/);
-    assert.match(index.text, /class="icon-link active" aria-label="Help and documentation"/);
+    assert.match(index.text, /class="icon-link desk active" aria-label="Help and documentation"/);
     assert.match(index.text, /href="\/help\/send-and-receive"/);
 
     const page = await agent.get("/help/send-and-receive").expect(200);
@@ -88,7 +88,7 @@ describe("help pages", () => {
     assert.match(page.text, /class="next" href="\/help\/modules"/);
 
     const home = await agent.get("/").expect(200);
-    assert.match(home.text, /href="\/help" class="icon-link"/);
+    assert.match(home.text, /href="\/help" class="icon-link desk"/);
     await agent.get("/help/does-not-exist").expect(404);
   });
 

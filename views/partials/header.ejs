@@ -1,6 +1,6 @@
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo/icon-64.png" alt="" width="28" height="28"><%= app.name %><% if (app.network && app.network !== 'mainnet') { %> <span class="badge warn"><%= app.network %></span><% } %></a>
+    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo/icon-64.png" alt="" width="28" height="28"><span class="brand-name"><%= app.name %></span><% if (app.network && app.network !== 'mainnet') { %> <span class="badge warn"><%= app.network %></span><% } %></a>
     <nav class="nav">
       <a href="/" class="<%= path === '/' ? 'active' : '' %>">Home</a>
       <% if (owner.connected) { %><a href="/wallet" class="<%= path === '/wallet' ? 'active' : '' %>">Wallet</a><% } %>
@@ -13,10 +13,10 @@
       <% if (locals.supportNew) { %><span class="bell-count"><%= supportNew > 99 ? '99+' : supportNew %></span><% } %>
     </a>
     <% } %>
-    <a href="/help" class="icon-link<%= path === '/help' || path.startsWith('/help/') ? ' active' : '' %>" aria-label="Help and documentation" title="Help">
+    <a href="/help" class="icon-link desk<%= path === '/help' || path.startsWith('/help/') ? ' active' : '' %>" aria-label="Help and documentation" title="Help">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 5C8 3 5 3 2 4v16c4-1 7-1 10 1 3-2 6-2 10-1V4c-3-1-6-1-10 1Zm0 0v16"/></svg>
     </a>
-    <div id="session-slot">
+    <div id="session-slot" class="desk">
       <% if (owner.connected) { %>
         <span class="chip" title="<%= owner.wallet_address %>">
           <span class="dot"></span>
@@ -27,6 +27,40 @@
         </span>
       <% } else { %>
         <button class="btn primary" type="button" data-action="open-connect">Connect</button>
+      <% } %>
+    </div>
+    <% if (!owner.connected) { %><button class="btn primary small mob" type="button" data-action="open-connect">Connect</button><% } %>
+    <button class="icon-link menu-toggle mob" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+      <svg class="open-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <svg class="close-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div id="mobile-menu" class="mobile-menu" hidden>
+    <div class="wrap">
+      <% if (owner.connected) { %>
+      <div class="mm-session">
+        <span class="dot"></span>
+        <span class="mono mm-addr"><%= owner.wallet_address %></span>
+        <span class="mm-badges"><span class="badge"><%= owner.provider === 'WEBAUTHN' ? 'PASSKEY' : owner.provider %></span><% if (owner.access.isAdmin) { %> <span class="badge admin">admin</span><% } %></span>
+      </div>
+      <% } %>
+      <nav class="mm-nav" aria-label="Menu">
+        <a href="/"<%- path === '/' ? ' aria-current="page"' : '' %>>Home</a>
+        <% if (owner.connected) { %>
+        <a href="/wallet"<%- path === '/wallet' ? ' aria-current="page"' : '' %>>Wallet</a>
+        <a href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>>Account</a>
+        <% } %>
+        <% if (owner.connected && owner.access.isAdmin) { %>
+        <a href="/admin"<%- path.startsWith('/admin') && !path.startsWith('/admin/messages') ? ' aria-current="page"' : '' %>>Admin</a>
+        <a href="/admin/messages"<%- path.startsWith('/admin/messages') ? ' aria-current="page"' : '' %>>Messages<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></a>
+        <% } %>
+        <a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a>
+        <% if (app.support !== false) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
+      </nav>
+      <% if (owner.connected) { %>
+      <button class="btn block" type="button" data-action="logout">Disconnect</button>
+      <% } else { %>
+      <button class="btn primary block" type="button" data-action="open-connect">Connect a wallet</button>
       <% } %>
     </div>
   </div>

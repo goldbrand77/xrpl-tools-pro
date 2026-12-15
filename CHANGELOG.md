@@ -16,6 +16,8 @@
 - **Support** (`/support`): a contact form with topics, ticket number, spam protection and a per-visitor limit. Messages arrive in **Admin → Messages**; a bell icon in the top bar shows new ones. Admins read, close or delete them; closing and deleting are audited.
 - **Terms of Service** (`/terms`) and **Privacy Policy** (`/privacy`) for a non-custodial XRPL site, filled with the operator details from Settings → Support and legal. Footer links to Help, Support, Terms and Privacy on every page.
 - New logo: favicon, home-screen icon, header and the icon shown in wallet apps.
+- Mobile: the top bar shows the logo, the bell (admins), Connect and a menu button; the menu holds all links, Help, Support and the connected wallet with Disconnect.
+- Footer link to the source code on GitHub.
 
 ## v0.2.1 (2026-12-14)
 
