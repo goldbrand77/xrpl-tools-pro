@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
-import { bwrapArgs, sandboxAvailable, spawnSandboxed } from "../src/agent/sandbox.js";
+import { bwrapArgs, sandboxAvailable, spawnSandboxed, SANDBOX_ENTRY } from "../src/agent/sandbox.js";
 import { startProxy, hostAllowed, blockedAddress } from "../src/agent/proxy.js";
 
 const avail = sandboxAvailable();
@@ -77,7 +77,15 @@ describe("sandbox arguments", () => {
     assert.deepEqual(writable.sort(), ["/home/agent", "/workspace"]);
     // Never mounted: the app's settings and data, the database, Redis, root's or other users' homes.
     const forbidden = /^\/etc\/xrpl-tools|^\/var\/lib\/xrpl-tools(?!-agent)|mysql|redis|^\/root|^\/home\//;
-    for (const [, src] of binds) assert.ok(!forbidden.test(src), `unexpected bind ${src}`);
+    // (The in-sandbox entry is one read-only file of the stack's code, wherever the stack is checked out.)
+    for (const [kind, src, dest] of binds) {
+      if (src === SANDBOX_ENTRY) {
+        assert.equal(kind, "--ro-bind");
+        assert.equal(dest, "/opt/sandbox/entry.cjs");
+        continue;
+      }
+      assert.ok(!forbidden.test(src), `unexpected bind ${src}`);
+    }
     // The Node runtime is mounted, read-only.
     assert.ok(binds.some((b) => b[0] === "--ro-bind" && b[2] === "/opt/node"), "node runtime read-only at /opt/node");
     const prod = bwrapArgs({ workspace: "/w", home: "/h", runDir: "/r", proxySocket: "/p.sock", nodeDir: "/opt/xrpl-tools/node" });
