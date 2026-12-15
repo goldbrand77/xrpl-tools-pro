@@ -13,9 +13,13 @@ This Privacy Policy explains how {{operator}} ("we", "us") processes personal da
 
 Contact for privacy questions: {{contact}}.
 
+{{#if representative}}
+Our representative in the European Union or the United Kingdom: {{representative}}
+{{/if}}
+
 ## The short version
 
-- We do not use advertising, analytics or tracking cookies, and we do not sell data.
+- We do not use advertising, analytics or tracking cookies, and we do not sell or share data for advertising.
 - We never receive your seed or your private keys. Transactions are signed in your own wallet.
 - What we store is needed to log you in, to keep the Service secure and to answer your support requests.
 
@@ -23,35 +27,83 @@ Contact for privacy questions: {{contact}}.
 
 **Wallet address.** When you connect, we store your public XRPL address and the wallet type you used (Xaman, WalletConnect or passkey). Your address and your transactions are public on the XRP Ledger anyway; we use the address to identify your account.
 
-**Session.** We set a session cookie that keeps you logged in, and a security cookie that protects forms against cross-site request forgery. Both are strictly necessary for the Service and are not used for tracking.
+**Cookies.** We set only cookies that are strictly necessary for the Service. They are listed under [Cookies](#cookies).
 
-**Passkeys.** If you use a passkey, we store its public key and a credential ID. The private key stays on your device. If you create a wallet with a passkey, its seed is encrypted on your device; the server never sees it in clear text.
+**Passkeys.** If you use a passkey, we store its public key and a credential ID. The private key stays on your device. If you create a wallet with a passkey, its seed is encrypted and stored in your browser on your device; the server never sees it in clear text.
 
 **Payments.** For payments you start in the Service we keep a log: addresses, amount, destination tag, status and transaction hash. This helps us show your history and resolve problems.
 
-**Security.** To limit abuse, such as too many login attempts, your IP address is held in memory for a few minutes and then discarded. Where we log actions, such as admin changes and support messages, we store only a short one-way hash of the IP address, never the address itself. Our web server may keep technical access logs for a short time to detect attacks.
+**Security.** To limit abuse, such as too many login attempts, your IP address is held in memory for a short time and then discarded. Where we log actions, such as admin changes and support messages, we store only a short one-way hash of the IP address, never the address itself. Our web server may keep technical access logs for a short time to detect attacks.
 
 **Support messages.** If you use the support form, we store what you enter: topic, name (optional), email address, subject and message, and your wallet address if you are logged in. We use it only to answer you.
 
+You do not have to give us this data, but without it we cannot log you in or answer you. We do not make automated decisions about you and do not build profiles.
+
+{{#if extra}}
+## More about this site
+
+{{extra}}
+{{/if}}
+
+## Cookies
+
+We use only cookies that are strictly necessary: for your login and for security. We do not use cookies for advertising, statistics or tracking.{{#unless video}} No other company sets cookies on our pages.{{/unless}}
+
+{{cookies}}
+
+If you create a wallet with a passkey, its encrypted seed is kept in the storage of your browser, not in a cookie, until you delete it there.
+
+{{#if notice}}
+Visitors from countries whose law asks for consent, such as the EU and the United Kingdom, are asked about cookies on their first visit. Your browser uses the time zone of your device for this and does not send it to us. You can change your choice or withdraw your consent at any time under **Cookies** at the bottom of every page. Withdrawing does not affect what happened before.
+{{/if}}
+
+You can delete or block cookies in the settings of your browser. Without them you cannot log in.
+
 ## Why we process it
 
-We process this data to provide the Service you asked for (Art. 6(1)(b) GDPR, where it applies), to keep the Service and its users secure (our legitimate interest, Art. 6(1)(f) GDPR), and to meet legal obligations (Art. 6(1)(c) GDPR).
+We process this data to provide the Service you asked for, to keep the Service and its users secure, to answer your requests, and to meet legal obligations.
 
 ## Who receives data
 
 - **XRPL nodes** receive the transactions you sign, which become public on the XRP Ledger.
 - **Wallet services** you choose, such as Xaman (XRPL Labs) or a WalletConnect wallet and its relay, process the sign-in and signing requests under their own privacy policies.
-- **Hosting providers** that run the servers for us, bound by data processing agreements where required.
+- **Hosting:** {{hosting}}.
+{{#if video}}- **YouTube (Google)** receives your IP address when you play a video on our pages, and may then store data in your browser. Nothing is loaded from YouTube before you click on a video: the preview images of the videos are stored on our own server. Google's privacy policy applies: [policies.google.com/privacy](https://policies.google.com/privacy).
+{{/if}}
 
 We do not share personal data with anyone else unless the law requires it.
 
 ## How long we keep it
 
-Sessions end when you log out or when they expire. Security logs and payment logs are kept as long as needed for security and record-keeping. Support messages are deleted when they are no longer needed to answer your request. Data on the XRP Ledger is public and permanent; nobody can delete it.
+- **Sessions** end when you log out or when they expire.
+- **Support messages** are {{support_keep}}.
+- **Security logs** (admin changes, passkey and wallet events) are {{log_keep}}.
+- **Payment logs and passkeys** are kept as long as your account is used, or as long as the law requires. You can ask us to delete them.
+- **Data on the XRP Ledger** is public and permanent; nobody can delete it.
 
 ## Your rights
 
-Depending on where you live, you have the right to access, correct or delete your data, to restrict or object to its processing, to data portability, and to complain to a data protection authority. To use these rights, contact us at {{contact}}.
+Depending on where you live, you can ask us which data we have about you, get a copy, have it corrected or deleted, and object to how we use it. We do not treat you differently because you use these rights. Write to us at {{contact}}. We may ask you to prove that a wallet address is yours, for example by signing a message. If we refuse a request, you can ask us to review that decision.
+
+{{#if eu}}
+## If you are in the European Union, the EEA or the United Kingdom
+
+**Legal bases.** We process your data to perform the contract with you (Art. 6(1)(b) GDPR): login, payments, support. We process it for our legitimate interest in a secure service (Art. 6(1)(f) GDPR): abuse protection and security logs. Where a law requires it, we process it to comply with that law (Art. 6(1)(c) GDPR). In the United Kingdom, the same articles of the UK GDPR apply.
+
+**Your rights.** You have the right of access (Art. 15), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18) and data portability (Art. 20). **You can object at any time to processing that is based on our legitimate interest (Art. 21).** We answer within one month.
+
+**Complaints.** You can complain to the data protection authority of the place where you live or work, in the United Kingdom to the Information Commissioner's Office (ICO).
+
+**Transfers to other countries.** We or our service providers may process data outside the EU and the United Kingdom. Where the law requires it, we rely on an adequacy decision or on standard contractual clauses. Transactions on the XRP Ledger are copied to nodes worldwide; this is necessary to carry out the payment you ask for.
+{{/if}}
+
+## If you are in the United States
+
+We do not sell personal data and do not share it for targeted advertising. Because we do not track visitors across websites, the Service does not react to "Do Not Track" signals; there is nothing to switch off. Residents of states with a privacy law, such as Texas or California, can use the rights above in the same way.
+
+## Children
+
+The Service is for people who are at least {{age}} years old. We do not knowingly collect data from children. If you believe a child has given us data, contact us and we delete it.
 
 ## Changes
 

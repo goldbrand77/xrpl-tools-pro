@@ -1,0 +1,60 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div id="website">
+    <h1>Design and menu</h1>
+    <p class="muted">Menu, design and logo of your site. Build pages from blocks under <a href="/admin/pages">Pages</a>, or let the agent write them in the <a href="/admin/builder">Builder</a>.</p>
+    <div id="s-error" class="notice bad" role="alert" hidden></div>
+    <div id="s-ok" class="notice ok" role="status" hidden></div>
+
+    <section class="card">
+      <h2>Design</h2>
+      <form id="s-design">
+        <fieldset class="s-templates"><legend class="muted small">Template</legend>
+          <% Object.entries(TEMPLATES).forEach(function ([id, t]) { %>
+          <label class="s-template"><input type="radio" name="template" value="<%= id %>"<%= design.template === id ? ' checked' : '' %>>
+            <svg viewBox="0 0 120 64" aria-hidden="true"><rect width="120" height="64" fill="<%= t.bg %>"/><rect x="10" y="12" width="58" height="7" rx="2" fill="<%= t.text %>"/><rect x="10" y="30" width="46" height="24" rx="<%= t.corners === 'sharp' ? 1 : t.corners === 'soft' ? 4 : 8 %>" fill="<%= t.panel %>"/><rect x="64" y="30" width="46" height="24" rx="<%= t.corners === 'sharp' ? 1 : t.corners === 'soft' ? 4 : 8 %>" fill="<%= t.accent %>"/></svg>
+            <span><%= t.name %></span></label>
+          <% }) %>
+        </fieldset>
+        <div class="s-colors">
+          <% Object.entries(COLORS).forEach(function ([id, label]) { %>
+          <div><label for="s-c-<%= id %>"><%= label %></label><input type="color" id="s-c-<%= id %>" name="<%= id %>" value="<%= design.colors[id] || TEMPLATES[design.template][id] %>"></div>
+          <% }) %>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="s-font">Font</label><select id="s-font" name="font"><option value="">From the template</option><% Object.entries(FONTS).forEach(function ([id, f]) { %><option value="<%= id %>"<%= design.font === id ? ' selected' : '' %>><%= f.name %></option><% }) %></select></div>
+          <div class="field"><label for="s-corners">Corners</label><select id="s-corners" name="corners"><option value="">From the template</option><% Object.entries(CORNERS).forEach(function ([id, f]) { %><option value="<%= id %>"<%= design.corners === id ? ' selected' : '' %>><%= f.name %></option><% }) %></select></div>
+        </div>
+        <div id="s-sample" class="s-sample" aria-label="Preview">
+          <strong class="s-sample-title">This is how your site looks</strong>
+          <p class="muted">Text in the second color, with a <a href="#s-sample">link</a>.</p>
+          <div class="card"><p>A card with a button.</p><span class="btn primary">Button</span> <span class="btn">Second button</span></div>
+        </div>
+        <div class="row"><button class="btn primary" type="submit">Save design</button><button class="btn" type="button" id="s-reset">Use the template's colors</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Logo</h2>
+      <div class="row">
+        <img class="s-logo" src="<%= logo || '/assets/logo/logo.svg' %>" alt="Current logo" width="64" height="64">
+        <label class="btn small" for="s-logo-file">Upload logo</label><input id="s-logo-file" class="b-hidden-input" type="file" accept=".png,.svg,.webp,.jpg,.jpeg">
+        <% if (logo) { %><button class="btn small" type="button" id="s-logo-remove">Use the standard logo</button><% } %>
+      </div>
+      <p class="muted small">PNG, SVG, WebP or JPG, up to 512 KB. A square image works best. The name next to it is in <a href="/admin/settings/general">Settings → General</a>.</p>
+    </section>
+
+    <section class="card">
+      <h2>Menu</h2>
+      <ol id="s-menu" class="s-menu"></ol>
+      <div class="row"><button class="btn small" type="button" id="s-add">Add entry</button></div>
+      <p class="muted small">Always there after your entries: <strong>My Account</strong> for people who are logged in, <strong>Get this App</strong>, and <strong>Admin</strong> for admins. Up to <%= menuMax %> entries of your own.</p>
+      <p class="muted small">Once your start page (index.html) is published, it is shown as Home.</p>
+      <button class="btn primary" type="button" id="s-menu-save">Save menu</button>
+    </section>
+  </div>
+  <script type="application/json" id="s-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/website.js', module: true }] }) %>

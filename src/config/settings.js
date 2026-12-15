@@ -1,18 +1,20 @@
-// Admin panel setting definitions.
+// Admin panel setting definitions. `help` is the hint under a field, `more` an optional link to the explanation: [text, address].
 // Resolution at runtime: DB value (admin panel) -> env fallback -> default.
 
 export const GROUPS = Object.freeze([
-  { id: "xrpl", title: "XRPL node", description: "The XRPL node the stack reads from and submits to." },
-  { id: "general", title: "General", description: "Name and branding shown to users and in wallet apps." },
-  { id: "connect", title: "Connect", description: "Login sessions." },
-  { id: "xaman", title: "Xaman", description: "Login with Xaman (SignIn payload). Keys from the Xaman developer console." },
-  { id: "walletconnect", title: "WalletConnect", description: "Login with WalletConnect v2. Project ID from the Reown dashboard." },
-  { id: "webauthn", title: "Passkey", description: "Passkey registration and passkey login." },
-  { id: "vault", title: "Passkey wallet", description: "Wallet created in the browser; seed encrypted on the device and unlocked with the passkey." },
-  { id: "payments", title: "Send and receive", description: "XRP payments from the Wallet page. Every payment is signed in the user's own wallet; this server never holds keys." },
-  { id: "support", title: "Support and legal", description: "The /support form and the operator details shown on the Terms of Service and Privacy Policy pages." },
-  { id: "updates", title: "Updates", description: "New releases come from the registry hub, signed with its key. The server installs them; this app only asks for it." },
-  { id: "modules", title: "Modules", description: "Where the list of available modules comes from. The list is signed by the hub and checked here." }
+  { id: "xrpl", title: "XRPL node", description: "The connection to the XRP Ledger.", help: "/help/settings#xrpl-node" },
+  { id: "general", title: "General", description: "Name and description of your site.", help: "/help/settings#general" },
+  { id: "connect", title: "Connect", description: "Rules for every login.", help: "/help/settings#connect" },
+  { id: "xaman", title: "Xaman", description: "You get the keys in the Xaman developer console (apps.xumm.dev).", help: "/help/settings#xaman" },
+  { id: "walletconnect", title: "WalletConnect", description: "You get the project ID at dashboard.reown.com.", help: "/help/settings#walletconnect" },
+  { id: "webauthn", title: "Passkey", description: "Login with fingerprint, face or device PIN.", help: "/help/settings#passkey" },
+  { id: "vault", title: "Passkey wallet", description: "Wallets that people create in their browser. The secret key stays on their device.", help: "/help/settings#passkey-wallet" },
+  { id: "payments", title: "Send and receive", description: "XRP payments under My Account. People sign them in their own wallet.", help: "/help/settings#send-and-receive" },
+  { id: "support", title: "Support", description: "The form where visitors write to you.", help: "/help/settings#support" },
+  { id: "legal", title: "Legal pages", description: "Your answers fill the legal pages. The texts are templates, not legal advice.", help: "/help/legal-pages" },
+  { id: "agent", title: "Coding agent", module: "coding-agent", description: "Claude Code or Codex builds your pages. Choose the agent and connect it.", help: "/help/coding-agent" },
+  { id: "updates", title: "Automatic updates", description: "How new releases get onto your server.", help: "/help/updates-and-backups" },
+  { id: "modules", title: "Module hub", description: "Where the list of available modules comes from.", help: "/help/settings#module-hub" }
 ]);
 
 const T = {
@@ -23,84 +25,107 @@ const T = {
   url: "url",
   wsUrl: "wsUrl",
   enum: "enum",
-  urlList: "urlList"
+  urlList: "urlList",
+  text: "text" // several lines of plain text
 };
 export const TYPES = T;
 
 export const DEFINITIONS = Object.freeze([
   // XRPL
-  { key: "xrpl.node_primary", group: "xrpl", type: T.wsUrl, label: "Primary node", env: "XRPL_NODE_PRIMARY", default: "wss://s2.ripple.com", required: true, help: "WebSocket URL (wss://). Use Test before you switch." },
-  { key: "xrpl.node_fallback", group: "xrpl", type: T.wsUrl, label: "Fallback node", env: "XRPL_NODE_FALLBACK", default: "wss://s1.ripple.com", help: "Used when the primary node is unreachable. Leave empty to disable." },
-  { key: "xrpl.network", group: "xrpl", type: T.enum, label: "Network", env: "XRPL_NETWORK", default: "mainnet", options: ["mainnet", "testnet", "devnet"], help: "Used for WalletConnect chain ids and wallet UX." },
-  { key: "xrpl.connect_timeout_ms", group: "xrpl", type: T.int, label: "Connect timeout (ms)", env: "XRPL_CONNECT_TIMEOUT_MS", default: 8000, min: 1000, max: 60000 },
+  { key: "xrpl.node_primary", group: "xrpl", type: T.wsUrl, label: "Primary node", env: "XRPL_NODE_PRIMARY", default: "wss://s2.ripple.com", required: true, help: "Address of the XRPL node, starting with wss://. Test it before you save." },
+  { key: "xrpl.node_fallback", group: "xrpl", type: T.wsUrl, label: "Fallback node", env: "XRPL_NODE_FALLBACK", default: "wss://s1.ripple.com", help: "Used when the primary node can't be reached. Leave empty for none." },
+  { key: "xrpl.network", group: "xrpl", type: T.enum, label: "Network", env: "XRPL_NETWORK", default: "mainnet", options: ["mainnet", "testnet", "devnet"], help: "mainnet is the real network. Switching changes the ledger for everyone.", more: ["What changes?", "/help/settings#xrpl-node"] },
+  { key: "xrpl.connect_timeout_ms", group: "xrpl", type: T.int, label: "Connection timeout (ms)", env: "XRPL_CONNECT_TIMEOUT_MS", default: 8000, min: 1000, max: 60000, advanced: true },
 
   // General
-  { key: "app.name", group: "general", type: T.string, label: "App name", env: "APP_NAME", default: "XRPL TOOLS", maxLength: 64 },
+  { key: "app.name", group: "general", type: T.string, label: "Site name", env: "APP_NAME", default: "XRPL TOOLS", maxLength: 64 },
   { key: "app.description", group: "general", type: T.string, label: "Description", env: "APP_DESCRIPTION", default: "Professional XRPL tool stack for the XRP community", maxLength: 160 },
-  { key: "app.icon_url", group: "general", type: T.url, label: "Icon URL", env: "APP_ICON_URL", default: "", help: "Absolute https URL. Empty: PUBLIC_URL + /assets/logo/logo.png. Wallet apps only show icons that are publicly reachable." },
-  { key: "app.maintenance_mode", group: "general", type: T.bool, label: "Maintenance mode", env: "APP_MAINTENANCE_MODE", default: false, help: "Blocks new logins for everyone except admins." },
+  { key: "app.icon_url", group: "general", type: T.url, label: "Icon for wallet apps", env: "APP_ICON_URL", default: "", help: "Public https address of an image. Empty: the standard logo." },
+  { key: "app.maintenance_mode", group: "general", type: T.bool, label: "Maintenance mode", env: "APP_MAINTENANCE_MODE", default: false, help: "New logins and sending pause for everyone except admins." },
 
   // Connect
-  { key: "connect.enabled", group: "connect", type: T.bool, label: "Connect enabled", env: "CONNECT_ENABLED", default: true },
-  { key: "session.ttl_days", group: "connect", type: T.int, label: "Session lifetime (days)", env: "SESSION_TTL_DAYS", default: 7, min: 1, max: 90, help: "Sliding expiry: every visit extends the session." },
+  { key: "connect.enabled", group: "connect", type: T.bool, label: "Login allowed", env: "CONNECT_ENABLED", default: true },
+  { key: "session.ttl_days", group: "connect", type: T.int, label: "Stay logged in (days)", env: "SESSION_TTL_DAYS", default: 7, min: 1, max: 90, help: "Every visit starts the time again." },
 
   // Xaman
-  { key: "xaman.enabled", group: "xaman", type: T.bool, label: "Xaman enabled", env: "XAMAN_ENABLED", default: true },
-  { key: "xaman.api_key", group: "xaman", type: T.string, label: "API key", env: "XAMAN_API_KEY", default: "", maxLength: 128 },
-  { key: "xaman.api_secret", group: "xaman", type: T.secret, label: "API secret", env: "XAMAN_API_SECRET", default: "" },
+  { key: "xaman.enabled", group: "xaman", type: T.bool, label: "Login with Xaman", env: "XAMAN_ENABLED", default: true },
+  { key: "xaman.api_key", group: "xaman", type: T.string, label: "API key", env: "XAMAN_API_KEY", default: "", maxLength: 128, more: ["Where do I get it?", "/help/settings#xaman"] },
+  { key: "xaman.api_secret", group: "xaman", type: T.secret, label: "API secret", env: "XAMAN_API_SECRET", default: "", more: ["Where do I get it?", "/help/settings#xaman"] },
 
   // WalletConnect
-  { key: "wc.enabled", group: "walletconnect", type: T.bool, label: "WalletConnect enabled", env: "WALLETCONNECT_ENABLED", default: true },
-  { key: "wc.project_id", group: "walletconnect", type: T.secret, label: "Project ID", env: "WALLETCONNECT_PROJECT_ID", default: "" },
-  { key: "wc.name", group: "walletconnect", type: T.string, label: "Name shown in wallet", env: "WALLETCONNECT_NAME", default: "", maxLength: 64, help: "Empty: app name." },
-  { key: "wc.description", group: "walletconnect", type: T.string, label: "Description shown in wallet", env: "WALLETCONNECT_DESCRIPTION", default: "", maxLength: 160, help: "Empty: app description." },
-  { key: "wc.url", group: "walletconnect", type: T.url, label: "dApp URL", env: "WALLETCONNECT_URL", default: "", help: "Empty: PUBLIC_URL." },
-  { key: "wc.chain_id", group: "walletconnect", type: T.enum, label: "Requested chain", env: "WALLETCONNECT_CHAIN_ID", default: "auto", options: ["auto", "xrpl:0", "xrpl:1", "xrpl:2"], help: "auto: from network (mainnet xrpl:0, testnet xrpl:1, devnet xrpl:2). Requested as optional; the wallet's XRPL account is accepted." },
-  { key: "wc.icon_urls", group: "walletconnect", type: T.urlList, label: "Icon URLs", env: "WALLETCONNECT_ICON_URLS", default: "", help: "Comma-separated absolute URLs. Empty: app icon." },
+  { key: "wc.enabled", group: "walletconnect", type: T.bool, label: "Login with WalletConnect", env: "WALLETCONNECT_ENABLED", default: true },
+  { key: "wc.project_id", group: "walletconnect", type: T.secret, label: "Project ID", env: "WALLETCONNECT_PROJECT_ID", default: "", more: ["Where do I get it?", "/help/settings#walletconnect"] },
+  { key: "wc.name", group: "walletconnect", type: T.string, label: "Name shown in the wallet", env: "WALLETCONNECT_NAME", default: "", maxLength: 64, help: "Empty: site name." },
+  { key: "wc.description", group: "walletconnect", type: T.string, label: "Description shown in the wallet", env: "WALLETCONNECT_DESCRIPTION", default: "", maxLength: 160, help: "Empty: site description." },
+  { key: "wc.url", group: "walletconnect", type: T.url, label: "Site address shown in the wallet", env: "WALLETCONNECT_URL", default: "", help: "Empty: this site's address.", advanced: true },
+  { key: "wc.chain_id", group: "walletconnect", type: T.enum, label: "Network requested from the wallet", env: "WALLETCONNECT_CHAIN_ID", default: "auto", options: ["auto", "xrpl:0", "xrpl:1", "xrpl:2"], help: "auto follows your XRPL network.", advanced: true },
+  { key: "wc.icon_urls", group: "walletconnect", type: T.urlList, label: "Icons shown in the wallet", env: "WALLETCONNECT_ICON_URLS", default: "", help: "Image addresses, separated by commas. Empty: the site icon.", advanced: true },
 
-  // Support and legal
-  { key: "support.enabled", group: "support", type: T.bool, label: "Support form enabled", env: "SUPPORT_ENABLED", default: true, help: "Messages arrive in Admin -> Messages (bell icon)." },
-  { key: "support.max_per_hour", group: "support", type: T.int, label: "Max messages / hour per visitor", env: "SUPPORT_MAX_PER_HOUR", default: 5, min: 1, max: 100 },
-  { key: "legal.operator", group: "support", type: T.string, label: "Operator", env: "LEGAL_OPERATOR", default: "", maxLength: 160, help: "Person or company that runs this site, as named in the Terms and the Privacy Policy. Empty: app name." },
-  { key: "legal.address", group: "support", type: T.string, label: "Operator address", env: "LEGAL_ADDRESS", default: "", maxLength: 240, help: "Postal address, if the law of your country requires one. Empty: not shown." },
-  { key: "legal.contact_email", group: "support", type: T.string, label: "Contact email", env: "LEGAL_CONTACT_EMAIL", default: "", maxLength: 254, help: "Shown on the legal pages. Empty: the support form is the contact." },
-  { key: "legal.governing_law", group: "support", type: T.string, label: "Governing law", env: "LEGAL_GOVERNING_LAW", default: "", maxLength: 120, help: "For example: the laws of Germany. Empty: the law of the operator's place of business." },
-  { key: "legal.updated", group: "support", type: T.string, label: "Last updated", env: "LEGAL_UPDATED", default: "", maxLength: 40, help: "Date shown on both legal pages. Empty: the release date of this version." },
+  // Support
+  { key: "support.enabled", group: "support", type: T.bool, label: "Support form", env: "SUPPORT_ENABLED", default: true, help: "Messages arrive under Admin → Messages." },
+  { key: "support.max_per_hour", group: "support", type: T.int, label: "Messages per visitor and hour", env: "SUPPORT_MAX_PER_HOUR", default: 5, min: 1, max: 100 },
+  // Legal pages: answers of the operator, see legal/*.md
+  { key: "legal.operator", group: "legal", type: T.string, label: "Operator", env: "LEGAL_OPERATOR", default: "", maxLength: 160, help: "Person or company that runs this site." },
+  { key: "legal.address", group: "legal", type: T.string, label: "Operator address", env: "LEGAL_ADDRESS", default: "", maxLength: 240, help: "Street, city, state, country." },
+  { key: "legal.contact_email", group: "legal", type: T.string, label: "Contact email", env: "LEGAL_CONTACT_EMAIL", default: "", maxLength: 254, help: "Empty: the support form is the contact." },
+  { key: "legal.governing_law", group: "legal", type: T.string, label: "Governing law", env: "LEGAL_GOVERNING_LAW", default: "", maxLength: 160, help: "State or country, for example: Texas, USA", more: ["Examples", "/help/legal-pages#law-and-courts"] },
+  { key: "legal.courts", group: "legal", type: T.string, label: "Courts", env: "LEGAL_COURTS", default: "", maxLength: 240, help: "Place, for example: Harris County, Texas. Empty: not mentioned.", more: ["Examples", "/help/legal-pages#law-and-courts"] },
+  { key: "legal.min_age", group: "legal", type: T.int, label: "Minimum age", env: "LEGAL_MIN_AGE", default: 18, min: 13, max: 99 },
+  { key: "legal.eu_uk", group: "legal", type: T.bool, label: "Offered to people in the EU or the UK", env: "LEGAL_EU_UK", default: true, help: "Adds the privacy and consumer rules for these countries. Recommended for a public site.", more: ["What does it change?", "/help/legal-pages#visitors-from-the-eu-and-the-uk"] },
+  { key: "legal.cookie_notice", group: "legal", type: T.bool, label: "Cookie notice", env: "LEGAL_COOKIE_NOTICE", default: true, help: "Asks visitors from the EU, the UK and other countries with a consent rule on their first visit.", more: ["Which countries?", "/help/legal-pages#cookie-notice"] },
+  { key: "legal.representative", group: "legal", type: T.string, label: "Representative in the EU or UK", env: "LEGAL_REPRESENTATIVE", default: "", maxLength: 300, help: "Name and address, if you have one.", more: ["When do I need one?", "/help/legal-pages#representative"] },
+  { key: "legal.hosting", group: "legal", type: T.string, label: "Hosting provider", env: "LEGAL_HOSTING", default: "", maxLength: 200, help: "Company and country, for example: Example Hosting, USA" },
+  { key: "legal.support_months", group: "legal", type: T.int, label: "Delete support messages after (months)", env: "LEGAL_SUPPORT_MONTHS", default: 12, min: 0, max: 120, help: "0: keep them.", more: ["What gets deleted?", "/help/legal-pages#automatic-deletion"] },
+  { key: "legal.log_days", group: "legal", type: T.int, label: "Delete security logs after (days)", env: "LEGAL_LOG_DAYS", default: 90, min: 0, max: 3650, help: "0: keep them.", more: ["What gets deleted?", "/help/legal-pages#automatic-deletion"] },
+  { key: "legal.updated", group: "legal", type: T.string, label: "Last updated", env: "LEGAL_UPDATED", default: "", maxLength: 40, help: "For example: December 15, 2026. Change it when you change something here." },
+  { key: "legal.risk_page", group: "legal", type: T.bool, label: "Show the Risk Notice", env: "LEGAL_RISK_PAGE", default: true, help: "Explains the risks of digital assets." },
+  { key: "legal.imprint_page", group: "legal", type: T.bool, label: "Show the Imprint", env: "LEGAL_IMPRINT_PAGE", default: false, help: "Required in some countries, for example Germany and Austria.", more: ["Do I need one?", "/help/legal-pages#imprint"] },
+  { key: "legal.imprint_extra", group: "legal", type: T.text, label: "More for the Imprint", env: "LEGAL_IMPRINT_EXTRA", default: "", maxLength: 3000, help: "For example register number, VAT ID, represented by." },
+  { key: "legal.terms_extra", group: "legal", type: T.text, label: "Your own additional terms", env: "LEGAL_TERMS_EXTRA", default: "", maxLength: 10000, help: "Added to the Terms of Service. An empty line starts a new paragraph." },
+  { key: "legal.privacy_extra", group: "legal", type: T.text, label: "Your own addition to the Privacy Policy", env: "LEGAL_PRIVACY_EXTRA", default: "", maxLength: 10000, help: "Needed if your site collects more data than the text describes.", more: ["Examples", "/help/legal-pages#your-own-texts"] },
 
   // Passkey (WebAuthn)
-  { key: "webauthn.enabled", group: "webauthn", type: T.bool, label: "Passkey enabled", env: "WEBAUTHN_ENABLED", default: true },
-  { key: "webauthn.onboarding_only", group: "webauthn", type: T.bool, label: "Registration during onboarding only", env: "WEBAUTHN_ONBOARDING_ONLY", default: false, help: "Off: users connected with Xaman/WalletConnect can add a passkey for passkey login." },
-  { key: "webauthn.rp_id", group: "webauthn", type: T.string, label: "RP ID", env: "WEBAUTHN_RP_ID", default: "", maxLength: 253, help: "Empty: host of PUBLIC_URL. Changing it invalidates existing passkeys." },
-  { key: "webauthn.rp_name", group: "webauthn", type: T.string, label: "RP name", env: "WEBAUTHN_RP_NAME", default: "", maxLength: 64, help: "Empty: app name." },
-  { key: "webauthn.expected_origin", group: "webauthn", type: T.url, label: "Expected origin", env: "WEBAUTHN_EXPECTED_ORIGIN", default: "", help: "Empty: origin of PUBLIC_URL." },
-  { key: "webauthn.require_uv", group: "webauthn", type: T.bool, label: "Require user verification", env: "WEBAUTHN_REQUIRE_USER_VERIFICATION", default: true },
-  { key: "webauthn.challenge_ttl_sec", group: "webauthn", type: T.int, label: "Challenge TTL (s)", env: "WEBAUTHN_CHALLENGE_TTL_SEC", default: 300, min: 30, max: 3600 },
-  { key: "webauthn.assertion_timeout_ms", group: "webauthn", type: T.int, label: "Ceremony timeout (ms)", env: "WEBAUTHN_ASSERTION_TIMEOUT_MS", default: 120000, min: 10000, max: 600000 },
-  { key: "webauthn.max_assertions_per_min", group: "webauthn", type: T.int, label: "Max assertions / minute", env: "WEBAUTHN_MAX_ASSERTIONS_PER_MINUTE", default: 12, min: 1, max: 600 },
-  { key: "webauthn.max_sign_attempts_per_min", group: "webauthn", type: T.int, label: "Max sign attempts / minute", env: "WEBAUTHN_MAX_SIGN_ATTEMPTS_PER_MINUTE", default: 12, min: 1, max: 600 },
-  { key: "webauthn.max_registrations_per_day", group: "webauthn", type: T.int, label: "Max registrations / day", env: "WEBAUTHN_MAX_REGISTRATIONS_PER_DAY", default: 5, min: 1, max: 100 },
+  { key: "webauthn.enabled", group: "webauthn", type: T.bool, label: "Login with passkey", env: "WEBAUTHN_ENABLED", default: true },
+  { key: "webauthn.onboarding_only", group: "webauthn", type: T.bool, label: "Passkeys only for new wallets", env: "WEBAUTHN_ONBOARDING_ONLY", default: false, help: "Off: people who use Xaman or WalletConnect can add a passkey too." },
+  { key: "webauthn.rp_id", group: "webauthn", type: T.string, label: "Domain of the passkeys", env: "WEBAUTHN_RP_ID", default: "", maxLength: 253, help: "Careful: changing it makes all existing passkeys useless. Empty: this site's domain.", advanced: true, more: ["Read this first", "/help/settings#passkey"] },
+  { key: "webauthn.rp_name", group: "webauthn", type: T.string, label: "Name shown with the passkey", env: "WEBAUTHN_RP_NAME", default: "", maxLength: 64, help: "Empty: site name.", advanced: true },
+  { key: "webauthn.expected_origin", group: "webauthn", type: T.url, label: "Allowed site address", env: "WEBAUTHN_EXPECTED_ORIGIN", default: "", help: "Empty: this site's address.", advanced: true },
+  { key: "webauthn.require_uv", group: "webauthn", type: T.bool, label: "Require fingerprint, face or PIN", env: "WEBAUTHN_REQUIRE_USER_VERIFICATION", default: true, advanced: true },
+  { key: "webauthn.challenge_ttl_sec", group: "webauthn", type: T.int, label: "Login request valid for (seconds)", env: "WEBAUTHN_CHALLENGE_TTL_SEC", default: 300, min: 30, max: 3600, advanced: true },
+  { key: "webauthn.assertion_timeout_ms", group: "webauthn", type: T.int, label: "Time to confirm on the device (ms)", env: "WEBAUTHN_ASSERTION_TIMEOUT_MS", default: 120000, min: 10000, max: 600000, advanced: true },
+  { key: "webauthn.max_assertions_per_min", group: "webauthn", type: T.int, label: "Login attempts per minute", env: "WEBAUTHN_MAX_ASSERTIONS_PER_MINUTE", default: 12, min: 1, max: 600, advanced: true },
+  { key: "webauthn.max_sign_attempts_per_min", group: "webauthn", type: T.int, label: "Signing attempts per minute", env: "WEBAUTHN_MAX_SIGN_ATTEMPTS_PER_MINUTE", default: 12, min: 1, max: 600, advanced: true },
+  { key: "webauthn.max_registrations_per_day", group: "webauthn", type: T.int, label: "New passkeys per day", env: "WEBAUTHN_MAX_REGISTRATIONS_PER_DAY", default: 5, min: 1, max: 100, advanced: true },
 
   // Passkey wallet (device vault)
-  { key: "vault.enabled", group: "vault", type: T.bool, label: "Passkey wallet enabled", env: "WEBAUTHN_DEVICE_VAULT_ENABLED", default: true, help: "Shows 'Create wallet with passkey'." },
-  { key: "vault.require_prf", group: "vault", type: T.bool, label: "Require PRF", env: "WEBAUTHN_DEVICE_VAULT_REQUIRE_PRF", default: true, help: "When the device has no PRF and the PIN vault is on, the PIN vault is used." },
-  { key: "vault.require_uv", group: "vault", type: T.bool, label: "Require user verification for unlock", env: "WEBAUTHN_DEVICE_VAULT_REQUIRE_UV", default: true },
-  { key: "vault.prf_retry", group: "vault", type: T.int, label: "PRF retries", env: "WEBAUTHN_PRF_RETRY", default: 2, min: 0, max: 2 },
-  { key: "vault.pin_enabled", group: "vault", type: T.bool, label: "PIN vault fallback", env: "WEBAUTHN_PIN_VAULT_ENABLED", default: true },
-  { key: "vault.pin_min_length", group: "vault", type: T.int, label: "PIN minimum length", env: "WEBAUTHN_PIN_VAULT_MIN_LENGTH", default: 6, min: 4, max: 32 },
-  { key: "vault.pin_pbkdf2_iterations", group: "vault", type: T.int, label: "PIN PBKDF2 iterations", env: "WEBAUTHN_PIN_VAULT_PBKDF2_ITERATIONS", default: 310000, min: 100000, max: 5000000 },
-  { key: "vault.pin_max_attempts", group: "vault", type: T.int, label: "PIN max attempts", env: "WEBAUTHN_PIN_VAULT_MAX_ATTEMPTS", default: 5, min: 1, max: 20 },
+  { key: "vault.enabled", group: "vault", type: T.bool, label: "Create wallets with a passkey", env: "WEBAUTHN_DEVICE_VAULT_ENABLED", default: true, help: "Shows the button \"Create wallet with passkey\"." },
+  { key: "vault.require_prf", group: "vault", type: T.bool, label: "Prefer protection by the passkey itself", env: "WEBAUTHN_DEVICE_VAULT_REQUIRE_PRF", default: true, help: "Devices that can't do this use the PIN, if it is allowed.", advanced: true },
+  { key: "vault.require_uv", group: "vault", type: T.bool, label: "Require fingerprint, face or PIN to unlock", env: "WEBAUTHN_DEVICE_VAULT_REQUIRE_UV", default: true, advanced: true },
+  { key: "vault.prf_retry", group: "vault", type: T.int, label: "Repeat attempts with the passkey", env: "WEBAUTHN_PRF_RETRY", default: 2, min: 0, max: 2, advanced: true },
+  { key: "vault.pin_enabled", group: "vault", type: T.bool, label: "Allow a PIN as backup", env: "WEBAUTHN_PIN_VAULT_ENABLED", default: true, help: "For devices whose passkey can't protect the wallet by itself." },
+  { key: "vault.pin_min_length", group: "vault", type: T.int, label: "Minimum length of the PIN", env: "WEBAUTHN_PIN_VAULT_MIN_LENGTH", default: 6, min: 4, max: 32 },
+  { key: "vault.pin_pbkdf2_iterations", group: "vault", type: T.int, label: "Strength of the PIN encryption", env: "WEBAUTHN_PIN_VAULT_PBKDF2_ITERATIONS", default: 310000, min: 100000, max: 5000000, help: "Higher is safer and slower.", advanced: true },
+  { key: "vault.pin_max_attempts", group: "vault", type: T.int, label: "Wrong PIN attempts allowed", env: "WEBAUTHN_PIN_VAULT_MAX_ATTEMPTS", default: 5, min: 1, max: 20, advanced: true },
   // Send and receive (Sprint 3)
-  { key: "payments.send_enabled", group: "payments", type: T.bool, label: "Sending enabled", env: "PAYMENTS_SEND_ENABLED", default: true, help: "Off: the Wallet page shows balance, Receive and history only. Maintenance mode also pauses sending (admins excepted)." },
-  { key: "payments.max_xrp", group: "payments", type: T.int, label: "Maximum per payment (XRP)", env: "PAYMENTS_MAX_XRP", default: 100000, min: 1, max: 100000, help: "Upper limit for one payment. 100000 is the hard ceiling of this release." },
-  { key: "payments.max_per_hour", group: "payments", type: T.int, label: "Payments per user and hour", env: "PAYMENTS_MAX_PER_HOUR", default: 30, min: 1, max: 1000, help: "Started payments (signed or not) per wallet and hour." },
+  { key: "payments.send_enabled", group: "payments", type: T.bool, label: "Sending allowed", env: "PAYMENTS_SEND_ENABLED", default: true, help: "Off: My Account shows balance, Receive and history only." },
+  { key: "payments.max_xrp", group: "payments", type: T.int, label: "Maximum per payment (XRP)", env: "PAYMENTS_MAX_XRP", default: 100000, min: 1, max: 100000, help: "At most 100000." },
+  { key: "payments.max_per_hour", group: "payments", type: T.int, label: "Payments per user and hour", env: "PAYMENTS_MAX_PER_HOUR", default: 30, min: 1, max: 1000, help: "Payments that were started but not signed count too." },
+  // Coding agent (Sprint 4, A-203)
+  { key: "agent.provider", group: "agent", type: T.enum, label: "Agent that builds your pages", env: "AGENT_PROVIDER", default: "claude", options: ["claude", "codex"], labels: { claude: "Claude Code (Anthropic API key)", codex: "Codex (ChatGPT plan)" }, help: "With both connected you can also choose for every task in the Builder." },
+  { key: "agent.max_minutes", group: "agent", type: T.int, label: "Time limit per task (minutes)", env: "AGENT_MAX_MINUTES", default: 15, min: 1, max: 60, help: "For both agents." },
+  { key: "agent.nav_label", group: "agent", type: T.string, label: "Menu entry for your pages", env: "AGENT_NAV_LABEL", default: "Community", maxLength: 24, help: "Used while the Website Builder is off. Empty: no entry." },
+  { key: "agent.api_key", group: "agent", part: "claude", type: T.secret, label: "Anthropic API key", env: "AGENT_API_KEY", default: "", maxLength: 300, pattern: /^[\x21-\x7e]{8,300}$/, patternHelp: "an API key without spaces", help: "Use a key only for this site and set a spending limit for it at Anthropic.", more: ["Where do I get one?", "/help/coding-agent#set-it-up"] },
+  { key: "agent.model", group: "agent", part: "claude", type: T.enum, label: "Model", env: "AGENT_MODEL", default: "default", options: ["default", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"], labels: { default: "Standard", "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" }, help: "Sonnet and Haiku cost less per task." },
+  { key: "agent.max_budget_usd", group: "agent", part: "claude", type: T.int, label: "Spending limit per task (USD)", env: "AGENT_MAX_BUDGET_USD", default: 2, min: 1, max: 50, help: "The agent stops when a task reaches it." },
+  { key: "agent.codex_model", group: "agent", part: "codex", type: T.string, label: "Model", env: "AGENT_CODEX_MODEL", default: "", maxLength: 64, pattern: /^[a-z0-9][a-z0-9.-]{0,63}$/, patternHelp: "a model name", help: "The models your ChatGPT account can use. Standard: the first one OpenAI offers." },
   // Updates (Sprint 3, R-4xx)
-  { key: "updates.auto", group: "updates", type: T.enum, label: "Install automatically", env: "UPDATES_AUTO", default: "security", options: ["off", "security", "all"], help: "security: security fixes install by themselves, other releases wait for your click. all: every release in your channel. off: only by hand." },
-  { key: "updates.window_start_utc", group: "updates", type: T.int, label: "Update window starts (hour, UTC)", env: "UPDATES_WINDOW_START_UTC", default: 3, min: 0, max: 23, help: "Automatic updates start only in the 3 hours from this hour. Updates by button start right away." },
-  { key: "updates.channel", group: "updates", type: T.enum, label: "Channel", env: "UPDATES_CHANNEL", default: "stable", options: ["stable", "beta"], help: "beta also offers release candidates. For test installs only." },
+  { key: "updates.auto", group: "updates", type: T.enum, label: "Install automatically", env: "UPDATES_AUTO", default: "security", options: ["off", "security", "all"], help: "security: only security fixes. all: every release. off: only when you click.", more: ["How does it work?", "/help/updates-and-backups#automatic-updates"] },
+  { key: "updates.window_start_utc", group: "updates", type: T.int, label: "Update window starts (hour, UTC)", env: "UPDATES_WINDOW_START_UTC", default: 3, min: 0, max: 23, help: "Automatic updates start within 3 hours from this hour." },
+  { key: "updates.channel", group: "updates", type: T.enum, label: "Channel", env: "UPDATES_CHANNEL", default: "stable", options: ["stable", "beta"], help: "beta is for test installations only." },
   // Module registry (Sprint 2)
-  { key: "registry.url", group: "modules", type: T.url, label: "Registry URL", env: "REGISTRY_URL", default: "https://hub.xrpl.army/api/v1/registry/modules", required: true, help: "Hub that publishes the signed module list." },
-  { key: "registry.public_key", group: "modules", type: T.string, label: "Registry public key", env: "REGISTRY_PUBLIC_KEY", default: "", maxLength: 64, pattern: /^[A-Za-z0-9+/]{43}=$/, patternHelp: "a base64 Ed25519 public key (44 characters)", help: "Empty: the hub keys built into this release. Set it only to trust another hub." },
-  { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Allow manual seed prompt", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Lets the browser ask for the seed when the vault can't be unlocked. Keep off." }
+  { key: "registry.url", group: "modules", type: T.url, label: "Address of the module hub", env: "REGISTRY_URL", default: "https://hub.xrpl.army/api/v1/registry/modules", required: true, advanced: true },
+  { key: "registry.public_key", group: "modules", type: T.string, label: "Key of the module hub", env: "REGISTRY_PUBLIC_KEY", default: "", maxLength: 64, pattern: /^[A-Za-z0-9+/]{43}=$/, patternHelp: "a base64 Ed25519 public key (44 characters)", help: "Empty: the built-in key. Change it only to trust another hub.", advanced: true },
+  { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Let users type their seed", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Keep this off. It helps only if a wallet can't be unlocked any more.", advanced: true }
 ]);
 
 export const BY_KEY = new Map(DEFINITIONS.map((d) => [d.key, d]));
@@ -164,6 +189,12 @@ export function parseValue(def, raw) {
       const parts = String(v).split(/[\s,;]+/).map((p) => p.trim()).filter(Boolean);
       for (const p of parts) if (!isAbsUrl(p, ["https:", "http:"])) throw new Error(`"${p}" is not an absolute http(s) URL`);
       return parts.join(",");
+    }
+    case T.text: {
+      const s = String(v).replace(/\r\n?/g, "\n").trim();
+      if (def.maxLength && s.length > def.maxLength) throw new Error(`must be at most ${def.maxLength} characters`);
+      if (/[\u0000-\u0008\u000b-\u001f]/.test(s)) throw new Error("must not contain control characters");
+      return s;
     }
     case T.secret:
     case T.string:

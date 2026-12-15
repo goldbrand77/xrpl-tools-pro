@@ -77,7 +77,7 @@
         <dt>Last checked</dt><dd><%= st.checkedAt ? new Date(st.checkedAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'never' %></dd>
         <% if (st.lastError) { %><dt>Last error</dt><dd class="bad"><%= st.lastError %></dd><% } %>
       </dl>
-      <p class="small"><a href="/admin/settings#updates">Update settings →</a></p>
+      <p class="small"><a href="/admin/settings/updates">Update settings →</a></p>
     </section>
   </div>
 </main>

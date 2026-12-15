@@ -17,7 +17,7 @@
       <div class="nav-group">
         <p class="nav-label"><%= g.name %></p>
         <% g.pages.forEach(function (p) { %>
-        <a href="/help/<%= p.slug %>"<% if (page && page.slug === p.slug) { %> aria-current="page"<% } %>><%= p.title %><% if (p.admin) { %> <span class="badge admin">admin</span><% } %></a>
+        <a href="/help/<%= p.slug %>"<% if (page && page.slug === p.slug) { %> aria-current="page"<% } %>><%= p.title %></a>
         <% }) %>
       </div>
       <% }) %>
@@ -36,7 +36,7 @@
     <div class="doc-grid">
       <% g.pages.forEach(function (p) { %>
       <a class="doc-card" href="/help/<%= p.slug %>">
-        <h3><%= p.title %><% if (p.admin) { %> <span class="badge admin">admin</span><% } %></h3>
+        <h3><%= p.title %></h3>
         <p><%- fill(p.description) %></p>
         <span class="card-label">Read →</span>
       </a>

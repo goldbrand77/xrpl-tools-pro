@@ -1,0 +1,7 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap narrow">
+  <h1>Pages</h1>
+  <section class="card"><ul class="page-list"><% pages.forEach(function (p) { %><li><a href="<%= p.href %>"><%= p.name %></a></li><% }) %></ul></section>
+</main>
+<%- include('partials/footer') %>

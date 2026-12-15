@@ -1,37 +1,152 @@
 <%- include('partials/head') %>
 <%- include('partials/header') %>
 <main class="wrap" id="account-page" data-wallet="<%= owner.wallet_address %>" data-provider="<%= owner.provider %>">
-  <h1>Account</h1>
+  <div class="row"><h1>My Account</h1><span class="badge" id="w-live" hidden>live</span></div>
+  <p class="notice ok hidden" id="welcome">Welcome! Your passkey wallet is ready.</p>
+
   <div class="cards">
-    <div class="card">
-      <h3>Wallet</h3>
-      <dl class="kv">
-        <dt>Address</dt><dd class="mono"><%= owner.wallet_address %></dd>
-        <dt>Login</dt><dd><%= owner.provider === 'WEBAUTHN' ? 'Passkey' : owner.provider %></dd>
-        <dt>Role</dt><dd><%= owner.role %></dd>
-        <dt>Ledger</dt><dd id="ledger-state" class="muted">checking…</dd>
-      </dl>
+    <div class="card" id="balance-card">
+      <h3>Balance</h3>
+      <div class="stat" id="w-balance">…</div>
+      <span class="muted small">XRP</span>
     </div>
     <div class="card">
-      <h3>Wallet vault on this device</h3>
-      <p id="vault-state" class="muted small">checking…</p>
+      <h3>Available to send</h3>
+      <div class="stat" id="w-available">…</div>
+      <span class="muted small">XRP</span>
+    </div>
+    <div class="card">
+      <h3>Reserve</h3>
+      <div class="stat" id="w-reserve">…</div>
+      <span class="muted small" id="w-reserve-help">Locked by the XRP Ledger while the account exists.</span>
     </div>
   </div>
+  <p class="notice ok hidden" id="w-received" role="status" aria-live="polite"></p>
+  <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
-  <section class="card">
-    <div class="row"><h2>Passkeys</h2><span class="muted small" id="pk-count"></span></div>
-    <table><thead><tr><th>Credential</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table>
-    <p class="muted small" id="pk-empty">No passkeys yet.</p>
-    <div class="row">
-      <button class="btn" type="button" id="btn-add-passkey">Add passkey for this wallet</button>
-      <span class="muted small" id="pk-hint">After adding, you can log in with the passkey alone.</span>
+  <div class="tabs" role="tablist" aria-label="My Account">
+    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['security', 'Security']].forEach(function (t, i) { %>
+    <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %>><%= t[1] %></button>
+    <% }) %>
+  </div>
+
+  <div role="tabpanel" id="panel-send" aria-labelledby="tab-send">
+    <section class="card" id="send-card">
+      <h2>Send XRP</h2>
+      <p class="muted small">XRP on <span id="w-network"><%= app.network || 'mainnet' %></span>. You sign in your own wallet; this site never holds your keys.</p>
+      <p class="notice hidden" id="send-off"></p>
+
+      <form id="send-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="send-dest">To (XRPL address)</label>
+          <input type="text" id="send-dest" required placeholder="r…" spellcheck="false">
+          <div class="err" data-for="destination"></div>
+        </div>
+        <div class="field">
+          <label for="send-amount">Amount (XRP)</label>
+          <div class="input-row">
+            <input type="text" id="send-amount" required inputmode="decimal" placeholder="0.00">
+            <button class="btn small" type="button" id="send-max">Max</button>
+          </div>
+          <div class="err" data-for="amount_xrp"></div>
+        </div>
+        <div class="field">
+          <label for="send-tag">Destination tag <span class="muted">(required by exchanges)</span></label>
+          <input type="text" id="send-tag" inputmode="numeric" placeholder="optional">
+          <div class="err" data-for="destination_tag"></div>
+        </div>
+        <button class="btn primary block" type="submit" id="send-review-btn">Review payment</button>
+      </form>
+
+      <div id="send-review" class="hidden">
+        <dl class="kv">
+          <dt>To</dt><dd class="mono" id="r-dest"></dd>
+          <dt>Amount</dt><dd><strong id="r-amount"></strong> XRP</dd>
+          <dt>Destination tag</dt><dd id="r-tag"></dd>
+          <dt>Memo</dt><dd id="r-memo" class="muted"></dd>
+          <dt>Network fee</dt><dd class="muted">a few drops, set when signing</dd>
+          <dt>Sign with</dt><dd id="r-method"></dd>
+        </dl>
+        <ul class="checklist" id="r-warnings"></ul>
+        <div class="field hidden" id="r-pin-box">
+          <label for="r-pin">Vault PIN</label>
+          <input type="password" id="r-pin" autocomplete="current-password">
+        </div>
+        <div class="row">
+          <button class="btn primary" type="button" id="r-confirm">Confirm and sign</button>
+          <button class="btn" type="button" id="r-edit">Edit</button>
+        </div>
+      </div>
+
+      <div id="send-progress" class="hidden">
+        <img class="qr hidden" id="p-qr" alt="Xaman payment request QR code">
+        <p class="center"><a class="btn hidden" id="p-open" href="#" target="_blank" rel="noopener noreferrer">Open in Xaman</a></p>
+        <div class="row center">
+          <button class="btn small hidden" type="button" id="p-cancel">Cancel request</button>
+          <button class="btn small hidden" type="button" id="p-new">New payment</button>
+        </div>
+      </div>
+      <p class="status" id="send-status" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-receive" aria-labelledby="tab-receive" hidden>
+    <section class="card" id="receive-card">
+      <h2>Receive</h2>
+      <p class="muted small">Share your address or let the sender scan the code with their XRPL wallet.</p>
+      <img class="qr" id="rcv-qr" alt="QR code of your XRPL address">
+      <div class="address-box">
+        <span class="mono" id="rcv-address"><%= owner.wallet_address %></span>
+        <button class="btn small" type="button" id="rcv-copy">Copy</button>
+      </div>
+      <div class="field">
+        <label for="rcv-tag">Add a destination tag to the code <span class="muted">(optional)</span></label>
+        <input type="text" id="rcv-tag" inputmode="numeric" placeholder="e.g. 1234">
+      </div>
+      <p class="status" id="rcv-status"></p>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
+    <section class="card">
+      <div class="row"><h2>Payments</h2><button class="btn small" type="button" id="h-refresh">Refresh</button></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Date</th><th></th><th>From / to</th><th class="num">Amount</th><th>Tag</th><th>Result</th></tr></thead>
+          <tbody id="h-rows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="h-empty">No payments yet.</p>
+      <p class="center"><button class="btn small hidden" type="button" id="h-more">Load more</button></p>
+      <p class="status" id="h-status"></p>
+    </section>
+  </div>
+
+  <div role="tabpanel" id="panel-security" aria-labelledby="tab-security" hidden>
+    <div class="cards">
+      <div class="card">
+        <h2>Login</h2>
+        <dl class="kv">
+          <dt>Address</dt><dd class="mono"><%= owner.wallet_address %></dd>
+          <dt>Login</dt><dd><%= owner.provider === 'WEBAUTHN' ? 'Passkey' : owner.provider %></dd>
+          <dt>Role</dt><dd><%= owner.role %></dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h2>Wallet vault on this device</h2>
+        <p id="vault-state" class="muted small">checking…</p>
+      </div>
     </div>
-    <p class="status" id="pk-status"></p>
-  </section>
-
-  <section class="card">
-    <h2>Send and receive</h2>
-    <p class="muted small">Balance, payments and your receive QR code are on the <a href="/wallet">Wallet</a> page.</p>
-  </section>
+    <section class="card">
+      <div class="row"><h2>Passkeys</h2><span class="muted small" id="pk-count"></span></div>
+      <div class="table-scroll"><table class="stack"><thead><tr><th>Credential</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody id="pk-rows"></tbody></table></div>
+      <p class="muted small" id="pk-empty">No passkeys yet.</p>
+      <div class="row">
+        <button class="btn" type="button" id="btn-add-passkey">Add passkey for this wallet</button>
+        <span class="muted small" id="pk-hint">After adding, you can log in with the passkey alone.</span>
+      </div>
+      <p class="status" id="pk-status"></p>
+    </section>
+  </div>
 </main>
-<%- include('partials/footer', { scripts: [{ src: '/js/account.js', module: true }] }) %>
+<%- include('partials/footer', { scripts: [{ src: '/js/tabs.js' }, { src: '/js/account.js', module: true }, { src: '/js/wallet.js', module: true }] }) %>

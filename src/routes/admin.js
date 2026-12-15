@@ -2,7 +2,7 @@
 // Every route requires an admin wallet (ADMIN_WALLETS, decision D9).
 import { Router } from "express";
 import { GROUPS, BY_KEY, parseValue } from "../config/settings.js";
-import { describeGroup, saveGroup, listAdminAudit, getSetting, recordAdminAction } from "../services/settings.js";
+import { getSettings, describeGroup, saveGroup, listAdminAudit, getSetting, recordAdminAction } from "../services/settings.js";
 import { nodeStatus, testNode } from "../xrpl/client.js";
 import { countUsers } from "../services/accounts.js";
 import { countActiveSessions } from "../services/session.js";
@@ -16,9 +16,20 @@ import { listAdmins, addAdmin, removeAdmin } from "../services/setup.js";
 import { getModules } from "../registry/client.js";
 import { hubIdentity } from "../registry/hub.js";
 import { updateStatus, requestUpdate, cancelUpdateRequest, readUpdateRequest } from "../registry/updates.js";
+import { API_UPSTREAM } from "../agent/gateway.js";
 import { logger } from "../lib/logger.js";
 import { cliName } from "../help/wiki.js";
-import { BUILTIN_MODULES, builtinModule, moduleStates, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
+import { websiteRouter } from "./website.js";
+import { pageEditorRouter } from "./page_editor.js";
+import { legalGaps } from "./public_pages.js";
+import { adminIndex } from "../admin/nav.js";
+import { wipeDraft } from "../agent/client.js";
+import { deleteVersions } from "../agent/site.js";
+import { deleteSite } from "../site/config.js";
+import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
+import { builderRouter } from "./builder.js";
+import { chatgptRouter } from "./chatgpt.js";
+import { loginStatus } from "../agent/chatgpt.js";
 import { STATUSES, listSupportMessages, getSupportMessage, setSupportStatus, deleteSupportMessage, topicLabel } from "../services/support.js";
 
 async function providerOverview() {
@@ -33,9 +44,20 @@ async function providerOverview() {
   ];
 }
 
+/** Settings groups of a module appear only while it is active. */
+async function visibleGroups() {
+  const out = [];
+  for (const g of GROUPS) if (!g.module || (await isModuleEnabled(g.module).catch(() => false))) out.push(g);
+  return out;
+}
+
 export function adminRouter() {
   const r = Router();
   r.use(requireAdmin);
+  r.use("/builder", builderRouter());
+  r.use("/chatgpt", chatgptRouter());
+  r.use("/website", websiteRouter());
+  r.use("/pages", pageEditorRouter());
 
   r.get("/", async (req, res) => {
     let node;
@@ -66,32 +88,37 @@ export function adminRouter() {
     });
   });
 
+  // One page per group, so the menu and the page always match. /settings itself is the list of them.
+  const settingsPage = async (res, group, extra = {}) =>
+    res.render("admin/settings", { title: `${group.title} · Settings`, g: { ...group, fields: await describeGroup(group.id) }, legalGaps: legalGaps(await getSettings()), chatgpt: group.id === "agent" ? await loginStatus() : null, connected: "", connectError: "", saved: false, errors: {}, submitted: {}, ...extra });
+  const findGroup = async (req, res) => {
+    const group = (await visibleGroups()).find((g) => g.id === req.params.group);
+    if (!group) res.status(404).render("error", { title: "Not found", message: "Unknown settings group." });
+    return group;
+  };
+
   r.get("/settings", async (req, res) => {
-    const groups = [];
-    for (const g of GROUPS) groups.push({ ...g, fields: await describeGroup(g.id) });
-    res.render("admin/settings", {
-      title: "Settings",
-      groups,
-      saved: String(req.query.saved || ""),
-      errors: {},
-      errorGroup: ""
-    });
+    res.render("admin/settings_index", { title: "Settings", groups: await visibleGroups(), legalGaps: legalGaps(await getSettings()) });
+  });
+
+  r.get("/settings/:group", async (req, res) => {
+    const group = await findGroup(req, res);
+    if (group) await settingsPage(res, group, { saved: req.query.saved === "1", connected: String(req.query.connected || ""), connectError: String(req.query.connect_error || "").slice(0, 300) });
   });
 
   r.post("/settings/:group", async (req, res) => {
-    const groupId = String(req.params.group || "");
-    if (!GROUPS.some((g) => g.id === groupId)) return res.status(404).render("error", { title: "Not found", message: "Unknown settings group." });
-    const result = await saveGroup(groupId, req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
-    if (result.ok) return res.redirect(303, `/admin/settings?saved=${encodeURIComponent(groupId)}#${encodeURIComponent(groupId)}`);
-    const groups = [];
-    for (const g of GROUPS) groups.push({ ...g, fields: await describeGroup(g.id) });
-    // Keep the submitted (invalid) values visible for the failing group; never echo secrets.
+    const group = await findGroup(req, res);
+    if (!group) return;
+    const result = await saveGroup(group.id, req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
+    if (result.ok) return res.redirect(303, `/admin/settings/${group.id}?saved=1`);
+    // Keep the submitted (invalid) values visible; never echo secrets.
     const submitted = {};
     for (const [k, v] of Object.entries(req.body || {})) {
       const def = BY_KEY.get(k);
-      if (def && def.group === groupId && def.type !== "secret") submitted[k] = String(v);
+      if (def && def.group === group.id && def.type !== "secret") submitted[k] = String(v);
     }
-    return res.status(422).render("admin/settings", { title: "Settings", groups, saved: "", errors: result.errors, errorGroup: groupId, submitted });
+    res.status(422);
+    return settingsPage(res, group, { errors: result.errors, submitted });
   });
 
   // Connection tests (JSON) -------------------------------------------------------
@@ -137,6 +164,20 @@ export function adminRouter() {
     }
   });
 
+  r.post("/test/agent", async (req, res) => {
+    const key = await getSetting("agent.api_key");
+    if (!key) return res.json({ ok: false, error: "API key is not set" });
+    await recordAdminAction(req.owner.wallet_address, "TEST_AGENT", clientIp(req)).catch(() => {});
+    try {
+      // Lists models: checks the key and costs nothing.
+      const a = await fetch(`${process.env.AGENT_API_UPSTREAM || API_UPSTREAM}/v1/models?limit=1`, { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(10_000), redirect: "error" });
+      if (a.ok) return res.json({ ok: true, key_accepted: true });
+      return res.json({ ok: false, error: a.status === 401 ? "Anthropic does not accept this key" : `Anthropic answered with status ${a.status}` });
+    } catch {
+      return res.json({ ok: false, error: "Anthropic could not be reached" });
+    }
+  });
+
   // Admins (Sprint 2, IN-103) -------------------------------------------------------
   const ADMIN_MESSAGES = {
     added: "Admin added.",
@@ -146,6 +187,12 @@ export function adminRouter() {
     LAST_ADMIN: "The last admin can't be removed.",
     NOT_AN_ADMIN: "That wallet is not an admin."
   };
+
+  // Search in the admin menu: pages and single settings (names only, no values).
+  r.get("/nav.json", async (req, res) => {
+    const states = await moduleStates();
+    res.set("Cache-Control", "no-store").json(adminIndex((id) => Boolean(states.get(id)?.enabled)));
+  });
 
   r.get("/admins", async (req, res) => {
     const msg = ADMIN_MESSAGES[String(req.query.msg || "")] || "";
@@ -182,14 +229,19 @@ export function adminRouter() {
   r.get("/modules/:id", async (req, res, next) => {
     const mod = builtinModule(req.params.id);
     if (!mod) return next();
-    const state = (await moduleStates()).get(mod.id);
+    const states = await moduleStates();
+    const state = states.get(mod.id);
+    const on = (m) => Boolean(states.get(m.id)?.enabled);
     res.render("admin/module", {
       title: mod.name,
       mod,
       enabled: Boolean(state?.enabled),
       changedBy: state?.changedBy || "",
       service: mod.service ? serviceStatus(mod.service) : null,
+      missing: (mod.requires || []).map(builtinModule).filter((m) => !on(m)),
+      usedBy: dependents(mod.id).filter(on),
       cli: cliName(),
+      wiped: req.query.wiped === "1",
       error: String(req.query.error || "")
     });
   });
@@ -199,9 +251,26 @@ export function adminRouter() {
     if (!mod || !["enable", "disable"].includes(req.params.action)) return next();
     const enable = req.params.action === "enable";
     if (enable && req.body?.confirm !== "yes") return res.redirect(303, `/admin/modules/${mod.id}?error=confirm`);
+    // A module needs the ones it builds on, and those stay on while it is used.
+    for (const m of enable ? (mod.requires || []).map(builtinModule) : dependents(mod.id)) {
+      if ((await isModuleEnabled(m.id)) !== enable) return res.redirect(303, `/admin/modules/${mod.id}?error=${enable ? "requires" : "used"}`);
+    }
+    // "Delete all page data": the draft first, because only that can fail (agent at work, service off). Then nothing is lost.
+    const wipe = !enable && req.body?.wipe === "yes";
+    if (wipe) {
+      try {
+        await wipeDraft();
+      } catch (err) {
+        logger.warn({ err: err.message }, "[MODULES] page data not deleted");
+        return res.redirect(303, `/admin/modules/${mod.id}?error=wipe`);
+      }
+      deleteVersions();
+      deleteSite();
+      await recordAdminAction(req.owner.wallet_address, "PAGES_WIPE", clientIp(req), mod.id).catch(() => {});
+    }
     await setModuleEnabled(mod.id, enable, req.owner.wallet_address);
     await recordAdminAction(req.owner.wallet_address, enable ? "MODULE_ENABLE" : "MODULE_DISABLE", clientIp(req), mod.id).catch(() => {});
-    return res.redirect(303, `/admin/modules/${mod.id}`);
+    return res.redirect(303, `/admin/modules/${mod.id}${wipe ? "?wiped=1" : ""}`);
   });
 
   r.post("/modules/refresh", async (req, res) => {

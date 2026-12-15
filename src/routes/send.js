@@ -16,6 +16,7 @@ import { getJson, setJson } from "../db/redis.js";
 import { rateLimit, requireSession, sendRateLimited } from "../middleware/security.js";
 import { sendGate, maxPaymentDrops, logPaymentStart, logPaymentUpdate } from "../services/payments.js";
 import * as pay from "../xrpl/payment.js";
+import { watchAccount } from "../xrpl/watch.js";
 import * as xaman from "../providers/xaman.js";
 import * as wc from "../providers/walletconnect.js";
 import { getActiveCredentials } from "../webauthn/store.js";
@@ -178,7 +179,7 @@ export function sendRouter() {
   const r = Router();
   const pollLimiter = rateLimit("send:poll", 240, 60);
 
-  // Wallet page data ----------------------------------------------------------------
+  // My Account data ----------------------------------------------------------------
   r.get("/wallet/summary", requireSession, async (req, res) => {
     const owner = req.owner;
     const network = await getSetting("xrpl.network");
@@ -221,6 +222,29 @@ export function sendRouter() {
     } catch (err) {
       return xrplDown(res, err, "history");
     }
+  });
+
+  // Live updates (server-sent events): "changed" when a confirmed transaction touched the account.
+  r.get("/wallet/events", requireSession, rateLimit("wallet:events", 60, 60), (req, res) => {
+    let stop = () => {};
+    const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    try {
+      stop = watchAccount(req.owner.wallet_address, (e) => send("changed", e));
+    } catch {
+      return res.status(503).json({ ok: false, error: "live updates are not available right now", code: "LIVE_UNAVAILABLE" });
+    }
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
+    res.flushHeaders();
+    send("ready", {});
+    const beat = setInterval(() => res.write(": still here\n\n"), 25_000);
+    // The browser connects again by itself; that checks the login again.
+    const end = setTimeout(() => res.end(), 15 * 60_000);
+    res.on("close", () => {
+      clearInterval(beat);
+      clearTimeout(end);
+      stop();
+    });
+    return undefined;
   });
 
   r.get("/wallet/receive", requireSession, async (req, res) => {

@@ -70,6 +70,13 @@ function schedulePrimaryRetry() {
   state.primaryTimer.unref?.();
 }
 
+const clientListeners = [];
+/** fn(client) runs for every new connection (first, reconnect, other node), and now if one exists. */
+export function onClient(fn) {
+  clientListeners.push(fn);
+  if (state.client) fn(state.client);
+}
+
 async function adopt(client, url, mode) {
   const previous = state.client;
   state.client = client;
@@ -86,6 +93,7 @@ async function adopt(client, url, mode) {
     state.client = null;
     scheduleReconnect();
   });
+  for (const fn of clientListeners) fn(client);
   if (previous && previous !== client) await closeClient(previous);
   if (mode === "fallback") schedulePrimaryRetry();
 }

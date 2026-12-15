@@ -1,0 +1,40 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout pg-wide">
+  <%- include('_side') %>
+  <div id="pages">
+    <div class="row"><h1>Pages</h1><span class="b-space"></span><a class="btn" id="p-publish" href="/admin/builder#b-publish-card">Check and publish</a></div>
+    <p class="muted">Build pages from ready-made blocks. Only admins see the draft until you publish it. <a href="/help/website-builder#pages" target="_blank" rel="noopener">More in Help</a></p>
+    <div id="p-error" class="notice bad" role="alert" hidden></div>
+    <div class="pg">
+      <div class="pg-edit">
+        <section class="card">
+          <div class="row pg-pick" id="p-pick" hidden>
+            <label for="p-page">Page</label><select id="p-page"></select>
+            <button class="btn small" type="button" id="p-new">New page</button>
+          </div>
+          <form id="p-new-form" hidden>
+            <label for="p-new-title">Title of the new page</label>
+            <input id="p-new-title" type="text" maxlength="80" required placeholder="About us">
+            <div class="row"><button class="btn primary" type="submit">Create page</button><button class="btn" type="button" id="p-new-cancel">Cancel</button></div>
+          </form>
+          <div id="p-head" hidden>
+            <div class="field"><label for="p-title">Page title</label><input id="p-title" type="text" maxlength="80"></div>
+            <div class="row"><span id="p-status" class="status" role="status"></span><span class="b-space"></span><button class="btn small" type="button" id="p-undo" disabled>Undo</button></div>
+          </div>
+        </section>
+        <ol id="p-list" class="pg-list"></ol>
+        <section class="card" id="p-add" hidden>
+          <h2>Add a block</h2>
+          <div class="pg-kinds" id="p-kinds"></div>
+        </section>
+      </div>
+      <section class="card pg-view" id="p-view" hidden>
+        <h2>Preview</h2>
+        <div class="b-preview"><iframe id="p-frame" title="Preview of the page" sandbox="<%= sandbox %>" data-page-base="/p/" data-preview="<%= previewBase %>"></iframe></div>
+      </section>
+    </div>
+  </div>
+  <script type="application/json" id="p-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/page.js' }, { src: '/js/pages-editor.js', module: true }] }) %>

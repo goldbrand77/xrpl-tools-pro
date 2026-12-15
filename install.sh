@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # XRPL TOOLS installer: sets up the root stack on a fresh or shared Ubuntu 22.04 / 24.04 server.
 #
-#   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.3.1/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.4.0/install.sh -o install.sh
 #   sha256sum install.sh        # compare with install.sh.sha256 of the release
 #   sudo bash install.sh --domain tools.example.com --email you@example.com
 #
@@ -11,8 +11,8 @@
 # own nginx site, firewall rules only added. Docs: docs/INSTALL.md.
 set -Eeuo pipefail
 
-XT_INSTALLER_VERSION="0.3.1"
-DEFAULT_VERSION="v0.3.1"
+XT_INSTALLER_VERSION="0.4.0"
+DEFAULT_VERSION="v0.4.0"
 DEFAULT_REPO="https://github.com/goldbrand77/xrpl-tools-pro.git"
 NODE_VERSION="24.24.0"
 NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
@@ -359,6 +359,7 @@ env_set REPOSITORIES_DIR "$LIB/repositories"
 env_set UPDATES_DIR "$LIB/updates"
 env_set UPDATER_STATUS_DIR "$BASE/updater"
 env_set AGENT_SOCKET "/run/$SLUG-agent/agent.sock"
+env_set CUSTOM_DIR "$LIB/custom"
 if [[ "$TLS" == "none" ]]; then env_set ALLOW_HTTP_PUBLIC_URL 1; else env_set ALLOW_HTTP_PUBLIC_URL 0; fi
 [[ -n "$XRPL_NODE" ]] && env_set XRPL_NODE_PRIMARY "$XRPL_NODE"
 if [[ "$HUB" == 1 ]]; then
@@ -557,7 +558,11 @@ else
   warn "Coding Agent sandbox does not work on this server; the module will report it."
 fi
 # A running agent service gets the new release's code.
-if systemctl is-active --quiet "$SVC-agent"; then systemctl restart "$SVC-agent" && ok "$SVC-agent restarted"; fi
+if systemctl is-active --quiet "$SVC-agent"; then
+  (umask 022; bash "$REL/deploy/agent/install-tools.sh" "$BASE/agent-tools") >/dev/null 2>&1 \
+    || warn "Coding Agent: the new agent versions could not be downloaded; the module keeps the old one. Deactivate and activate it to try again."
+  systemctl restart "$SVC-agent" && ok "$SVC-agent restarted"
+fi
 # Keep the current, the previous and one more release.
 mapfile -t old < <(ls -1dt "$BASE"/releases/*/ 2>/dev/null | sed 's#/$##' | grep -vxF -e "$CURRENT_RELEASE" -e "$PREV_RELEASE" | tail -n +2)
 for d in "${old[@]}"; do rm -rf "$d"; done

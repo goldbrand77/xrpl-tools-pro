@@ -5,8 +5,9 @@
 // - its draft workspace (read-write) at /workspace and its own home (read-write) at /home/agent;
 // - nothing else of the host: no /etc/xrpl-tools, no /var/lib/xrpl-tools, no database or Redis sockets,
 //   no other users' files, no host processes (own PID namespace), no capabilities;
-// - no network of its own (own network namespace). The only way out is a unix socket to the allow-list
-//   proxy, reached through a small forwarder on 127.0.0.1 inside the sandbox.
+// - no network of its own (own network namespace). The only ways out are two unix sockets, reached through a
+//   small forwarder on 127.0.0.1 inside the sandbox: the gateway to the AI provider (gateway.js, adds the API
+//   key outside the sandbox) and the allow-list proxy (proxy.js, refuses everything by default).
 // Resource limits (CPU, memory, tasks) come from the agent's systemd service; the run time limit from the runner.
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +15,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 export const SANDBOX_ENTRY = path.join(path.dirname(fileURLToPath(import.meta.url)), "sandbox-entry.cjs");
+export const SANDBOX_FILES = path.join(path.dirname(SANDBOX_ENTRY), "sandbox-files.cjs");
 export const PROXY_PORT = 18080; // inside the sandbox only: its own network namespace
+export const GATEWAY_PORT = 18081;
 export const BWRAP = process.env.XT_BWRAP || "/usr/bin/bwrap";
 // The Node runtime the agent tools run on: the stack's own (/opt/xrpl-tools/node), read-only at /opt/node.
 export const NODE_DIR = process.env.NODE_DIR || path.dirname(path.dirname(process.execPath));
@@ -34,7 +37,7 @@ function writeIdentity(runDir) {
 
 /**
  * bwrap argument list (pure; tested). Paths are host paths.
- * @param {{ workspace: string, home: string, runDir: string, proxySocket: string, toolsDir?: string, nodeDir?: string, env?: Record<string,string> }} o
+ * @param {{ workspace: string, home: string, runDir: string, proxySocket: string, gatewaySocket?: string, toolsDir?: string, nodeDir?: string, env?: Record<string,string> }} o
  */
 export function bwrapArgs(o) {
   for (const k of ["workspace", "home", "runDir", "proxySocket"]) {
@@ -64,9 +67,11 @@ export function bwrapArgs(o) {
     "--bind", o.workspace, "/workspace",
     "--bind", o.home, "/home/agent",
     "--ro-bind", SANDBOX_ENTRY, "/opt/sandbox/entry.cjs",
+    "--ro-bind", SANDBOX_FILES, "/opt/sandbox/files.cjs",
     "--ro-bind", o.nodeDir || NODE_DIR, "/opt/node",
     "--ro-bind", o.proxySocket, "/run/proxy.sock"
   );
+  if (o.gatewaySocket) args.push("--ro-bind", o.gatewaySocket, "/run/gateway.sock");
   if (o.toolsDir) args.push("--ro-bind", o.toolsDir, "/opt/agent");
   const proxy = `http://127.0.0.1:${PROXY_PORT}`;
   const env = {
@@ -79,14 +84,15 @@ export function bwrapArgs(o) {
     HTTP_PROXY: proxy,
     https_proxy: proxy,
     http_proxy: proxy,
-    NO_PROXY: "",
-    no_proxy: "",
+    NO_PROXY: "127.0.0.1",
+    no_proxy: "127.0.0.1",
     XT_PROXY_SOCKET: "/run/proxy.sock",
-    XT_PROXY_PORT: String(PROXY_PORT)
+    XT_PROXY_PORT: String(PROXY_PORT),
+    ...(o.gatewaySocket ? { XT_GATEWAY_SOCKET: "/run/gateway.sock", XT_GATEWAY_PORT: String(GATEWAY_PORT) } : {})
   };
   for (const [k, v] of Object.entries(o.env || {})) {
     if (!ENV_NAME.test(k)) throw new Error(`sandbox: invalid environment name ${k}`);
-    if (k.startsWith("XT_PROXY") || /PROXY$/i.test(k)) throw new Error(`sandbox: ${k} cannot be overridden`);
+    if (k.startsWith("XT_") || /PROXY$/i.test(k)) throw new Error(`sandbox: ${k} cannot be overridden`);
     env[k] = String(v);
   }
   for (const [k, v] of Object.entries(env)) args.push("--setenv", k, v);

@@ -1,0 +1,19 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">Changes work a few seconds after saving. Keys are stored encrypted and never shown again. <a href="/help/settings" target="_blank" rel="noopener">More in Help</a></p>
+    <div class="cards">
+      <% groups.forEach(function (g) { %>
+      <a class="card set-card" href="/admin/settings/<%= g.id %>">
+        <strong><%= g.title %></strong>
+        <span class="muted small"><%= g.description %></span>
+        <% if (g.id === 'legal' && legalGaps.length) { %><span class="small warn">Still missing: <%= legalGaps.join(', ') %></span><% } %>
+      </a>
+      <% }) %>
+    </div>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

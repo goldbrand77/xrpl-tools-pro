@@ -155,6 +155,14 @@ service_status() { # service_status NAME STATE MESSAGE
   chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv -f "$tmpf" "$st/$1.json"
 }
 
+# Pinned Claude Code and Codex for the Coding Agent, root-owned (the agent can run it, not change it). Downloaded only
+# when the module is activated; does nothing when the right version is there.
+agent_tools_install() {
+  local script; script="$(current)/deploy/agent/install-tools.sh"
+  [[ -f "$script" ]] || return 1
+  (umask 022; HOME=/root PATH="$BASE/node/bin:$PATH" bash "$script" "$BASE/agent-tools") >"$BASE/updater/agent-tools.log" 2>&1
+}
+
 agent_service_run() {
   local reqdir="$LIB/updates/request" req action="" unit="$SVC-agent"
   [[ -f "/etc/systemd/system/$unit.service" ]] || return 0
@@ -165,12 +173,19 @@ agent_service_run() {
     fi
     rm -f "$req"
     case "$action" in
-      enable) systemctl enable --now "$unit" >/dev/null 2>&1 || true ;;
+      enable)
+        service_status agent installing ""
+        if agent_tools_install; then systemctl enable --now "$unit" >/dev/null 2>&1 || true
+        else
+          service_status agent failed "The coding agents could not be downloaded. Check the connection to registry.npmjs.org and the free disk space, then deactivate and activate the module again."
+          return 0
+        fi ;;
       disable) systemctl disable --now "$unit" >/dev/null 2>&1 || true ;;
     esac
   fi
   # Every run: report what the service really does (it may have stopped on its own).
   if systemctl is-active --quiet "$unit"; then service_status agent active ""
+  elif [[ -z "$action" ]] && ! systemctl is-enabled --quiet "$unit" && grep -q '"state":"failed"' "$BASE/updater/agent.json" 2>/dev/null; then :   # keep the reason of a failed download
   elif systemctl is-failed --quiet "$unit"; then service_status agent failed "$(journalctl -u "$unit" -n 3 --no-pager -o cat 2>/dev/null | tail -1)"
   else service_status agent inactive ""; fi
 }
@@ -399,6 +414,10 @@ cmd_rollback() {
   local cur; cur="$(current)"
   ln -sfn "$PREV_RELEASE" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
   systemctl restart "$SVC"
+  if systemctl is-active --quiet "$SVC-agent"; then
+    agent_tools_install || warn "Coding Agent: its tools could not be switched; deactivate and activate the module."
+    systemctl restart "$SVC-agent" || true
+  fi
   sed -i -e "s#^CURRENT_RELEASE=.*#CURRENT_RELEASE=$PREV_RELEASE#" -e "s#^PREV_RELEASE=.*#PREV_RELEASE=$cur#" "$CONF_FILE"
   sleep 3
   health_line

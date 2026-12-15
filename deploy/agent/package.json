@@ -1,0 +1,12 @@
+{
+  "name": "xrpl-tools-agent-tools",
+  "private": true,
+  "description": "Pinned coding agent CLIs for the Coding Agent module. Installed root-owned and read-only; package-lock.json holds the checksums.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.347"
+  },
+  "optionalDependencies": {
+    "@openai/codex-linux-x64": "npm:@openai/codex@0.177.4-linux-x64",
+    "@openai/codex-linux-arm64": "npm:@openai/codex@0.177.4-linux-arm64"
+  }
+}

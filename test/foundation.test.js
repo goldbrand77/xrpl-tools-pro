@@ -166,7 +166,8 @@ describe("admin panel access", () => {
     const page = await admin.get("/admin/settings");
     assert.equal(page.status, 200);
     assert.match(page.text, /XRPL node/);
-    assert.ok(!page.text.includes("super-secret"));
+    assert.ok(!(await admin.get("/admin/settings/xaman").expect(200)).text.includes("super-secret"));
+    await admin.get("/admin/settings/nothing").expect(404);
   });
 
   test("admin saves settings through the form and sees validation errors", async () => {

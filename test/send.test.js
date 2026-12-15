@@ -152,16 +152,17 @@ describe("history and receive", () => {
 });
 
 describe("send API guards", () => {
-  test("wallet page needs a login", async () => {
+  test("My Account needs a login; /wallet leads there", async () => {
     const a = await newAgent();
-    const res = await a.get("/wallet");
+    const res = await a.get("/account");
     assert.equal(res.status, 303);
-    assert.match(res.headers.location, /next=\/wallet/);
+    assert.match(res.headers.location, /next=\/account/);
     await loginAs(a, addr());
-    const page = await a.get("/wallet");
+    await a.get("/wallet").expect(302).expect("Location", "/account");
+    const page = await a.get("/account");
     assert.equal(page.status, 200);
     assert.match(page.text, /Send XRP/);
-    assert.match(page.text, /href="\/wallet" class="active"/);
+    assert.match(page.text, /href="\/account" class="active"/);
     const unauth = await (await newAgent()).get("/api/v1/wallet/summary");
     assert.equal(unauth.status, 401);
   });

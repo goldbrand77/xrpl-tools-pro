@@ -21,6 +21,7 @@ const { pingRedis, closeRedis } = await import("./db/redis.js");
 const { pendingMigrations } = await import("./db/migrate.js");
 const xrpl = await import("./xrpl/client.js");
 const { purgeExpiredSessions } = await import("./services/session.js");
+const { purgeOldData } = await import("./services/retention.js");
 const { shutdownWalletConnect } = await import("./providers/walletconnect.js");
 
 try {
@@ -55,7 +56,10 @@ if (process.env.UPDATES_DIR) {
   startUpdateScheduler();
 }
 
-const purgeTimer = setInterval(() => purgeExpiredSessions().catch(() => {}), 60 * 60 * 1000);
+const purgeTimer = setInterval(() => {
+  purgeExpiredSessions().catch(() => {});
+  purgeOldData().catch((err) => logger.warn({ err: err.message }, "[RETENTION] failed"));
+}, 60 * 60 * 1000);
 purgeTimer.unref();
 
 let shuttingDown = false;

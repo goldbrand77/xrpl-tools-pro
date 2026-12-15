@@ -23,14 +23,14 @@ Which of these you see depends on what the admin of this site has turned on.
 1. Click **Connect** in the top right.
 2. Pick a login method. See [Connect a wallet](/help/connect-a-wallet) for each one.
 3. After you approve, your wallet address appears in the top bar. You are logged in.
-4. Open **Wallet** to see your balance, send XRP or show your receive QR code.
-5. Open **Account** to see your login, your passkeys and whether this device holds a wallet vault.
+4. Open **My Account** to see your balance, send XRP or show your receive QR code.
+5. Open the **Security** tab there to see your login, your passkeys and whether this device holds a wallet vault.
 
 No wallet yet? Click **Create wallet with passkey**. It takes about a minute. Read [Passkey wallet and seed backup](/help/passkey-wallet) first, so you know why the seed matters.
 
 ## A new wallet must be activated
 
-A new XRPL address exists only after someone sends it XRP. The first payment must be at least the **base reserve** (currently 1 XRP on mainnet). Until then the Wallet page shows *Not activated yet*. Send XRP to it from an exchange or another wallet, then reload.
+A new XRPL address exists only after someone sends it XRP. The first payment must be at least the **base reserve** (currently 1 XRP on mainnet). Until then My Account shows *Not activated yet*. Send XRP to it from an exchange or another wallet, then reload.
 
 ## Log out
 

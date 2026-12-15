@@ -10,132 +10,166 @@ Bootstrap values (`PORT`, `BIND_HOST`, `PUBLIC_URL`, `MYSQL_*` incl. `MYSQL_SOCK
 
 ## XRPL node
 
-The XRPL node the stack reads from and submits to.
+The connection to the XRP Ledger.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `xrpl.node_primary` | wsUrl | `wss://s2.ripple.com` | `XRPL_NODE_PRIMARY` | Primary node. WebSocket URL (wss://). Use Test before you switch. |
-| `xrpl.node_fallback` | wsUrl | `wss://s1.ripple.com` | `XRPL_NODE_FALLBACK` | Fallback node. Used when the primary node is unreachable. Leave empty to disable. |
-| `xrpl.network` | one of mainnet, testnet, devnet | `mainnet` | `XRPL_NETWORK` | Network. Used for WalletConnect chain ids and wallet UX. |
-| `xrpl.connect_timeout_ms` | int 1000–60000 | `8000` | `XRPL_CONNECT_TIMEOUT_MS` | Connect timeout (ms) |
+| `xrpl.node_primary` | wsUrl | `wss://s2.ripple.com` | `XRPL_NODE_PRIMARY` | Primary node. Address of the XRPL node, starting with wss://. Test it before you save. |
+| `xrpl.node_fallback` | wsUrl | `wss://s1.ripple.com` | `XRPL_NODE_FALLBACK` | Fallback node. Used when the primary node can't be reached. Leave empty for none. |
+| `xrpl.network` | one of mainnet, testnet, devnet | `mainnet` | `XRPL_NETWORK` | Network. mainnet is the real network. Switching changes the ledger for everyone. |
+| `xrpl.connect_timeout_ms` | int 1000–60000 | `8000` | `XRPL_CONNECT_TIMEOUT_MS` | Connection timeout (ms) |
 
 ## General
 
-Name and branding shown to users and in wallet apps.
+Name and description of your site.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `app.name` | string | `XRPL TOOLS` | `APP_NAME` | App name |
+| `app.name` | string | `XRPL TOOLS` | `APP_NAME` | Site name |
 | `app.description` | string | `Professional XRPL tool stack for the XRP community` | `APP_DESCRIPTION` | Description |
-| `app.icon_url` | url | `(empty)` | `APP_ICON_URL` | Icon URL. Absolute https URL. Empty: PUBLIC_URL + /assets/logo/logo.png. Wallet apps only show icons that are publicly reachable. |
-| `app.maintenance_mode` | bool | `false` | `APP_MAINTENANCE_MODE` | Maintenance mode. Blocks new logins for everyone except admins. |
+| `app.icon_url` | url | `(empty)` | `APP_ICON_URL` | Icon for wallet apps. Public https address of an image. Empty: the standard logo. |
+| `app.maintenance_mode` | bool | `false` | `APP_MAINTENANCE_MODE` | Maintenance mode. New logins and sending pause for everyone except admins. |
 
 ## Connect
 
-Login sessions.
+Rules for every login.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `connect.enabled` | bool | `true` | `CONNECT_ENABLED` | Connect enabled |
-| `session.ttl_days` | int 1–90 | `7` | `SESSION_TTL_DAYS` | Session lifetime (days). Sliding expiry: every visit extends the session. |
+| `connect.enabled` | bool | `true` | `CONNECT_ENABLED` | Login allowed |
+| `session.ttl_days` | int 1–90 | `7` | `SESSION_TTL_DAYS` | Stay logged in (days). Every visit starts the time again. |
 
 ## Xaman
 
-Login with Xaman (SignIn payload). Keys from the Xaman developer console.
+You get the keys in the Xaman developer console (apps.xumm.dev).
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `xaman.enabled` | bool | `true` | `XAMAN_ENABLED` | Xaman enabled |
+| `xaman.enabled` | bool | `true` | `XAMAN_ENABLED` | Login with Xaman |
 | `xaman.api_key` | string | `(empty)` | `XAMAN_API_KEY` | API key |
 | `xaman.api_secret` | secret 🔒 | `(empty)` | `XAMAN_API_SECRET` | API secret |
 
 ## WalletConnect
 
-Login with WalletConnect v2. Project ID from the Reown dashboard.
+You get the project ID at dashboard.reown.com.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `wc.enabled` | bool | `true` | `WALLETCONNECT_ENABLED` | WalletConnect enabled |
+| `wc.enabled` | bool | `true` | `WALLETCONNECT_ENABLED` | Login with WalletConnect |
 | `wc.project_id` | secret 🔒 | `(empty)` | `WALLETCONNECT_PROJECT_ID` | Project ID |
-| `wc.name` | string | `(empty)` | `WALLETCONNECT_NAME` | Name shown in wallet. Empty: app name. |
-| `wc.description` | string | `(empty)` | `WALLETCONNECT_DESCRIPTION` | Description shown in wallet. Empty: app description. |
-| `wc.url` | url | `(empty)` | `WALLETCONNECT_URL` | dApp URL. Empty: PUBLIC_URL. |
-| `wc.chain_id` | one of auto, xrpl:0, xrpl:1, xrpl:2 | `auto` | `WALLETCONNECT_CHAIN_ID` | Requested chain. auto: from network (mainnet xrpl:0, testnet xrpl:1, devnet xrpl:2). Requested as optional; the wallet's XRPL account is accepted. |
-| `wc.icon_urls` | urlList | `(empty)` | `WALLETCONNECT_ICON_URLS` | Icon URLs. Comma-separated absolute URLs. Empty: app icon. |
+| `wc.name` | string | `(empty)` | `WALLETCONNECT_NAME` | Name shown in the wallet. Empty: site name. |
+| `wc.description` | string | `(empty)` | `WALLETCONNECT_DESCRIPTION` | Description shown in the wallet. Empty: site description. |
+| `wc.url` | url | `(empty)` | `WALLETCONNECT_URL` | Site address shown in the wallet. Empty: this site's address. |
+| `wc.chain_id` | one of auto, xrpl:0, xrpl:1, xrpl:2 | `auto` | `WALLETCONNECT_CHAIN_ID` | Network requested from the wallet. auto follows your XRPL network. |
+| `wc.icon_urls` | urlList | `(empty)` | `WALLETCONNECT_ICON_URLS` | Icons shown in the wallet. Image addresses, separated by commas. Empty: the site icon. |
 
 ## Passkey
 
-Passkey registration and passkey login.
+Login with fingerprint, face or device PIN.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `webauthn.enabled` | bool | `true` | `WEBAUTHN_ENABLED` | Passkey enabled |
-| `webauthn.onboarding_only` | bool | `false` | `WEBAUTHN_ONBOARDING_ONLY` | Registration during onboarding only. Off: users connected with Xaman/WalletConnect can add a passkey for passkey login. |
-| `webauthn.rp_id` | string | `(empty)` | `WEBAUTHN_RP_ID` | RP ID. Empty: host of PUBLIC_URL. Changing it invalidates existing passkeys. |
-| `webauthn.rp_name` | string | `(empty)` | `WEBAUTHN_RP_NAME` | RP name. Empty: app name. |
-| `webauthn.expected_origin` | url | `(empty)` | `WEBAUTHN_EXPECTED_ORIGIN` | Expected origin. Empty: origin of PUBLIC_URL. |
-| `webauthn.require_uv` | bool | `true` | `WEBAUTHN_REQUIRE_USER_VERIFICATION` | Require user verification |
-| `webauthn.challenge_ttl_sec` | int 30–3600 | `300` | `WEBAUTHN_CHALLENGE_TTL_SEC` | Challenge TTL (s) |
-| `webauthn.assertion_timeout_ms` | int 10000–600000 | `120000` | `WEBAUTHN_ASSERTION_TIMEOUT_MS` | Ceremony timeout (ms) |
-| `webauthn.max_assertions_per_min` | int 1–600 | `12` | `WEBAUTHN_MAX_ASSERTIONS_PER_MINUTE` | Max assertions / minute |
-| `webauthn.max_sign_attempts_per_min` | int 1–600 | `12` | `WEBAUTHN_MAX_SIGN_ATTEMPTS_PER_MINUTE` | Max sign attempts / minute |
-| `webauthn.max_registrations_per_day` | int 1–100 | `5` | `WEBAUTHN_MAX_REGISTRATIONS_PER_DAY` | Max registrations / day |
+| `webauthn.enabled` | bool | `true` | `WEBAUTHN_ENABLED` | Login with passkey |
+| `webauthn.onboarding_only` | bool | `false` | `WEBAUTHN_ONBOARDING_ONLY` | Passkeys only for new wallets. Off: people who use Xaman or WalletConnect can add a passkey too. |
+| `webauthn.rp_id` | string | `(empty)` | `WEBAUTHN_RP_ID` | Domain of the passkeys. Careful: changing it makes all existing passkeys useless. Empty: this site's domain. |
+| `webauthn.rp_name` | string | `(empty)` | `WEBAUTHN_RP_NAME` | Name shown with the passkey. Empty: site name. |
+| `webauthn.expected_origin` | url | `(empty)` | `WEBAUTHN_EXPECTED_ORIGIN` | Allowed site address. Empty: this site's address. |
+| `webauthn.require_uv` | bool | `true` | `WEBAUTHN_REQUIRE_USER_VERIFICATION` | Require fingerprint, face or PIN |
+| `webauthn.challenge_ttl_sec` | int 30–3600 | `300` | `WEBAUTHN_CHALLENGE_TTL_SEC` | Login request valid for (seconds) |
+| `webauthn.assertion_timeout_ms` | int 10000–600000 | `120000` | `WEBAUTHN_ASSERTION_TIMEOUT_MS` | Time to confirm on the device (ms) |
+| `webauthn.max_assertions_per_min` | int 1–600 | `12` | `WEBAUTHN_MAX_ASSERTIONS_PER_MINUTE` | Login attempts per minute |
+| `webauthn.max_sign_attempts_per_min` | int 1–600 | `12` | `WEBAUTHN_MAX_SIGN_ATTEMPTS_PER_MINUTE` | Signing attempts per minute |
+| `webauthn.max_registrations_per_day` | int 1–100 | `5` | `WEBAUTHN_MAX_REGISTRATIONS_PER_DAY` | New passkeys per day |
 
 ## Passkey wallet
 
-Wallet created in the browser; seed encrypted on the device and unlocked with the passkey.
+Wallets that people create in their browser. The secret key stays on their device.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `vault.enabled` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_ENABLED` | Passkey wallet enabled. Shows 'Create wallet with passkey'. |
-| `vault.require_prf` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_REQUIRE_PRF` | Require PRF. When the device has no PRF and the PIN vault is on, the PIN vault is used. |
-| `vault.require_uv` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_REQUIRE_UV` | Require user verification for unlock |
-| `vault.prf_retry` | int 0–2 | `2` | `WEBAUTHN_PRF_RETRY` | PRF retries |
-| `vault.pin_enabled` | bool | `true` | `WEBAUTHN_PIN_VAULT_ENABLED` | PIN vault fallback |
-| `vault.pin_min_length` | int 4–32 | `6` | `WEBAUTHN_PIN_VAULT_MIN_LENGTH` | PIN minimum length |
-| `vault.pin_pbkdf2_iterations` | int 100000–5000000 | `310000` | `WEBAUTHN_PIN_VAULT_PBKDF2_ITERATIONS` | PIN PBKDF2 iterations |
-| `vault.pin_max_attempts` | int 1–20 | `5` | `WEBAUTHN_PIN_VAULT_MAX_ATTEMPTS` | PIN max attempts |
-| `vault.allow_manual_seed_prompt` | bool | `false` | `WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT` | Allow manual seed prompt. Lets the browser ask for the seed when the vault can't be unlocked. Keep off. |
+| `vault.enabled` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_ENABLED` | Create wallets with a passkey. Shows the button "Create wallet with passkey". |
+| `vault.require_prf` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_REQUIRE_PRF` | Prefer protection by the passkey itself. Devices that can't do this use the PIN, if it is allowed. |
+| `vault.require_uv` | bool | `true` | `WEBAUTHN_DEVICE_VAULT_REQUIRE_UV` | Require fingerprint, face or PIN to unlock |
+| `vault.prf_retry` | int 0–2 | `2` | `WEBAUTHN_PRF_RETRY` | Repeat attempts with the passkey |
+| `vault.pin_enabled` | bool | `true` | `WEBAUTHN_PIN_VAULT_ENABLED` | Allow a PIN as backup. For devices whose passkey can't protect the wallet by itself. |
+| `vault.pin_min_length` | int 4–32 | `6` | `WEBAUTHN_PIN_VAULT_MIN_LENGTH` | Minimum length of the PIN |
+| `vault.pin_pbkdf2_iterations` | int 100000–5000000 | `310000` | `WEBAUTHN_PIN_VAULT_PBKDF2_ITERATIONS` | Strength of the PIN encryption. Higher is safer and slower. |
+| `vault.pin_max_attempts` | int 1–20 | `5` | `WEBAUTHN_PIN_VAULT_MAX_ATTEMPTS` | Wrong PIN attempts allowed |
+| `vault.allow_manual_seed_prompt` | bool | `false` | `WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT` | Let users type their seed. Keep this off. It helps only if a wallet can't be unlocked any more. |
 
 ## Send and receive
 
-XRP payments from the Wallet page. Every payment is signed in the user's own wallet; this server never holds keys.
+XRP payments under My Account. People sign them in their own wallet.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `payments.send_enabled` | bool | `true` | `PAYMENTS_SEND_ENABLED` | Sending enabled. Off: the Wallet page shows balance, Receive and history only. Maintenance mode also pauses sending (admins excepted). |
-| `payments.max_xrp` | int 1–100000 | `100000` | `PAYMENTS_MAX_XRP` | Maximum per payment (XRP). Upper limit for one payment. 100000 is the hard ceiling of this release. |
-| `payments.max_per_hour` | int 1–1000 | `30` | `PAYMENTS_MAX_PER_HOUR` | Payments per user and hour. Started payments (signed or not) per wallet and hour. |
+| `payments.send_enabled` | bool | `true` | `PAYMENTS_SEND_ENABLED` | Sending allowed. Off: My Account shows balance, Receive and history only. |
+| `payments.max_xrp` | int 1–100000 | `100000` | `PAYMENTS_MAX_XRP` | Maximum per payment (XRP). At most 100000. |
+| `payments.max_per_hour` | int 1–1000 | `30` | `PAYMENTS_MAX_PER_HOUR` | Payments per user and hour. Payments that were started but not signed count too. |
 
-## Support and legal
+## Support
 
-The /support form and the operator details shown on the Terms of Service and Privacy Policy pages.
-
-| Key | Type | Default | Env fallback | Notes |
-| --- | --- | --- | --- | --- |
-| `support.enabled` | bool | `true` | `SUPPORT_ENABLED` | Support form enabled. Messages arrive in Admin -> Messages (bell icon). |
-| `support.max_per_hour` | int 1–100 | `5` | `SUPPORT_MAX_PER_HOUR` | Max messages / hour per visitor |
-| `legal.operator` | string | `(empty)` | `LEGAL_OPERATOR` | Operator. Person or company that runs this site, as named in the Terms and the Privacy Policy. Empty: app name. |
-| `legal.address` | string | `(empty)` | `LEGAL_ADDRESS` | Operator address. Postal address, if the law of your country requires one. Empty: not shown. |
-| `legal.contact_email` | string | `(empty)` | `LEGAL_CONTACT_EMAIL` | Contact email. Shown on the legal pages. Empty: the support form is the contact. |
-| `legal.governing_law` | string | `(empty)` | `LEGAL_GOVERNING_LAW` | Governing law. For example: the laws of Germany. Empty: the law of the operator's place of business. |
-| `legal.updated` | string | `(empty)` | `LEGAL_UPDATED` | Last updated. Date shown on both legal pages. Empty: the release date of this version. |
-
-## Updates
-
-New releases come from the registry hub, signed with its key. The server installs them; this app only asks for it.
+The form where visitors write to you.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `updates.auto` | one of off, security, all | `security` | `UPDATES_AUTO` | Install automatically. security: security fixes install by themselves, other releases wait for your click. all: every release in your channel. off: only by hand. |
-| `updates.window_start_utc` | int 0–23 | `3` | `UPDATES_WINDOW_START_UTC` | Update window starts (hour, UTC). Automatic updates start only in the 3 hours from this hour. Updates by button start right away. |
-| `updates.channel` | one of stable, beta | `stable` | `UPDATES_CHANNEL` | Channel. beta also offers release candidates. For test installs only. |
+| `support.enabled` | bool | `true` | `SUPPORT_ENABLED` | Support form. Messages arrive under Admin → Messages. |
+| `support.max_per_hour` | int 1–100 | `5` | `SUPPORT_MAX_PER_HOUR` | Messages per visitor and hour |
 
-## Modules
+## Legal pages
 
-Where the list of available modules comes from. The list is signed by the hub and checked here.
+Your answers fill the legal pages. The texts are templates, not legal advice.
 
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
-| `registry.url` | url | `https://hub.xrpl.army/api/v1/registry/modules` | `REGISTRY_URL` | Registry URL. Hub that publishes the signed module list. |
-| `registry.public_key` | string | `(empty)` | `REGISTRY_PUBLIC_KEY` | Registry public key. Empty: the hub keys built into this release. Set it only to trust another hub. |
+| `legal.operator` | string | `(empty)` | `LEGAL_OPERATOR` | Operator. Person or company that runs this site. |
+| `legal.address` | string | `(empty)` | `LEGAL_ADDRESS` | Operator address. Street, city, state, country. |
+| `legal.contact_email` | string | `(empty)` | `LEGAL_CONTACT_EMAIL` | Contact email. Empty: the support form is the contact. |
+| `legal.governing_law` | string | `(empty)` | `LEGAL_GOVERNING_LAW` | Governing law. State or country, for example: Texas, USA |
+| `legal.courts` | string | `(empty)` | `LEGAL_COURTS` | Courts. Place, for example: Harris County, Texas. Empty: not mentioned. |
+| `legal.min_age` | int 13–99 | `18` | `LEGAL_MIN_AGE` | Minimum age |
+| `legal.eu_uk` | bool | `true` | `LEGAL_EU_UK` | Offered to people in the EU or the UK. Adds the privacy and consumer rules for these countries. Recommended for a public site. |
+| `legal.cookie_notice` | bool | `true` | `LEGAL_COOKIE_NOTICE` | Cookie notice. Asks visitors from the EU, the UK and other countries with a consent rule on their first visit. |
+| `legal.representative` | string | `(empty)` | `LEGAL_REPRESENTATIVE` | Representative in the EU or UK. Name and address, if you have one. |
+| `legal.hosting` | string | `(empty)` | `LEGAL_HOSTING` | Hosting provider. Company and country, for example: Example Hosting, USA |
+| `legal.support_months` | int 0–120 | `12` | `LEGAL_SUPPORT_MONTHS` | Delete support messages after (months). 0: keep them. |
+| `legal.log_days` | int 0–3650 | `90` | `LEGAL_LOG_DAYS` | Delete security logs after (days). 0: keep them. |
+| `legal.updated` | string | `(empty)` | `LEGAL_UPDATED` | Last updated. For example: December 15, 2026. Change it when you change something here. |
+| `legal.risk_page` | bool | `true` | `LEGAL_RISK_PAGE` | Show the Risk Notice. Explains the risks of digital assets. |
+| `legal.imprint_page` | bool | `false` | `LEGAL_IMPRINT_PAGE` | Show the Imprint. Required in some countries, for example Germany and Austria. |
+| `legal.imprint_extra` | text | `(empty)` | `LEGAL_IMPRINT_EXTRA` | More for the Imprint. For example register number, VAT ID, represented by. |
+| `legal.terms_extra` | text | `(empty)` | `LEGAL_TERMS_EXTRA` | Your own additional terms. Added to the Terms of Service. An empty line starts a new paragraph. |
+| `legal.privacy_extra` | text | `(empty)` | `LEGAL_PRIVACY_EXTRA` | Your own addition to the Privacy Policy. Needed if your site collects more data than the text describes. |
+
+## Coding agent
+
+Claude Code or Codex builds your pages. Choose the agent and connect it.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `agent.provider` | one of claude, codex | `claude` | `AGENT_PROVIDER` | Agent that builds your pages. With both connected you can also choose for every task in the Builder. |
+| `agent.max_minutes` | int 1–60 | `15` | `AGENT_MAX_MINUTES` | Time limit per task (minutes). For both agents. |
+| `agent.nav_label` | string | `Community` | `AGENT_NAV_LABEL` | Menu entry for your pages. Used while the Website Builder is off. Empty: no entry. |
+| `agent.api_key` | secret 🔒 | `(empty)` | `AGENT_API_KEY` | Anthropic API key. Use a key only for this site and set a spending limit for it at Anthropic. |
+| `agent.model` | one of default, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 | `default` | `AGENT_MODEL` | Model. Sonnet and Haiku cost less per task. |
+| `agent.max_budget_usd` | int 1–50 | `2` | `AGENT_MAX_BUDGET_USD` | Spending limit per task (USD). The agent stops when a task reaches it. |
+| `agent.codex_model` | string | `(empty)` | `AGENT_CODEX_MODEL` | Model. The models your ChatGPT account can use. Standard: the first one OpenAI offers. |
+
+## Automatic updates
+
+How new releases get onto your server.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `updates.auto` | one of off, security, all | `security` | `UPDATES_AUTO` | Install automatically. security: only security fixes. all: every release. off: only when you click. |
+| `updates.window_start_utc` | int 0–23 | `3` | `UPDATES_WINDOW_START_UTC` | Update window starts (hour, UTC). Automatic updates start within 3 hours from this hour. |
+| `updates.channel` | one of stable, beta | `stable` | `UPDATES_CHANNEL` | Channel. beta is for test installations only. |
+
+## Module hub
+
+Where the list of available modules comes from.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `registry.url` | url | `https://hub.xrpl.army/api/v1/registry/modules` | `REGISTRY_URL` | Address of the module hub |
+| `registry.public_key` | string | `(empty)` | `REGISTRY_PUBLIC_KEY` | Key of the module hub. Empty: the built-in key. Change it only to trust another hub. |

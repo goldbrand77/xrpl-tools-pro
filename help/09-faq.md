@@ -14,7 +14,7 @@ No. Only your seed backup can. That is why the seed is shown once and you must w
 
 ## Why can't I send my whole balance?
 
-The XRP Ledger keeps a reserve on every account. It stays locked as long as the account exists. The Wallet page shows how much is available.
+The XRP Ledger keeps a reserve on every account. It stays locked as long as the account exists. My Account shows how much is available.
 
 ## What is a destination tag?
 

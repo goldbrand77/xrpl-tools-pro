@@ -60,7 +60,31 @@ answer="$(runuser -u "$APP_USER" -- "$NODE" -e '
 echo "$answer"
 grep -q '"ok":true' <<<"$answer" || fail "no answer from the agent service"
 grep -q '"sandbox":{"ok":true}' <<<"$answer" || fail "sandbox not available inside the service"
+grep -q '"allow":\[\]' <<<"$answer" || fail "the egress proxy allows hosts"
+grep -q '"tools":true' <<<"$answer" || fail "agent tools not installed"
+CLAUDE="$(readlink -f "$BASE/agent-tools/current/bin/claude")"
+[[ "$(stat -c '%U' "$CLAUDE")" == root ]] || fail "agent tools not owned by root"
+runuser -u "$AGENT_USER" -- test -w "$CLAUDE" && fail "the agent user can change its tools"
+
+step "a run with the real Claude Code under the service's hardening (no valid key: the provider refuses it)"
+runuser -u "$APP_USER" -- env AGENT_SOCKET="/run/$SLUG-agent/agent.sock" "$NODE" --input-type=module -e '
+  import { startRun, followRun } from "'"$BASE"'/current/src/agent/client.js";
+  const id = crypto.randomUUID();
+  await startRun({ id, prompt: "Say hello.", apiKey: "invalid-key-for-the-vm-test", maxMinutes: 1 });
+  await followRun(id, (e) => console.log(JSON.stringify(e)));' | tee /tmp/agent-run.txt
+grep -q '"state":"key_refused"' /tmp/agent-run.txt || fail "the run did not reach the provider through the gateway"
 runuser -u nobody -- "$NODE" -e 'require("net").connect(process.argv[1]).on("connect",()=>{console.log("open");process.exit(0)}).on("error",()=>process.exit(0))' "/run/$SLUG-agent/agent.sock" 2>/dev/null | grep -q open && fail "other users can reach the agent service"
+
+step "the draft is written through the service; published versions have their own folder"
+runuser -u "$APP_USER" -- env AGENT_SOCKET="/run/$SLUG-agent/agent.sock" "$NODE" --input-type=module -e '
+  import { putDraft, readDraft, draft } from "'"$BASE"'/current/src/agent/client.js";
+  await putDraft("index.html", Buffer.from("<h1>vm</h1>"));
+  const d = await draft();
+  if (String(await readDraft("index.html")) !== "<h1>vm</h1>" || d.files.length !== 1) process.exit(1);' || fail "draft not writable through the service"
+[[ "$(stat -c '%U' "$AGENT_DIR/workspace/index.html")" == "$AGENT_USER" ]] || fail "draft files belong to the wrong user"
+grep -q "^CUSTOM_DIR=$LIB/custom$" "$ETC/env" || fail "CUSTOM_DIR missing in env"
+systemctl show -p ReadWritePaths "$SLUG" | grep -q "$LIB/custom" || fail "the app service cannot write published versions"
+runuser -u "$AGENT_USER" -- ls "$LIB/custom" >/dev/null 2>&1 && fail "agent user can reach the published versions"
 
 step "bad requests change nothing"
 request '{"action":"rm -rf /"}'

@@ -4,7 +4,7 @@ description: Send XRP, check a payment before you sign, and show your receive QR
 group: Using the app
 ---
 
-Everything about your funds is on the **Wallet** page: balance, sending, receiving and your payment history.
+Everything about your funds is under **My Account**: balance, sending, receiving and your payment history. The balance and the history update by themselves when a payment is confirmed; you don't need to reload the page.
 
 ## Balance, reserve and available
 

@@ -1,0 +1,5 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<%# The admin's own page: isolated content inside the core layout (src/routes/pages.js). %>
+<main class="site-page"><iframe class="site-frame" src="<%= src %>" title="<%= title %>" sandbox="<%= sandbox %>" data-page-base="/p/"></iframe></main>
+<%- include('partials/footer', { scripts: [{ src: '/js/page.js' }] }) %>

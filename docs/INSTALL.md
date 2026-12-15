@@ -15,7 +15,7 @@ One command installs XRPL TOOLS on a fresh Ubuntu server with your own domain. T
 Log in to your server and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.3.1/install.sh | sudo bash -s -- --domain tools.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.4.0/install.sh | sudo bash -s -- --domain tools.example.com --email you@example.com
 ```
 
 It takes a few minutes. At the end it prints a **setup code** like `ABCD-EFGH-JKLM-NPQR`.
@@ -23,8 +23,8 @@ It takes a few minutes. At the end it prints a **setup code** like `ABCD-EFGH-JK
 ### Prefer to read the script first?
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.3.1/install.sh
-curl -fsSLO https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v0.3.1/install.sh.sha256
+curl -fsSLO https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.4.0/install.sh
+curl -fsSLO https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v0.4.0/install.sh.sha256
 sha256sum -c install.sh.sha256     # must print: install.sh: OK
 less install.sh
 sudo bash install.sh --domain tools.example.com --email you@example.com
@@ -55,13 +55,13 @@ Next, in **Admin → Settings**:
 | `sudo xrpl-tools logs` / `logs -f` | App log (`-f` follows it live) |
 | `sudo xrpl-tools backup` | Database + config to `/var/backups/xrpl-tools/` (keeps the newest 10) |
 | `sudo xrpl-tools update` | Installs the newest release: checks it against the hub's signed release list, backup first, then health check, and automatic rollback if it fails. The same as **Admin → Updates → Update**. |
-| `sudo xrpl-tools update v0.3.1` | Installs a specific release |
+| `sudo xrpl-tools update v0.4.0` | Installs a specific release |
 | `sudo xrpl-tools rollback` | Back to the previous release |
 | `sudo xrpl-tools restart` | Restarts the app |
 | `sudo xrpl-tools setup-code` | New setup code (only before an admin exists) |
 | `sudo xrpl-tools uninstall` | Removes XRPL TOOLS (asks you to type the domain; makes a backup first). `--keep-data` keeps the database and keys, so running the installer again brings everything back. |
 
-Updates can also run from the admin panel (**Admin → Updates**), and security fixes install automatically by default (**Admin → Settings → Updates**). A small root service, `xrpl-tools-updater`, carries them out; the app itself never runs as root.
+Updates can also run from the admin panel (**Admin → Updates**), and security fixes install automatically by default (**Admin → Settings → Automatic updates**). A small root service, `xrpl-tools-updater`, carries them out; the app itself never runs as root.
 
 Backups contain your secrets (session and encryption keys). Keep them private, and copy them off the server now and then.
 

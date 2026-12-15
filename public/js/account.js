@@ -1,4 +1,4 @@
-// Account page: ledger status, passkeys (list / add / revoke), device vault. Payments: wallet.js.
+// My Account, Security tab: passkeys (list / add / revoke) and the device vault. Balance and payments: wallet.js.
 import { api, apiOk, el, loadSeedVault, loadWebAuthnBrowser, passkeyErrorMessage } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
@@ -9,19 +9,6 @@ let vaultMeta = null;
 function setStatus(id, text, kind = "") {
   $(id).textContent = text || "";
   $(id).className = `status ${kind}`;
-}
-
-async function loadLedger() {
-  const res = await api("/onboarding/account-status");
-  const out = $("ledger-state");
-  if (!res.ok) { out.textContent = res.error || "unavailable"; return; }
-  if (res.ledger_state === "FUNDED") {
-    out.textContent = `Active · ${res.balance_xrp} XRP`;
-    out.className = "ok";
-  } else {
-    out.textContent = "Not activated yet: send at least the base reserve to this address.";
-    out.className = "warn";
-  }
 }
 
 async function loadVault() {
@@ -61,8 +48,8 @@ async function loadPasskeys() {
     const isVaultKey = vaultMeta?.credential_id === c.credential_id;
     rows.append(el("tr", {},
       el("td", { class: "mono" }, `${c.credential_id.slice(0, 18)}…`, isVaultKey ? el("span", { class: "badge ok", text: " vault key" }) : null),
-      el("td", { text: c.created_at ? new Date(c.created_at).toLocaleString() : "" }),
-      el("td", { text: c.last_used_at ? new Date(c.last_used_at).toLocaleString() : "never" }),
+      el("td", { "data-label": "Created", text: c.created_at ? new Date(c.created_at).toLocaleString() : "" }),
+      el("td", { "data-label": "Last used", text: c.last_used_at ? new Date(c.last_used_at).toLocaleString() : "never" }),
       el("td", {}, revoke)));
   }
 }
@@ -82,9 +69,9 @@ async function addPasskey() {
 }
 
 $("btn-add-passkey").addEventListener("click", addPasskey);
-if (new URLSearchParams(location.search).get("welcome") === "1") setStatus("pk-status", "Welcome! Your passkey wallet is ready.", "ok");
+if (new URLSearchParams(location.search).get("welcome") === "1") $("welcome").classList.remove("hidden");
 
 (async () => {
   await loadVault();
-  await Promise.all([loadPasskeys(), loadLedger()]);
+  await loadPasskeys();
 })();

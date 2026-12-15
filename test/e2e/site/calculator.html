@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XRP calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p><a href="index.html">Back to the community page</a></p>
+  <h1>XRP calculator</h1>
+  <p class="muted">Enter an amount and a price. This page does not load live prices, and the result is not financial advice.</p>
+  <section class="panel">
+    <label for="amount">Amount in XRP</label><input id="amount" type="text" inputmode="decimal" placeholder="100">
+    <label for="price">Price of 1 XRP in US dollars</label><input id="price" type="text" inputmode="decimal" placeholder="your price">
+    <div id="result" role="status">Enter both numbers</div>
+  </section>
+  <script src="calculator.js"></script>
+</body>
+</html>

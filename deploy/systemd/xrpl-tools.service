@@ -19,7 +19,7 @@ TimeoutStopSec=20
 # requests for the root updater.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=@LIB@/updates
+ReadWritePaths=@LIB@/updates @LIB@/custom
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

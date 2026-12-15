@@ -1,0 +1,14 @@
+<%# The admin menu: in the sidebar (phone: false) and in the phone menu. Entries: src/admin/nav.js %>
+<nav class="an" aria-label="Admin"<%= phone ? '' : ' id=admin-nav' %>>
+  <input class="an-find" type="search" placeholder="Find a setting…" aria-label="Find a page or setting" autocomplete="off" spellcheck="false">
+  <div class="an-found" role="status" hidden></div>
+  <div class="an-all">
+  <% (locals.adminNav || []).forEach(function (s) {
+       const links = s.items.map((i) => Object.assign({ n: i.messages && locals.supportNew ? supportNew : 0 }, i)); %>
+    <% if (s.title) { %><details<%= s.active || (!phone && s.id !== 'settings') ? ' open' : '' %>><summary><%= s.title %></summary><% } %>
+    <% links.forEach(function (i) { %><a href="<%= i.href %>"<%- i.active ? ' class="active" aria-current="page"' : '' %>><%= i.label %><% if (i.n) { %> <span class="badge bad"><%= i.n %></span><% } %></a>
+    <% }) %>
+    <% if (s.title) { %></details><% } %>
+  <% }) %>
+  </div>
+</nav>

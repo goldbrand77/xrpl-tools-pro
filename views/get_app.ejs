@@ -1,0 +1,25 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap narrow">
+  <h1>Get this App</h1>
+  <p class="lead">This site runs on XRPL TOOLS, a free platform for XRP Ledger communities. You can run your own, with your name, your pages and your domain.</p>
+  <section class="card">
+    <h2>Run it on your own server</h2>
+    <p>You need a server with Ubuntu 24.04 or 22.04, root access, and a domain that points to the server. One command installs everything:</p>
+    <pre class="code-block">curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v<%= appVersion %>/install.sh \
+  | sudo bash -s -- --domain tools.example.com --email you@example.com</pre>
+    <p>Then open your domain in the browser, enter the setup code the installer printed, and connect your wallet. You are the admin.</p>
+    <p class="row"><a class="btn primary" href="https://github.com/goldbrand77/xrpl-tools-pro/blob/main/docs/INSTALL.md" target="_blank" rel="noopener noreferrer">Install guide</a><a class="btn" href="https://github.com/goldbrand77/xrpl-tools-pro" target="_blank" rel="noopener noreferrer">Source code</a></p>
+  </section>
+  <section class="card">
+    <h2>What you get</h2>
+    <ul>
+      <li>Login with Xaman, WalletConnect or a passkey</li>
+      <li>Sending and receiving XRP; keys always stay with the user</li>
+      <li>An admin panel with signed one-click updates and backups</li>
+      <li>Your own website with your menu, design and logo</li>
+    </ul>
+    <p class="muted small">The software is free under the MIT license. You pay for your server, your domain and, if you use the Coding Agent, for your usage at the AI provider. You are the operator of your site and responsible for its content and legal pages.</p>
+  </section>
+</main>
+<%- include('partials/footer') %>

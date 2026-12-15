@@ -1,9 +1,9 @@
-// Wallet page: balance, Send (Xaman / WalletConnect / passkey wallet), Receive (QR) and payment history.
+// My Account: live balance, Send (Xaman / WalletConnect / passkey wallet), Receive (QR) and payment history.
 import { api, apiOk, el, sleep, shortAddr, loadSeedVault, passkeyErrorMessage } from "./api.js";
 import { signPayment } from "./signer.js";
 
 const $ = (id) => document.getElementById(id);
-const page = $("wallet-page");
+const page = $("account-page");
 const wallet = page.dataset.wallet;
 const METHOD_LABEL = { XAMAN: "Xaman (on your phone)", WALLETCONNECT: "Your WalletConnect wallet", WEBAUTHN: "Passkey wallet on this device" };
 
@@ -11,6 +11,7 @@ let summary = null;
 let vaultMeta = null;
 let pending = null; // { send_id } while a Xaman / WalletConnect request is open
 let historyMarker = null;
+let latest = []; // newest history entries, as last loaded
 
 function setStatus(id, text, kind = "") {
   $(id).textContent = text || "";
@@ -292,6 +293,7 @@ async function loadHistory(reset = false) {
   const res = await api(`/wallet/history${historyMarker ? `?marker=${encodeURIComponent(historyMarker)}` : ""}`);
   if (!res.ok) return setStatus("h-status", res.error || "History unavailable.", "bad");
   setStatus("h-status", "");
+  if (!historyMarker) latest = res.entries;
   const rows = $("h-rows");
   if (reset) rows.replaceChildren();
   rows.append(...res.entries.map(historyRow));
@@ -299,6 +301,78 @@ async function loadHistory(reset = false) {
   show("h-more", !!res.marker);
   show("h-empty", rows.children.length === 0 && !res.marker);
 }
+
+// Live ----------------------------------------------------------------------------------
+// The server tells us when a confirmed transaction touched this account; then balance and history load again. Without
+// that connection the page asks once a minute. Nothing runs while the tab is hidden.
+const LIVE_GAP_MS = 3000;
+let live = null;
+let liveTimer = null;
+let lastRefresh = 0;
+let receivedTimer = null;
+let awaited = ""; // transaction we were told about and have not seen in the history yet
+
+async function refreshLive() {
+  liveTimer = null;
+  lastRefresh = Date.now();
+  const known = new Set(latest.map((e) => e.hash));
+  const before = summary?.balance_xrp;
+  await Promise.all([loadSummary(), loadHistory(true)]);
+  if (before !== undefined && summary?.balance_xrp !== before) {
+    const card = $("balance-card");
+    card.classList.remove("changed");
+    void card.offsetWidth; // restart the highlight
+    card.classList.add("changed");
+  }
+  if (awaited) {
+    const missing = !latest.some((e) => e.hash === awaited);
+    awaited = "";
+    if (missing) changed(); // the node may list it a moment later (once more; not every transaction is a payment)
+  }
+  const fresh = known.size || before !== undefined ? latest.filter((e) => !known.has(e.hash) && e.direction === "in" && e.result === "tesSUCCESS" && e.amount) : [];
+  if (!fresh.length) return;
+  $("w-received").textContent = `Received ${fresh.map((e) => `+${e.amount.value} ${e.amount.currency}`).join(", ")}`;
+  show("w-received", true);
+  clearTimeout(receivedTimer);
+  receivedTimer = setTimeout(() => show("w-received", false), 15000);
+}
+
+function changed() {
+  if (!liveTimer) liveTimer = setTimeout(refreshLive, Math.max(0, lastRefresh + LIVE_GAP_MS - Date.now()));
+}
+
+function startLive() {
+  if (live || document.hidden) return;
+  live = new EventSource("/api/v1/wallet/events");
+  live.addEventListener("ready", () => { $("w-live").hidden = false; });
+  live.addEventListener("changed", (m) => {
+    awaited = JSON.parse(m.data).hash || "";
+    changed();
+  });
+  live.onerror = () => {
+    $("w-live").hidden = true;
+    if (live?.readyState === EventSource.CLOSED) live = null; // refused: the timer below tries again
+  };
+}
+
+function stopLive() {
+  live?.close();
+  live = null;
+  $("w-live").hidden = true;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return stopLive();
+  startLive();
+  changed();
+});
+window.addEventListener("pagehide", stopLive);
+window.addEventListener("pageshow", (e) => { if (e.persisted) { startLive(); changed(); } });
+setInterval(() => {
+  if (document.hidden) return;
+  if (live?.readyState !== EventSource.OPEN) changed();
+  startLive();
+}, 60000);
 
 // Wiring --------------------------------------------------------------------------------
 $("send-form").addEventListener("submit", review);
@@ -313,5 +387,4 @@ $("h-refresh").addEventListener("click", () => loadHistory(true));
 $("h-more").addEventListener("click", () => loadHistory(false));
 
 loadReceiveQr();
-loadSummary();
-loadHistory(true);
+Promise.allSettled([loadSummary(), loadHistory(true)]).then(startLive);

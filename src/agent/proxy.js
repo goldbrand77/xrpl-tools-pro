@@ -8,10 +8,9 @@ import http from "node:http";
 import net from "node:net";
 import dns from "node:dns/promises";
 
-export const DEFAULT_ALLOW = Object.freeze([
-  "api.anthropic.com", // Claude Code: model API
-  "registry.npmjs.org" // packages for pages the agent builds
-]);
+// Nothing by default: the AI provider is reached through gateway.js, and the agent needs no other host.
+// The proxy still runs, so every attempt to reach something else is refused and logged.
+export const DEFAULT_ALLOW = Object.freeze([]);
 
 const HOST_RE = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 

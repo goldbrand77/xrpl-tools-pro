@@ -6,7 +6,7 @@
     <h1>Admins</h1>
     <% if (msg) { %><div class="notice <%= msgOk ? 'ok' : 'bad' %>"><%= msg %></div><% } %>
     <section class="card">
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th>Wallet</th><th>Source</th><th>Since</th><th></th></tr></thead>
         <tbody>
         <% admins.env.forEach(function (a) { %>
@@ -27,7 +27,7 @@
           </tr>
         <% }) %>
         </tbody>
-      </table>
+      </table></div>
     </section>
     <section class="card">
       <h2>Add admin</h2>

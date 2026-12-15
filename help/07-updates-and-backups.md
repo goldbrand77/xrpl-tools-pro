@@ -17,7 +17,7 @@ Click **Update to v…**. Within a minute the server starts the update. The page
 
 ## Automatic updates
 
-**Admin → Settings → Updates**:
+**Admin → Settings → Automatic updates**:
 
 | Setting | Meaning |
 | --- | --- |

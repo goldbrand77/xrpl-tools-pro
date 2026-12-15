@@ -55,19 +55,84 @@ async function restart() {
   restarting = false;
 }
 
+// The Coding Agent's service on localhost. On a server the root updater timer does this part (deploy/bin/xrpl-tools,
+// agent_service_run): it reads the module's request, installs the pinned tools, starts or stops the service and
+// writes its status. Here it runs as your own user, in the same sandbox.
+const UPDATES = path.join(ROOT, ".dev", "updates");
+const AGENT_REQUEST = path.join(UPDATES, "request", "agent.json");
+const AGENT_STATUS = path.join(UPDATES, "status", "agent.json");
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+let agent = null;
+let agentBusy = false;
+
+function agentStatus(state, message = "") {
+  fs.mkdirSync(path.dirname(AGENT_STATUS), { recursive: true });
+  fs.writeFileSync(AGENT_STATUS, JSON.stringify({ state, message, at: new Date().toISOString() }) + "\n");
+}
+
+async function startAgent() {
+  agentStatus("installing");
+  console.log("[dev] coding agent: checking the pinned tools (.dev/agent-tools)…");
+  const code = await new Promise((resolve) => {
+    const p = spawn("bash", ["deploy/agent/install-tools.sh", ".dev/agent-tools"], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+    p.once("error", () => resolve(1));
+    p.once("exit", resolve);
+  });
+  if (code !== 0) return agentStatus("failed", "The coding agents could not be downloaded.");
+  if (stopping) return;
+  const a = spawn(process.execPath, ["--dns-result-order=ipv4first", "src/agent/daemon.js"], { cwd: ROOT, stdio: "inherit" });
+  agent = a;
+  a.once("exit", (c) => {
+    if (agent !== a) return;
+    agent = null;
+    if (!stopping) agentStatus("failed", `The agent service ended (${c}).`);
+  });
+  agentStatus("active");
+}
+
+async function stopAgent() {
+  const a = agent;
+  agent = null;
+  if (!a) return;
+  const exited = new Promise((resolve) => a.once("exit", resolve));
+  a.kill("SIGTERM");
+  await exited;
+}
+
+async function agentTick(force = false) {
+  if (agentBusy || stopping || process.env.UPDATES_DIR) return;
+  agentBusy = true;
+  try {
+    const action = readJson(AGENT_REQUEST)?.action;
+    if (action) fs.rmSync(AGENT_REQUEST, { force: true });
+    if (action === "disable") {
+      await stopAgent();
+      agentStatus("inactive");
+    } else if (action === "enable" || force) {
+      await stopAgent();
+      await startAgent();
+    }
+  } finally {
+    agentBusy = false;
+  }
+}
+
 let last = snapshot();
 setInterval(() => {
   if (restarting || stopping) return;
+  agentTick();
   const now = snapshot();
   if (now !== last) {
     last = now;
     restart();
+    if (agent) agentTick(true);
   }
 }, POLL_MS);
 
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
     stopping = true;
+    agent?.kill("SIGTERM");
     if (!child) process.exit(0);
     child.once("exit", () => process.exit(0));
     child.kill(sig);
@@ -75,3 +140,5 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 }
 
 start();
+// The module was active when the last dev session ended: start its service again.
+if (["active", "installing"].includes(readJson(AGENT_STATUS)?.state)) agentTick(true);

@@ -34,7 +34,7 @@
     </section>
     <section class="card">
       <h2>Login providers</h2>
-      <table>
+      <div class="table-scroll"><table>
         <thead><tr><th>Provider</th><th>Enabled</th><th>Configured</th><th>Note</th></tr></thead>
         <tbody>
         <% providers.forEach(function (p) { %>
@@ -46,17 +46,17 @@
           </tr>
         <% }) %>
         </tbody>
-      </table>
+      </table></div>
       <p class="small"><a href="/admin/settings">Edit settings →</a></p>
     </section>
     <section class="card">
       <h2>Recent admin changes</h2>
       <% if (!audit.length) { %><p class="muted small">No changes yet.</p><% } else { %>
-      <table><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Setting</th></tr></thead><tbody>
+      <div class="table-scroll"><table><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Setting</th></tr></thead><tbody>
         <% audit.forEach(function (a) { %>
           <tr><td><%= new Date(a.created_at).toISOString().replace('T', ' ').slice(0, 19) %></td><td class="mono"><%= a.account.slice(0, 8) %>…</td><td><%= a.action %></td><td class="mono"><%= a.setting_key || '' %></td></tr>
         <% }) %>
-      </tbody></table>
+      </tbody></table></div>
       <% } %>
     </section>
   </div>

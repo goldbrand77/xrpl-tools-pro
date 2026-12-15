@@ -1,10 +1,13 @@
+<% const menu = (locals.look && look.menu) || [{ label: 'Home', href: '/' }].concat(app.pages ? [{ label: app.pages, href: '/p/' }] : []);
+   const here = (href) => path === href || path === href + '/';
+   const own = (href) => menu.some((m) => m.href === href); %>
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="/"><img class="brand-logo" src="/assets/logo/icon-64.png" alt="" width="28" height="28"><span class="brand-name"><%= app.name %></span><% if (app.network && app.network !== 'mainnet') { %> <span class="badge warn"><%= app.network %></span><% } %></a>
+    <a class="brand" href="/"><img class="brand-logo" src="<%= (locals.look && look.logo) || '/assets/logo/icon-64.png?v=' + (locals.assetV || '') %>" alt="" width="28" height="28"><span class="brand-name"><%= app.name %></span><% if (app.network && app.network !== 'mainnet') { %> <span class="badge warn"><%= app.network %></span><% } %></a>
     <nav class="nav">
-      <a href="/" class="<%= path === '/' ? 'active' : '' %>">Home</a>
-      <% if (owner.connected) { %><a href="/wallet" class="<%= path === '/wallet' ? 'active' : '' %>">Wallet</a><% } %>
-      <% if (owner.connected) { %><a href="/account" class="<%= path === '/account' ? 'active' : '' %>">Account</a><% } %>
+      <% menu.forEach(function (m) { %><a href="<%= m.href %>" class="<%= here(m.href) ? 'active' : '' %>"<% if (m.href.startsWith('http')) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= m.label %></a><% }) %>
+      <% if (owner.connected) { %><a href="/account" class="<%= path === '/account' ? 'active' : '' %>">My Account</a><% } %>
+      <% if (locals.look && look.active) { %><a href="/get-app" class="<%= path === '/get-app' ? 'active' : '' %>">Get this App</a><% } %>
       <% if (owner.connected && owner.access.isAdmin) { %><a href="/admin" class="<%= path.startsWith('/admin') ? 'active' : '' %>">Admin</a><% } %>
     </nav>
     <% if (owner.connected && owner.access.isAdmin) { %>
@@ -44,18 +47,20 @@
         <span class="mm-badges"><span class="badge"><%= owner.provider === 'WEBAUTHN' ? 'PASSKEY' : owner.provider %></span><% if (owner.access.isAdmin) { %> <span class="badge admin">admin</span><% } %></span>
       </div>
       <% } %>
+      <% if (locals.adminNav) { %>
+      <details class="mm-admin"<%= path.startsWith('/admin') ? ' open' : '' %>>
+        <summary>Admin<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></summary>
+        <%- include('admin_nav', { phone: true }) %>
+      </details>
+      <% } %>
       <nav class="mm-nav" aria-label="Menu">
-        <a href="/"<%- path === '/' ? ' aria-current="page"' : '' %>>Home</a>
+        <% menu.forEach(function (m) { %><a href="<%= m.href %>"<%- here(m.href) ? ' aria-current="page"' : '' %><% if (m.href.startsWith('http')) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= m.label %></a><% }) %>
         <% if (owner.connected) { %>
-        <a href="/wallet"<%- path === '/wallet' ? ' aria-current="page"' : '' %>>Wallet</a>
-        <a href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>>Account</a>
+        <a href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>>My Account</a>
         <% } %>
-        <% if (owner.connected && owner.access.isAdmin) { %>
-        <a href="/admin"<%- path.startsWith('/admin') && !path.startsWith('/admin/messages') ? ' aria-current="page"' : '' %>>Admin</a>
-        <a href="/admin/messages"<%- path.startsWith('/admin/messages') ? ' aria-current="page"' : '' %>>Messages<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></a>
-        <% } %>
-        <a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a>
-        <% if (app.support !== false) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
+        <% if (locals.look && look.active) { %><a href="/get-app"<%- here('/get-app') ? ' aria-current="page"' : '' %>>Get this App</a><% } %>
+        <% if (!own('/help')) { %><a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a><% } %>
+        <% if (app.support !== false && !own('/support')) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
       </nav>
       <% if (owner.connected) { %>
       <button class="btn block" type="button" data-action="logout">Disconnect</button>

@@ -13,6 +13,7 @@ Environment=NODE_ENV=production
 Environment=AGENT_DIR=@AGENT_DIR@
 Environment=AGENT_RUNTIME_DIR=/run/@SLUG@-agent
 Environment=NODE_DIR=@BASE@/node
+Environment=AGENT_TOOLS_DIR=@BASE@/agent-tools/current
 ExecStart=@BASE@/node/bin/node --dns-result-order=ipv4first src/agent/daemon.js
 RuntimeDirectory=@SLUG@-agent
 RuntimeDirectoryMode=0750

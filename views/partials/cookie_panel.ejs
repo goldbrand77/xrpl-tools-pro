@@ -1,0 +1,24 @@
+<%# Cookie panel (src/site/cookies.js). Hidden until public/js/cookies.js decides. Every optional group starts switched off. %>
+<section class="cookie-panel" id="cookie-notice" role="dialog" aria-labelledby="cookie-title" tabindex="-1" data-version="<%= cookiePanel.version %>" data-ask="<%= cookiePanel.ask ? 1 : 0 %>" hidden>
+  <h2 id="cookie-title">We use cookies</h2>
+  <p><% if (cookiePanel.others) { %>We use necessary cookies for your login and for security. You decide about all others.<% } else { %>We use only necessary cookies, for your login and for security. The other groups are empty today. If that changes, we ask you again.<% } %> <a href="/privacy#cookies">Privacy Policy</a></p>
+  <div class="cookie-switches">
+    <% cookiePanel.groups.forEach(function (g) { %>
+    <label class="switch"><input type="checkbox" role="switch"<% if (g.fixed) { %> checked disabled<% } else { %> name="<%= g.id %>"<%= g.on ? ' checked' : '' %><% } %>><span><%= g.title %></span></label>
+    <% }) %>
+  </div>
+  <div class="cookie-details" hidden>
+    <% cookiePanel.groups.forEach(function (g) { %>
+    <h3><%= g.title %></h3>
+    <p class="muted small"><%= g.text %><% if (!g.cookies.length) { %> Not used today.<% } %></p>
+    <% if (g.cookies.length) { %><ul class="small"><% g.cookies.forEach(function (c) { %><li><code><%= c.name %></code> <%= c.purpose %> <span class="muted">(<%= c.lasts %>)</span></li><% }) %></ul><% } %>
+    <% }) %>
+  </div>
+  <div class="cookie-buttons">
+    <button class="btn primary" type="button" data-cookies="all">Accept all</button>
+    <button class="btn primary" type="button" data-cookies="necessary">Only necessary</button>
+    <button class="btn" type="button" data-cookies="save">Save selection</button>
+    <button class="btn" type="button" data-cookies="adjust" aria-expanded="false">Adjust settings</button>
+  </div>
+</section>
+<script src="/js/cookies.js?v=<%= locals.assetV || '' %>"></script>

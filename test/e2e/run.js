@@ -84,7 +84,8 @@ async function newPage(browser, { prf, seed }) {
 }
 
 async function createWallet(page, { pin } = {}) {
-  await page.goto(`${BASE}/wallet/create`, { waitUntil: "networkidle0" });
+  await page.goto(`${BASE}/wallet/create`, { waitUntil: "networkidle2" });
+  if (await page.$eval("#cookie-notice", (p) => !p.hidden)) await page.click('[data-cookies="all"]');
   await page.click("#btn-generate");
   await page.waitForFunction(() => document.getElementById("wallet-address").textContent.startsWith("r"));
   const address = await page.$eval("#wallet-address", (e) => e.textContent.trim());
@@ -100,7 +101,7 @@ async function createWallet(page, { pin } = {}) {
   await page.waitForFunction(() => !document.getElementById("btn-complete").disabled);
   const strategyText = await page.$eval("#wc-status", (e) => e.textContent);
   await shot(page, pin ? "02-wallet-create-pin" : "01-wallet-create-prf");
-  await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click("#btn-complete")]);
+  await Promise.all([page.waitForNavigation({ waitUntil: "networkidle2" }), page.click("#btn-complete")]);
   return { address, seedShown, strategyText };
 }
 
@@ -163,7 +164,7 @@ async function main() {
   await testnet.connect();
   check(await funded, "faucet accepted admin wallet");
 
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const browser = await puppeteer.launch({ defaultViewport: { width: 1280, height: 900 }, executablePath: CHROME, headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
     // --- 1. admin creates a passkey wallet (PRF vault) --------------------------------
     log("1. admin: create wallet with passkey (PRF)");
@@ -179,11 +180,11 @@ async function main() {
 
     // --- 2. admin panel, live node switch to testnet ----------------------------------------
     log("2. admin panel: overview + switch node to testnet");
-    await A.page.goto(`${BASE}/admin`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/admin`, { waitUntil: "networkidle2" });
     const overview = await A.page.content();
     check(overview.includes("wss://s2.ripple.com"), "overview lists the default primary node (s2.ripple.com)");
     await shot(A.page, "04-admin-overview-mainnet");
-    await A.page.goto(`${BASE}/admin/settings`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/admin/settings/xrpl`, { waitUntil: "networkidle2" });
     await shot(A.page, "05-admin-settings");
     const setField = async (id, value) => {
       await A.page.$eval(`[id="${id}"]`, (e, v) => { e.value = v; }, value);
@@ -195,7 +196,7 @@ async function main() {
     await A.page.waitForFunction(() => /OK|Failed/.test(document.querySelector('[data-test-result="xrpl"]').textContent), { timeout: 30000 });
     const testOut = await A.page.$eval('[data-test-result="xrpl"]', (e) => e.textContent);
     check(testOut.startsWith("OK"), `test button on unsaved testnet URL: ${testOut}`);
-    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle0" }), A.page.click('form[data-group="xrpl"] button[type="submit"]')]);
+    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle2" }), A.page.click('form[data-group="xrpl"] button[type="submit"]')]);
     check((await A.page.content()).includes("Saved."), "settings saved notice");
     let switched = false;
     for (let i = 0; i < 20 && !switched; i += 1) {
@@ -204,22 +205,22 @@ async function main() {
       switched = ready?.checks?.xrpl?.url === TESTNET && ready.checks.xrpl.ok;
     }
     check(switched, "XRPL client reconnected to testnet without restart");
-    await A.page.goto(`${BASE}/admin`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/admin`, { waitUntil: "networkidle2" });
     await shot(A.page, "06-admin-overview-testnet");
 
     // secret handling in the UI
-    await A.page.goto(`${BASE}/admin/settings#xaman`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/admin/settings/xaman`, { waitUntil: "networkidle2" });
     await A.page.type('[id="f-xaman.api_key"]', "e2e-key");
     await A.page.type('[id="f-xaman.api_secret"]', "e2e-secret-abcdefgh-1234");
-    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle0" }), A.page.click('form[data-group="xaman"] button[type="submit"]')]);
+    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle2" }), A.page.click('form[data-group="xaman"] button[type="submit"]')]);
     const html = await A.page.content();
     check(!html.includes("e2e-secret-abcdefgh-1234"), "saved secret never rendered back");
     check(html.includes("ends 1234"), "secret shown masked (last 4)");
 
     // --- 3. logout + passkey login --------------------------------------------------------
     log("3. logout, passkey login");
-    await A.page.goto(`${BASE}/`, { waitUntil: "networkidle0" });
-    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle0" }), A.page.click('[data-action="logout"]')]);
+    await A.page.goto(`${BASE}/`, { waitUntil: "networkidle2" });
+    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle2" }), A.page.click('[data-action="logout"]')]);
     s = await session(A.page);
     check(!s.connected, "logged out");
     await A.page.click('[data-action="open-connect"]');
@@ -227,7 +228,7 @@ async function main() {
     await shot(A.page, "07-connect-modal");
     check(!(await A.page.$eval('[data-provider="xaman"]', (e) => e.classList.contains("hidden"))), "Xaman button shown once keys are saved (enabled by default)");
     check(await A.page.$eval('[data-provider="walletconnect"]', (e) => e.classList.contains("hidden")), "WalletConnect button hidden (no project ID)");
-    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle0" }), A.page.click('[data-provider="passkey"]')]);
+    await Promise.all([A.page.waitForNavigation({ waitUntil: "networkidle2" }), A.page.click('[data-provider="passkey"]')]);
     s = await session(A.page);
     check(s.connected && s.account === admin.classicAddress && s.provider === "WEBAUTHN", "passkey login restored the admin session");
 
@@ -235,7 +236,7 @@ async function main() {
     log("4. passkey wallet payment on testnet");
     check(await waitFunded(testnet, admin.classicAddress), "admin wallet funded on testnet");
     const dest = xrpl.Wallet.generate();
-    await A.page.goto(`${BASE}/wallet`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/account`, { waitUntil: "networkidle2" });
     await A.page.waitForFunction(() => /^\d/.test(document.getElementById("w-balance").textContent) && !document.getElementById("send-review-btn").disabled, { timeout: 30000 });
     check(await A.page.$eval("#rcv-qr", (e) => e.src.startsWith("data:image/png")), "receive QR shown");
     // Over the available balance: refused before anything is signed.
@@ -256,6 +257,15 @@ async function main() {
     await A.page.waitForSelector("#p-new:not(.hidden)", { timeout: 120000 }).catch(() => {});
     const payOut = await A.page.$eval("#send-status", (e) => e.textContent);
     await shot(A.page, "08-wallet-payment");
+    // Live balance: money arrives while the page is open; nobody reloads it.
+    await A.page.waitForFunction(() => !document.getElementById("w-live").hidden, { timeout: 20000 });
+    const before = await A.page.$eval("#w-balance", (x) => x.textContent);
+    await A.page.evaluate(() => { window.notReloaded = true; });
+    check(await fund(admin.classicAddress), "faucet sends more XRP");
+    await A.page.waitForFunction((b) => document.getElementById("w-balance").textContent !== b, { timeout: 45000 }, before).catch(() => {});
+    const now = await A.page.evaluate(() => ({ balance: document.getElementById("w-balance").textContent, note: document.getElementById("w-received").textContent, same: window.notReloaded === true }));
+    check(now.same && now.balance !== before && /^Received \+/.test(now.note), `balance changed by itself: ${before} -> ${now.balance} (${now.note})`);
+    await shot(A.page, "08-live-balance");
     check(/^Sent\. Validated/.test(payOut), `payment: ${payOut}`);
     const hash = await A.page.$eval("#send-status a", (e) => (e.href.match(/([0-9A-F]{64})$/) || [])[1]).catch(() => "");
     check(!!hash, "explorer link to the transaction");
@@ -277,12 +287,12 @@ async function main() {
     check(/PIN/.test(createdB.strategyText), "PIN vault used when PRF is unavailable");
     s = await session(B.page);
     check(s.connected && s.role === "user" && s.provider === "WEBAUTHN", `user session (${s.role})`);
-    const adminRes = await B.page.goto(`${BASE}/admin`, { waitUntil: "networkidle0" });
+    const adminRes = await B.page.goto(`${BASE}/admin`, { waitUntil: "networkidle2" });
     check(adminRes.status() === 403, "user gets 403 on /admin");
     check(!(await B.page.content()).includes('href="/admin"'), "admin link hidden for users");
     log("   funding user wallet for PIN-vault payment");
     if ((await fund(createdB.address)) && (await waitFunded(testnet, createdB.address))) {
-      await B.page.goto(`${BASE}/wallet`, { waitUntil: "networkidle0" });
+      await B.page.goto(`${BASE}/account`, { waitUntil: "networkidle2" });
       await B.page.waitForFunction(() => !document.getElementById("send-review-btn").disabled, { timeout: 30000 });
       await B.page.type("#send-dest", admin.classicAddress);
       await B.page.type("#send-amount", "1.5");
@@ -299,7 +309,7 @@ async function main() {
     }
 
     // --- 6. audit trail -------------------------------------------------------------------
-    await A.page.goto(`${BASE}/admin/audit`, { waitUntil: "networkidle0" });
+    await A.page.goto(`${BASE}/admin/audit`, { waitUntil: "networkidle2" });
     const audit = await A.page.content();
     check(audit.includes("SETTING_SET") && audit.includes("SIGN_INTENT_FINISH") && audit.includes("VAULT_SETUP"), "audit log shows settings, signing and vault events");
     check(audit.includes("VALIDATED") && audit.includes("PASSKEY"), "audit log lists the validated payments");

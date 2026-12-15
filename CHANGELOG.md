@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.0 (2026-12-16)
+
+- **Coding Agent** module (free, off until an admin activates it): describe a page and an agent builds it. Choose between **Claude Code** (your Anthropic API key, billed by Anthropic) and **Codex** (your ChatGPT plan, connected in the browser). The agent works on a draft only; you check it, look at the preview and publish it under `/p/`. Every version can be put back online.
+- The agent runs as its own system user in a sandbox: it sees only the draft, has no command line and no network. A gateway outside the sandbox adds your key or login, so the agent never has it. Published pages run isolated and can't read logins or reach a wallet.
+- **Website Builder** module (free): pages from ready-made blocks (slider with images and videos, gallery, text with image, cards, FAQ, prices, countdown and more), your own start page, menu, colors, design templates and logo. Edit texts, images and links directly, without an agent. Videos from YouTube load only after a click.
+- **My Account** replaces the Wallet page. The balance and the history update by themselves when a payment is confirmed.
+- **Legal pages**: Terms, Privacy Policy, new Risk Notice and an optional imprint, filled from a few questions under Settings → Legal pages. Cookie panel in the footer, age limit, and automatic deletion of old support messages and logs.
+- **Admin panel**: a new menu with sections and a search for every setting; one page per settings topic, with links into Help. "Get this App" page for people who want to run their own copy.
+- Help: new pages for the Coding Agent, the Website Builder, settings and legal pages.
+- For operators: one new database table. The agents are downloaded when the module is activated and need about 600 MB of disk space. Uploads up to 10 MB (nginx).
+
 ## v0.3.1 (2026-12-15)
 
 - New logo: a white "A" with a blue bar on a dark rounded square. SVG favicon with PNG fallbacks; the icon also stays visible on light backgrounds (browser tabs, wallet apps).

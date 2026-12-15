@@ -13,6 +13,26 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { set(false); btn.focus(); } });
   document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) set(false); });
   menu.addEventListener("click", (e) => { if (e.target.closest("a, [data-action]")) set(false); });
-  // Back to desktop width: close it.
-  window.matchMedia("(min-width: 721px)").addEventListener("change", (e) => { if (e.matches) set(false); });
+
+  // The line "Admin › …" above an admin page on a phone opens the same menu.
+  document.querySelector("[data-open-menu]")?.addEventListener("click", (e) => { e.stopPropagation(); set(menu.hidden); window.scrollTo({ top: 0 }); btn.focus(); });
+
+  // Menu entries differ per site and user: use the menu button as soon as the row does not fit.
+  const bar = btn.closest(".topbar");
+  const row = btn.parentElement;
+  const wide = window.matchMedia("(min-width: 721px)");
+  const fits = () => {
+    const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+    return [...row.children].every((el) => el.getBoundingClientRect().right <= end + 1);
+  };
+  const fit = () => {
+    const steps = ["full", "tight", "compact"];
+    bar.classList.remove(...steps);
+    if (wide.matches) for (const step of steps) if (!fits()) bar.classList.add(step);
+    if (bar.classList.contains("compact")) bar.classList.remove("full");
+    if (!menu.hidden && wide.matches && !bar.classList.contains("compact")) set(false);
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  document.fonts?.ready.then(fit);
 })();

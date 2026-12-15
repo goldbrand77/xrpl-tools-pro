@@ -1,6 +1,6 @@
 {
   "name": "xrpl-tools",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "description": "XRPL TOOLS root stack: admin panel, wallet connect (Xaman, WalletConnect, passkey login, passkey wallet)",
@@ -17,6 +17,8 @@
     "migrate": "node --dns-result-order=ipv4first src/db/migrate.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "test:e2e": "node --dns-result-order=ipv4first test/e2e/run.js",
+    "test:story": "node test/e2e/builder.js && node test/e2e/codex.js",
+    "test:layout": "node test/e2e/layout.js",
     "dev:services": "bash scripts/dev-services.sh start",
     "dev:services:stop": "bash scripts/dev-services.sh stop"
   },

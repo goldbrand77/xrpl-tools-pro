@@ -1,0 +1,88 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const ready = agents.ready; const chosen = agents.chosen; const shown = chosen || (ready[0] || {}).id; %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div id="builder" data-ready="<%= ready.length ? '1' : '' %>">
+    <div class="row"><h1>Builder</h1><span id="b-online" class="badge">…</span><span class="b-space"></span><a class="btn" id="b-go" href="#b-publish-card">Check and publish</a></div>
+    <p class="muted">Describe what you want. The agent works on a draft that only admins see. You check it and publish it.</p>
+
+    <% if (service.state !== 'active') { %>
+    <div class="notice warn">The agent service is not running yet. See <a href="/admin/modules/coding-agent">the module's status</a>.</div>
+    <% } %>
+    <% if (!ready.length) { %>
+    <div class="notice warn">The agent is not connected yet. <% if (provider !== 'codex') { %>Claude Code needs an API key. <% } %>Codex needs your ChatGPT plan. <a href="/admin/settings/agent">Connect it in the settings</a>. You can already upload files, preview and publish.</div>
+    <% } else if (!chosen) { %>
+    <div class="notice warn"><%= provider === 'codex' ? 'Codex, the agent you chose, is not connected' : 'Claude Code, the agent you chose, has no API key' %>. <a href="/admin/settings/agent">Open the settings</a>, or use <%= ready[0].name %> for this task.</div>
+    <% } %>
+    <div id="b-error" class="notice bad" role="alert" hidden></div>
+
+    <section class="card">
+      <h2>What should the agent build?</h2>
+      <form id="b-form">
+        <label for="b-prompt">Task</label>
+        <textarea id="b-prompt" rows="5" maxlength="20000" placeholder="For example: a welcome page for our community with three sections: who we are, what we do, how to join. Use logo.png, which I uploaded." required></textarea>
+        <div class="row b-actions">
+          <button class="btn primary" type="submit" id="b-run"<%= ready.length ? '' : ' disabled' %>>Start</button>
+          <button class="btn danger" type="button" id="b-stop" hidden>Stop</button>
+          <% if (ready.length > 1) { %>
+          <label class="b-inline" for="b-agent">Agent</label>
+          <select id="b-agent" class="b-agent"><% ready.forEach(function (a) { %><option value="<%= a.id %>"<%= a.id === shown ? ' selected' : '' %>><%= a.name %></option><% }) %></select>
+          <% } else if (ready.length) { %><input type="hidden" id="b-agent" value="<%= ready[0].id %>"><% } %>
+          <% if (ready.some((a) => a.id === 'claude')) { %><span class="muted small" data-agent="claude"<%= shown === 'claude' ? '' : ' hidden' %>><% if (ready.length < 2) { %>Claude Code. <% } %>Anthropic bills the usage to you. Limit per task: $<%= budget %> and <%= minutes %> minutes (<a href="/admin/settings/agent">change</a>).</span><% } %>
+          <% if (ready.some((a) => a.id === 'codex')) { %><span class="muted small" data-agent="codex"<%= shown === 'codex' ? '' : ' hidden' %>><% if (ready.length < 2) { %>Codex. <% } %>Using ChatGPT plan (<a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Manage usage</a>). Limit per task: <%= minutes %> minutes (<a href="/admin/settings/agent">change</a>).</span><% } %>
+        </div>
+      </form>
+      <div id="b-log" class="b-log" role="log" aria-live="polite" hidden></div>
+    </section>
+
+    <section class="card">
+      <div class="row b-head"><h2>Preview of the draft</h2>
+        <label class="b-inline" for="b-page">Page</label><select id="b-page"></select>
+        <button class="btn small" type="button" id="b-reload">Reload</button>
+        <% if (pagesOn) { %><a class="btn small" id="b-edit" href="/admin/pages">Edit content</a><% } %>
+      </div>
+      <p class="muted small"><% if (pagesOn) { %>Small changes to texts, images, links and blocks: use <strong>Edit content</strong>. It needs no agent and costs nothing.<% } else { %>Activate the <a href="/admin/modules/website-builder">Website Builder</a> to edit texts, images and blocks here without the agent. It is free.<% } %></p>
+      <p class="muted small" id="b-empty">The draft is empty.</p>
+      <div class="b-preview" id="b-preview" hidden><iframe id="b-frame" title="Preview of the draft" sandbox="<%= sandbox %>" data-page-base="/p/" data-preview="<%= previewBase %>"></iframe></div>
+    </section>
+
+    <section class="card" id="b-publish-card">
+      <h2>Publish</h2>
+      <ul id="b-review" class="b-review"></ul>
+      <fieldset id="b-menu" class="b-menu" hidden><legend>Add to the site menu</legend><ul id="b-menu-list" class="b-files"></ul><p class="muted small" id="b-menu-hint"></p></fieldset>
+      <div class="field"><label for="b-note">Note for this version (optional)</label><input id="b-note" type="text" maxlength="200"></div>
+      <div class="row"><button class="btn primary" type="button" id="b-publish" disabled>Publish</button><span id="b-published" class="status"></span></div>
+    </section>
+
+    <section class="card" id="b-files-card">
+      <div class="row b-head"><h2>Files</h2><span id="b-changes" class="muted small"></span></div>
+      <div class="b-tools" id="b-tools" hidden>
+        <label class="check"><input type="checkbox" id="b-all"> <span id="b-all-text">Select all</span></label>
+        <input type="search" id="b-find" placeholder="Find a file…" aria-label="Find a file">
+        <select id="b-kind" aria-label="Show">
+          <option value="">All files</option><option value="page">Pages</option><option value="image">Images</option><option value="code">Styles and scripts</option><option value="other">Other files</option><option value="changed">Changed files</option><option value="unused">Not used on any page</option>
+        </select>
+        <button class="btn small danger" type="button" id="b-remove" disabled>Remove</button>
+      </div>
+      <ul id="b-files" class="b-files b-scroll"></ul>
+      <div id="b-diff" class="b-diff" hidden></div>
+      <div class="row">
+        <label class="btn small" for="b-upload">Upload files</label><input id="b-upload" class="b-hidden-input" type="file" multiple>
+        <button class="btn small" type="button" id="b-undo" hidden>Undo the last step</button>
+        <button class="btn small" type="button" id="b-discard" hidden>Back to the online version</button>
+        <span class="b-space"></span>
+        <button class="btn small danger" type="button" id="b-clean" hidden>Start over</button>
+      </div>
+      <p class="muted small">Images, styles, scripts, texts, audio and video, up to 8 MB per file, 500 files and 50 MB in all. Upload only files you may use.</p>
+    </section>
+
+    <section class="card">
+      <h2>Published versions</h2>
+      <ul id="b-versions" class="b-files"></ul>
+      <h2>Recent tasks</h2>
+      <ul id="b-runs" class="b-files"></ul>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/page.js' }, { src: '/js/builder.js', module: true }] }) %>

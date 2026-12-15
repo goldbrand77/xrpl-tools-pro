@@ -14,13 +14,14 @@
     <div class="modules">
       <% builtin.forEach(function (m) { %>
         <div class="card module-card<%= m.enabled ? ' on' : '' %>">
-          <h3><%= m.name %></h3>
+          <div class="module-head"><%- include('../partials/module_icon', { id: m.id }) %><div><h3><%= m.name %></h3><% if (m.runs) { %><p class="muted small">Runs <%= m.runs %></p><% } %></div></div>
           <div class="row">
             <span class="pill <%= m.pricing.type === 'paid' ? '' : 'free' %>"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
             <% if (m.enabled) { %><span class="badge ok">active</span><% } else { %><span class="badge">off</span><% } %>
-            <% if (m.service && m.service.pending) { %><span class="badge warn"><%= m.service.pending === 'enable' ? 'starting' : 'stopping' %></span><% } %>
+            <% if (m.service && m.service.pending) { %><span class="badge warn"><%= m.service.pending === 'enable' ? 'starting' : 'stopping' %></span><% } else if (m.enabled && m.service && m.service.state === 'installing') { %><span class="badge warn">installing</span><% } else if (m.enabled && m.service && m.service.state === 'failed') { %><span class="badge bad">not running</span><% } %>
           </div>
           <p class="muted small"><%= m.description %></p>
+          <% if (m.costs) { %><p class="small module-costs"><strong>Costs:</strong> <%= m.costs %></p><% } %>
           <a class="btn small<%= m.enabled ? '' : ' primary' %>" href="/admin/modules/<%= m.id %>"><%= m.enabled ? 'Manage' : 'Activate' %></a>
         </div>
       <% }) %>
@@ -57,7 +58,7 @@
         <dt>Issued</dt><dd><%= reg.issuedAt ? reg.issuedAt.replace('T', ' ').slice(0, 19) + ' UTC' : '—' %></dd>
         <dt>Last fetched</dt><dd><%= reg.fetchedAt ? new Date(reg.fetchedAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'never' %></dd>
       </dl>
-      <p class="small"><a href="/admin/settings#modules">Registry settings →</a></p>
+      <p class="small"><a href="/admin/settings/modules">Registry settings →</a></p>
     </section>
     <% if (hub) { %>
     <section class="card">

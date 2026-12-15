@@ -1,0 +1,25 @@
+<h2 class="part-title" id="codex">Codex</h2>
+<p class="muted small">Works with your ChatGPT plan, without an API key. The tasks <strong>count towards the usage of your plan</strong>, or your credits if you allow that in ChatGPT.</p>
+<div class="plan-box" id="chatgpt" data-connected="<%= status.connected ? '1' : '' %>">
+  <div class="row">
+    <% if (status.connected) { %>
+      <span class="badge ok">connected</span> <span>Using ChatGPT plan<% if (status.email) { %> of <strong class="b-clip"><%= status.email %></strong><% } %></span>
+      <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">Manage usage</a>
+      <span class="b-space"></span>
+      <button class="btn small" type="button" data-chatgpt="test">Test</button>
+      <button class="btn small danger" type="button" data-chatgpt="disconnect">Disconnect</button>
+    <% } else { %>
+      <button class="btn chatgpt-btn" type="button" data-chatgpt="start">Continue with ChatGPT</button>
+      <% if (status.known) { %><button class="btn small" type="button" data-chatgpt="other">Use another account</button><% } %>
+    <% } %>
+  </div>
+  <p class="status" data-chatgpt-status role="status"><%= status.ended ? 'The login has ended. Connect it again.' : status.refused ? 'You are signed in, but the use of your plan was not allowed. Continue with ChatGPT to allow it.' : '' %></p>
+  <% if (!status.connected) { %>
+  <details class="more" data-chatgpt-paste>
+    <summary>The last page does not open?</summary>
+    <p class="small">That is normal when this site runs on a server. After you allowed the access, your browser tries to open an address that starts with <span class="mono">http://127.0.0.1</span> and shows an error. The sign-in worked: copy the whole address from the address bar and paste it here. It works once and only for you; don't send it to anyone.</p>
+    <div class="field"><label for="chatgpt-address">Address of the last page</label><input type="text" id="chatgpt-address" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1455/auth/callback?code=…"></div>
+    <button class="btn small primary" type="button" data-chatgpt="finish">Connect</button>
+  </details>
+  <% } %>
+</div>

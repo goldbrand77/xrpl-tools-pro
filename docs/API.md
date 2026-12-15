@@ -38,6 +38,7 @@ Logged-in wallet only. Every payment is signed in the user's own wallet; success
 | --- | --- | --- |
 | GET | `/wallet/summary` | Balance, reserve (base + owner count), available, network, explorer, `send {enabled, method, reason, max_xrp}`. `method` = provider of the session: `XAMAN`, `WALLETCONNECT` or `WEBAUTHN` (passkey wallet, signs in the browser). |
 | GET | `/wallet/history?marker=` | Payments in and out (`account_tx`), 25 per page, opaque `marker` for the next page. |
+| GET | `/wallet/events` | Server-sent events: `ready`, then `changed` `{hash}` whenever a confirmed transaction touched the account. |
 | GET | `/wallet/receive?tag=` | `{uri, qr}`: QR code of `rAddress` or `rAddress?dt=TAG`. |
 | POST | `/send/check` | `{destination, amount_xrp, destination_tag?}` → `{can_send, errors[], warnings[]}`: funds above the reserve, destination not activated (needs the base reserve), `lsfRequireDestTag`, `lsfDisallowXRP` (warning), deposit authorization. |
 | POST | `/send/start` | Same body. Runs the checks again, then: Xaman payload (`{send_id, qr, open_url}`, expires after 10 min) or WalletConnect `xrpl_signTransaction` (`{send_id}`). `LastLedgerSequence` = validated + 300. Passkey sessions get `409 USE_PASSKEY_SIGNER` and use `/webauthn/sign/payment/*`. |
@@ -64,7 +65,8 @@ Limits (admin settings, group *Send and receive*): sending on/off, maximum per p
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/admin` | Overview: node, providers, counters, recent changes |
-| GET | `/admin/settings` | All setting groups |
+| GET | `/admin/settings` | List of the setting groups |
+| GET | `/admin/settings/:group` | One group |
 | POST | `/admin/settings/:group` | Form post (`_csrf` field). 303 on success, 422 with field errors. |
 | POST | `/admin/test/xrpl` | `{url?}`: test a node URL (may be unsaved) |
 | POST | `/admin/test/xaman` | Pings Xaman with the saved keys |

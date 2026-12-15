@@ -4,10 +4,14 @@
   <%- include('_side') %>
   <div>
     <p class="small"><a href="/admin/modules">← Modules</a></p>
-    <div class="row"><h1><%= mod.name %></h1><span class="pill free">free</span><% if (enabled) { %><span class="badge ok">active</span><% } else { %><span class="badge">off</span><% } %></div>
+    <div class="row"><%- include('../partials/module_icon', { id: mod.id }) %><h1><%= mod.name %></h1><span class="pill free">free</span><% if (enabled) { %><span class="badge ok">active</span><% } else { %><span class="badge">off</span><% } %></div>
     <p class="lead module-lead"><%= mod.description %></p>
 
     <% if (error === 'confirm') { %><div class="notice bad">Please confirm that you have read how the module works.</div><% } %>
+    <% if (error === 'wipe') { %><div class="notice bad">Nothing was deleted and the module is still active: the agent is working, or its service is not running. Try again when it is done.</div><% } %>
+    <% if (wiped) { %><div class="notice ok">All page data is deleted.</div><% } %>
+    <% if (missing.length) { %><div class="notice<%= error === 'requires' ? ' bad' : ' warn' %>">This module needs <% missing.forEach(function (x) { %><a href="/admin/modules/<%= x.id %>"><%= x.name %></a> <% }) %>. Activate it first.</div><% } %>
+    <% if (usedBy.length) { %><div class="notice<%= error === 'used' ? ' bad' : '' %>">Used by <% usedBy.forEach(function (x) { %><a href="/admin/modules/<%= x.id %>"><%= x.name %></a> <% }) %>. Deactivate that first if you want to switch this off.</div><% } %>
 
     <% if (service) { %>
     <section class="card">
@@ -16,12 +20,14 @@
         <div class="notice warn">Starting: the server starts the sandboxed agent service within a minute. Reload this page to see the result.</div>
       <% } else if (service.pending === 'disable') { %>
         <div class="notice warn">Stopping: the server stops the agent service within a minute.</div>
+      <% } else if (enabled && service.state === 'installing') { %>
+        <div class="notice warn">Installing: the server downloads Claude Code and Codex (about 600 MB on disk) and then starts the agent service. Reload this page in a minute.</div>
       <% } else if (enabled && service.state === 'active') { %>
         <div class="notice ok">The agent service is running in its sandbox.</div>
       <% } else if (service.state === 'failed') { %>
         <div class="notice bad">The agent service could not be started<%= service.message ? ': ' + service.message : '.' %> See: <span class="mono">sudo <%= locals.cli || 'xrpl-tools' %> logs</span></div>
       <% } else if (enabled) { %>
-        <div class="notice">Active. The agent service status is not known yet (on a development machine there is no service).</div>
+        <div class="notice">Active. The agent service status is not known yet (the server reports it within a minute).</div>
       <% } else { %>
         <p class="muted">Off. No agent process runs on this server.</p>
       <% } %>
@@ -31,18 +37,36 @@
     <% if (mod.id === 'coding-agent') { %>
     <section class="card">
       <h2>What it does</h2>
-      <p>You describe what you want, for example a page for your community, an image gallery or a small calculator, and Claude Code builds it in a draft. You review the changes and a preview, then publish them under <span class="mono">/p/…</span> on this site, or discard them. Every step is saved, so you can undo a published version.</p>
+      <p>You describe what you want, for example a page for your community, an image gallery or a small calculator, and the agent you choose, Claude Code or Codex, builds it in a draft. You review the changes and a preview, then publish them under <span class="mono">/p/…</span> on this site, or discard them. Every step is saved, so you can undo a published version.</p>
       <h2>How it is kept safe</h2>
       <ul class="safety-list">
         <li><strong>Own sandbox.</strong> The agent runs as its own system user in a sandbox. It sees only its draft folder: not the server's settings, the database, wallets or other files.</li>
-        <li><strong>Limited network.</strong> It can reach only the AI provider and the package registry, nothing else, not even this server's own services.</li>
+        <li><strong>Limited network.</strong> It can reach only the AI provider, nothing else, not even this server's own services. It has no command line and cannot install software.</li>
+        <li><strong>Your API key and login stay outside.</strong> The sandbox never gets your Anthropic key or your ChatGPT login. A separate gateway adds them to calls to the AI provider and ends with each run.</li>
         <li><strong>Can't change the core.</strong> The stack's code, the footer credit, Help, Modules and wallet login stay as they are.</li>
         <li><strong>Nothing goes live without you.</strong> The agent changes a draft only. You publish, and you can undo.</li>
         <li><strong>Isolated pages.</strong> Published pages may use scripts, but run isolated: they cannot read logins, act as a user or touch the passkey wallet.</li>
         <li><strong>Rules.</strong> The agent refuses to build anything that deceives or harms people, such as phishing pages, fake wallets or scams.</li>
       </ul>
       <h2>What you need</h2>
-      <p>An account with the AI provider: an API key, or a sign-in with your subscription, set after activation under Settings → Coding agent. Usage is billed by the provider to you.</p>
+      <p>One of the two, set after activation under Settings → Coding agent:</p>
+      <ul class="safety-list">
+        <li><strong>Claude Code:</strong> an API key from the Anthropic Console. Anthropic bills the usage to you; every task has a spending limit. Claude subscriptions (Pro, Max) cannot be used here.</li>
+        <li><strong>Codex:</strong> an active ChatGPT plan. You connect it in the browser, without an API key. The tasks count towards the usage of your plan.</li>
+      </ul>
+    </section>
+    <% } %>
+
+    <% if (mod.id === 'website-builder') { %>
+    <section class="card">
+      <h2>What it does</h2>
+      <ul class="safety-list">
+        <li><strong>Menu.</strong> Your own entries replace the standard ones. My Account, Get this App and Admin stay.</li>
+        <li><strong>Start page.</strong> Your published start page becomes Home.</li>
+        <li><strong>Design.</strong> Templates with your colors, font, corners and logo, for the whole site and your pages.</li>
+        <li><strong>What stays.</strong> Wallet login, Help, legal pages and the credit in the footer belong to the platform.</li>
+      </ul>
+      <p>Menu, design and logo need no API key. When you deactivate the module, the standard look comes back. Your pages and settings are kept, unless you choose to delete them.</p>
     </section>
     <% } %>
 
@@ -51,13 +75,17 @@
       <form method="post" action="/admin/modules/<%= mod.id %>/enable">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <label class="check"><input type="checkbox" name="confirm" value="yes"> I have read how the <%= mod.name %> works and want to activate it.</label>
-        <p><button class="btn primary" type="submit">Activate <%= mod.name %></button></p>
+        <p><button class="btn primary" type="submit"<%= missing.length ? ' disabled' : '' %>>Activate <%= mod.name %></button></p>
       </form>
       <% } else { %>
-      <form method="post" action="/admin/modules/<%= mod.id %>/disable" data-confirm="Deactivate the <%= mod.name %>? Running jobs stop. Your drafts and published pages are kept.">
+      <% if (mod.id === 'coding-agent') { %><p class="row"><a class="btn primary" href="/admin/builder">Open the Builder</a><a class="btn" href="/admin/settings/agent">Settings</a></p><% } %>
+      <% if (mod.id === 'website-builder') { %><p class="row"><a class="btn primary" href="/admin/website">Set up your website</a></p><% } %>
+      <form method="post" action="/admin/modules/<%= mod.id %>/disable" data-confirm="<%= mod.id === 'coding-agent' ? 'Deactivate the Coding Agent? A running task stops and your pages go offline. Drafts and published versions are kept.' : 'Deactivate the ' + mod.name + '? Your settings are kept.' %>">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <p class="muted small">Deactivating stops the agent service. Your drafts and published pages are kept.</p>
-        <button class="btn danger" type="submit">Deactivate</button>
+        <% if (mod.id === 'coding-agent') { %><p class="muted small">Deactivating stops the agent service and takes your pages offline. Drafts and published versions are kept and come back when you activate the module again.</p><% } %>
+        <label class="check"><input type="checkbox" name="wipe" value="yes"<%= usedBy.length ? ' disabled' : '' %> data-confirm="Last warning: this deletes all pages, images, published versions, earlier tasks, the menu, the design and the logo. It can't be undone. Delete everything?"> Delete all page data</label>
+        <div class="notice bad wipe-warning"><strong>This can't be undone.</strong> It deletes the draft with all pages and images, every published version, earlier tasks of the agent, the menu, the design and the logo. Your visitors see the standard start page again. Settings, users and wallets are not touched. Backups made earlier still contain the pages.</div>
+        <button class="btn danger" type="submit"<%= usedBy.length ? ' disabled' : '' %>>Deactivate</button>
       </form>
       <% } %>
     </section>

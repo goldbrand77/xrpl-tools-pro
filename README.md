@@ -39,7 +39,7 @@ A self-hosted web platform for the XRP Ledger community. Run it on your own serv
 You need a VPS with Ubuntu 24.04 or 22.04, root access, and a domain whose DNS points to the server.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.3.1/install.sh \
+curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.4.0/install.sh \
   | sudo bash -s -- --domain tools.example.com --email you@example.com
 ```
 

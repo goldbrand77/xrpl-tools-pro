@@ -52,9 +52,14 @@ jobs:
           sudo apt-get install -y -qq bubblewrap
           sudo install -m 0644 deploy/apparmor/xrpl-tools-bwrap /etc/apparmor.d/xrpl-tools-bwrap
           sudo apparmor_parser -r /etc/apparmor.d/xrpl-tools-bwrap
+      - name: Pinned Claude Code and Codex (run in the sandbox against a stand-in provider, no key)
+        run: bash deploy/agent/install-tools.sh .dev/agent-tools
       - run: npm test
         env:
           XT_REQUIRE_SANDBOX: "1" # the sandbox escape tests must run, never skip
+          XT_REQUIRE_AGENT_TOOLS: "1"
+      - name: User story of the Coding Agent in Chrome (with a hostile page)
+        run: npm run test:story && npm run test:layout
 
   lint:
     name: Shell scripts
@@ -63,9 +68,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: bash -n
-        run: for f in install.sh deploy/bin/xrpl-tools scripts/*.sh test/vm/*.sh; do bash -n "$f"; done
+        run: for f in install.sh deploy/bin/xrpl-tools deploy/agent/*.sh scripts/*.sh test/vm/*.sh; do bash -n "$f"; done
       - name: shellcheck
-        run: shellcheck --severity=warning --shell=bash install.sh deploy/bin/xrpl-tools scripts/*.sh test/vm/*.sh
+        run: shellcheck --severity=warning --shell=bash install.sh deploy/bin/xrpl-tools deploy/agent/*.sh scripts/*.sh test/vm/*.sh
 
   audit:
     name: Dependency audit

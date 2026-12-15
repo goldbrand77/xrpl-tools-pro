@@ -20,7 +20,14 @@ import { setupGate, setupRouter } from "./routes/setup.js";
 import { signedRegistry } from "./registry/hub.js";
 import { signedReleases } from "./registry/releases.js";
 import { helpRouter } from "./routes/help.js";
-import { publicPagesRouter } from "./routes/public_pages.js";
+import { contentRouter, pagesRouter, showHome, pagesOnline, MODULE as AGENT_MODULE } from "./routes/pages.js";
+import { isModuleEnabled, moduleStates } from "./modules/builtin.js";
+import { adminNav, adminPlace } from "./admin/nav.js";
+import { brandRouter } from "./routes/website.js";
+import { siteLook } from "./site/config.js";
+import { NOTICE_COOKIE, cookiePanel } from "./site/cookies.js";
+import { getCookie } from "./lib/cookies.js";
+import { publicPagesRouter, legalPages } from "./routes/public_pages.js";
 import { countNewSupportMessages } from "./services/support.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,7 +100,11 @@ export function createApp() {
   );
   app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
 
-  app.use(express.json({ limit: "200kb" }));
+  app.use(brandRouter());
+  app.use(contentRouter()); // files of the admin's own pages: no session, no cookies
+
+  const json = express.json({ limit: "200kb" });
+  app.use((req, res, next) => (req.path.startsWith("/admin/pages/") ? next() : json(req, res, next))); // whole pages: read there, for admins only
   app.use(express.urlencoded({ extended: false, limit: "100kb" }));
   app.use(resolveOwner);
   app.use(csrf);
@@ -102,14 +113,23 @@ export function createApp() {
   app.use(async (req, res, next) => {
     try {
       const s = await getSettings();
-      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"], support: Boolean(s["support.enabled"]) };
+      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"], support: Boolean(s["support.enabled"]), legal: legalPages(s) };
+      res.locals.cookiePanel = /^\/setup(\/|$)/.test(req.path) ? null : cookiePanel(s, getCookie(req, NOTICE_COOKIE));
+      if (req.method === "GET" && s["agent.nav_label"] && (await pagesOnline())) res.locals.app.pages = s["agent.nav_label"];
     } catch {
       res.locals.app = { name: "XRPL TOOLS", description: "", network: "" };
     }
+    res.locals.look = await siteLook();
     res.locals.owner = req.owner;
     res.locals.path = req.path;
     res.locals.appVersion = APP_VERSION;
     res.locals.assetV = ASSET_V;
+    res.locals.adminNav = null;
+    if (req.owner?.connected && req.owner.access?.isAdmin) {
+      const states = await moduleStates().catch(() => new Map());
+      res.locals.adminNav = adminNav({ path: req.path, enabled: (id) => Boolean(states.get(id)?.enabled) });
+      res.locals.adminPlace = adminPlace(res.locals.adminNav);
+    }
     // Bell icon in the header: new support messages, for admins only.
     res.locals.supportNew = 0;
     if (req.owner?.connected && req.owner.access?.isAdmin && req.method === "GET") {
@@ -159,19 +179,20 @@ export function createApp() {
   app.use("/admin", adminRouter());
   app.use("/help", helpRouter());
   app.use(publicPagesRouter());
+  app.use(pagesRouter());
 
   // Pages ------------------------------------------------------------------------
+  app.get("/get-app", (req, res, next) => (res.locals.look.active ? res.render("get_app", { title: "Get this App" }) : next()));
   app.get("/", async (req, res) => {
+    // Website Builder: the owner's published start page is Home.
+    if (res.locals.look.active && showHome(res)) return;
     res.render("index", { title: "Home", maintenance: await getSetting("app.maintenance_mode").catch(() => false) });
   });
   app.get("/account", (req, res) => {
     if (!req.owner.connected) return res.redirect(303, "/?connect=1&next=/account");
-    res.render("account", { title: "Account", access: publicAccess(req.owner.access) });
+    res.render("account", { title: "My Account", access: publicAccess(req.owner.access) });
   });
-  app.get("/wallet", (req, res) => {
-    if (!req.owner.connected) return res.redirect(303, "/?connect=1&next=/wallet");
-    res.render("wallet", { title: "Wallet" });
-  });
+  app.get("/wallet", (req, res) => res.redirect(302, "/account")); // until v0.3: an own page
   app.get("/wallet/create", (req, res) => {
     res.render("wallet_create", { title: "Create wallet with passkey" });
   });

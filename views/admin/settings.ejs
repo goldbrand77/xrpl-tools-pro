@@ -1,55 +1,65 @@
 <%- include('../partials/head') %>
 <%- include('../partials/header') %>
-<% const sub = (typeof submitted !== 'undefined') ? submitted : {}; %>
 <main class="wrap admin-layout">
   <%- include('_side') %>
   <div>
-    <h1>Settings</h1>
-    <p class="muted small">Saved values apply without a restart (within 15 seconds). Source shows where the active value comes from: <span class="badge">admin</span> this panel, <span class="badge">env</span> the .env file, <span class="badge">default</span> built-in. Secrets are stored encrypted and never shown again.</p>
-    <% groups.forEach(function (g) { %>
+    <h1><%= g.title %></h1>
+    <p class="muted"><%= g.description %><% if (g.help) { %> <a href="<%= g.help %>" target="_blank" rel="noopener">More in Help</a><% } %></p>
     <section class="card" id="<%= g.id %>">
-      <h2><%= g.title %></h2>
-      <p class="muted small"><%= g.description %></p>
-      <% if (saved === g.id) { %><div class="notice ok">Saved.</div><% } %>
-      <% if (errorGroup === g.id) { %><div class="notice bad">Not saved: fix the fields below.</div><% } %>
+      <% if (g.id === 'legal') { %>
+      <p class="small">See your pages: <% app.legal.forEach(function (p, i) { %><%= i ? ' · ' : '' %><a href="/<%= p.name %>" target="_blank" rel="noopener"><%= p.title %></a><% }) %></p>
+      <% if (locals.legalGaps && legalGaps.length) { %><div class="notice warn">Still missing: <%= legalGaps.join(', ') %>.</div><% } %>
+      <% } %>
+      <% if (saved) { %><div class="notice ok" role="status">Saved. It works in a few seconds.</div><% } %>
+      <% if (connectError) { %><div class="notice bad" role="alert">ChatGPT was not connected. <%= connectError %></div><% } %>
+      <% if (connected) { %><div class="notice ok" role="status"><% if (connected === 'first') { %><strong>You're using your ChatGPT plan.</strong> Tasks for Codex count towards your plan. You can review the usage and set a limit for this app <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">in ChatGPT</a>. <a class="btn small" href="/admin/settings/agent">Got it</a><% } else { %><%= connected === 'no' ? 'ChatGPT is disconnected.' : 'ChatGPT is connected.' %><% } %></div><% } %>
+      <% if (Object.keys(errors).length) { %><div class="notice bad">Not saved: fix the fields below.</div><% } %>
       <form method="post" action="/admin/settings/<%= g.id %>" data-group="<%= g.id %>">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% const foldable = g.fields.some((f) => !f.advanced);
+           const names = [...new Set(g.fields.filter((f) => !f.advanced).map((f) => f.part))];
+           const parts = [...names.map((id) => ({ id, fields: g.fields.filter((f) => !f.advanced && f.part === id) })), { advanced: foldable, fields: g.fields.filter((f) => f.advanced) }].filter((x) => x.fields.length);
+           parts.forEach(function (part) {
+             const bad = part.fields.some((f) => errors[f.key]); %>
+        <% if (part.advanced) { %><details class="more"<%= bad ? ' open' : '' %>><summary>Advanced</summary><% } %>
+        <% if (part.id) { %><%- include('_agent_' + part.id, { status: locals.chatgpt }) %><% } %>
         <div class="grid2">
-        <% g.fields.forEach(function (f) {
-             const err = errorGroup === g.id ? errors[f.key] : null;
-             const val = (errorGroup === g.id && sub[f.key] !== undefined) ? sub[f.key] : f.value; %>
+        <% part.fields.forEach(function (f) {
+             const err = errors[f.key];
+             const val = submitted[f.key] !== undefined ? submitted[f.key] : f.value; %>
           <div class="field">
-            <span class="src">
-              <span class="badge"><%= f.source %></span>
-              <% if (f.source === 'admin') { %>
-                <label class="check small"><input type="checkbox" name="<%= f.type === 'secret' ? 'clear__' : 'reset__' %><%= f.key %>" value="1"> <%= f.type === 'secret' ? 'clear' : 'reset' %></label>
-              <% } %>
-            </span>
+            <% if (f.source === 'admin') { %><span class="src"><label class="check small"><input type="checkbox" name="<%= f.type === 'secret' ? 'clear__' : 'reset__' %><%= f.key %>" value="1"> <%= f.type === 'secret' ? 'Delete' : 'Reset' %></label></span><% } else if (f.source === 'env') { %><span class="src">set on the server</span><% } %>
             <% if (f.type === 'bool') { %>
-              <label class="check"><input type="checkbox" name="<%= f.key %>" value="1" <%= val === true || val === '1' ? 'checked' : '' %>> <%= f.label %></label>
+              <label class="check"><input type="checkbox" id="f-<%= f.key %>" name="<%= f.key %>" value="1" <%= val === true || val === '1' ? 'checked' : '' %>> <%= f.label %></label>
             <% } else { %>
               <label for="f-<%= f.key %>"><%= f.label %></label>
               <% if (f.type === 'enum') { %>
                 <select id="f-<%= f.key %>" name="<%= f.key %>">
-                  <% f.options.forEach(function (o) { %><option value="<%= o %>" <%= String(val) === o ? 'selected' : '' %>><%= o %></option><% }) %>
+                  <% f.options.forEach(function (o) { %><option value="<%= o %>" <%= String(val) === o ? 'selected' : '' %>><%= f.labels ? f.labels[o] : o %></option><% }) %>
                 </select>
+              <% } else if (f.key === 'agent.codex_model') { %>
+                <% const models = chatgpt.models.some((m) => m.slug === val) || !val ? chatgpt.models : [{ slug: val, name: val }, ...chatgpt.models]; %>
+                <select id="f-<%= f.key %>" name="<%= f.key %>"><option value="">Standard<%= models.length && !val ? ' (' + models[0].name + ')' : '' %></option><% models.forEach(function (m) { %><option value="<%= m.slug %>" <%= m.slug === val ? 'selected' : '' %>><%= m.name %></option><% }) %></select>
               <% } else if (f.type === 'secret') { %>
                 <input type="password" id="f-<%= f.key %>" name="<%= f.key %>" autocomplete="new-password"
                   placeholder="<%= f.secret.set ? ('set' + (f.secret.last4 ? ' · ends ' + f.secret.last4 : '') + ' · leave empty to keep') : 'not set' %>">
+              <% } else if (f.type === 'text') { %>
+                <textarea id="f-<%= f.key %>" name="<%= f.key %>" rows="4"><%= val %></textarea>
               <% } else if (f.type === 'int') { %>
                 <input type="number" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" <% if (f.min !== undefined) { %>min="<%= f.min %>"<% } %> <% if (f.max !== undefined) { %>max="<%= f.max %>"<% } %>>
               <% } else { %>
                 <input type="text" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" spellcheck="false">
               <% } %>
             <% } %>
-            <% if (f.help) { %><div class="help"><%= f.help %></div><% } %>
-            <% if (f.env) { %><div class="help mono">env: <%= f.env %></div><% } %>
+            <% if (f.help || f.more) { %><div class="help"><%= f.help %><% if (f.more) { %> <a href="<%= f.more[1] %>" target="_blank" rel="noopener"><%= f.more[0] %></a><% } %></div><% } %>
             <% if (err) { %><div class="err"><%= err %></div><% } %>
           </div>
         <% }) %>
         </div>
+        <% if (part.advanced) { %></details><% } %>
+        <% }) %>
         <div class="row">
-          <button class="btn primary" type="submit">Save <%= g.title %></button>
+          <button class="btn primary" type="submit">Save</button>
           <% if (g.id === 'xrpl') { %>
             <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_primary">Test primary</button>
             <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_fallback">Test fallback</button>
@@ -62,7 +72,6 @@
         </div>
       </form>
     </section>
-    <% }) %>
   </div>
 </main>
-<%- include('../partials/footer', { scripts: [{ src: '/js/admin.js', module: true }] }) %>
+<%- include('../partials/footer', { scripts: [{ src: '/js/admin.js', module: true }, ...(g.id === 'agent' ? [{ src: '/js/chatgpt.js', module: true }] : [])] }) %>
