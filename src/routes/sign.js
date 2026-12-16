@@ -6,6 +6,7 @@ import { getSetting } from "../services/settings.js";
 import { rateLimit, requireSession } from "../middleware/security.js";
 import { validatedLedgerIndex } from "../xrpl/payment.js";
 import { autofill } from "../xrpl/client.js";
+import { memoText } from "../xrpl/memo.js";
 import { sameTransaction } from "../xrpl/actions.js";
 import * as xaman from "../providers/xaman.js";
 import { LEDGER_WINDOW, XAMAN_EXPIRE_MIN, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
@@ -57,6 +58,7 @@ export function signRouter() {
       title: row.title,
       text: row.text,
       frees_xrp: row.frees_xrp,
+      memo: memoText(row.expected),
       account: row.wallet,
       network: await getSetting("xrpl.network"),
       method: maintenance ? null : m.method,

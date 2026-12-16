@@ -46,7 +46,7 @@ Logged-in wallet only. Every payment is signed in the user's own wallet; success
 | GET | `/send/status/:send_id` | `pending` → `submitted` → `success` / `failed` / `rejected` / `expired`, with `tx_hash`, `ledger_index`, `explorer_url`. Bound to the wallet that started it. WalletConnect wallets that return no hash are found in the sender's validated transactions. |
 | POST | `/send/cancel/:send_id` | Withdraws a Xaman request that was not opened yet. |
 
-Every payment carries one memo, `MemoType` `text/plain`, `MemoData` "Sent with XRPL Tools by xrpl.army" (hex), the same for all three signing paths; `/send/check` returns it as `payment.memo`, history rows as `memo` (first readable text memo).
+Every payment carries one memo, `MemoType` `text/plain`, `MemoData` "Sent with XRPL TOOLS by xrpl.army" (hex), the same for all three signing paths; `/send/check` returns it as `payment.memo`, history rows as `memo` (first readable text memo).
 
 Limits (admin settings, group *Send and receive*): sending on/off, maximum per payment (≤ 100 000 XRP), payments per wallet and hour. Maintenance mode pauses sending for non-admins. Every payment is written to `payment_log` and shown in the admin audit log.
 

@@ -20,9 +20,9 @@ The XRP Ledger keeps a reserve on every account. It stays locked as long as the 
 
 A number that tells a shared account (an exchange, for example) which customer a payment is for. If the receiver gives you one, always enter it.
 
-## What does the memo on my payments mean?
+## What does the memo on my transactions mean?
 
-Payments sent from this site carry the public memo *Sent with XRPL Tools by xrpl.army*. It is visible on the ledger and in explorers. It contains nothing about you.
+Every transaction you sign on this site carries a short public memo that says what was done, for example *Sent with XRPL TOOLS by xrpl.army* or *Removed trustline with XRPL TOOLS by xrpl.army*. You see it before you sign. It is visible on the ledger and in explorers. It contains nothing about you.
 
 ## Does the site cost anything?
 

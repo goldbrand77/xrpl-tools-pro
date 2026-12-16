@@ -15,6 +15,7 @@ import { randomHex } from "../lib/crypto.js";
 import { getJson, setJson } from "../db/redis.js";
 import { rateLimit, requireSession, sendRateLimited } from "../middleware/security.js";
 import { sendGate, maxPaymentDrops, logPaymentStart, logPaymentUpdate } from "../services/payments.js";
+import { memoText } from "../xrpl/memo.js";
 import * as pay from "../xrpl/payment.js";
 import { watchAccount } from "../xrpl/watch.js";
 import * as xaman from "../providers/xaman.js";
@@ -186,7 +187,7 @@ export function sendRouter() {
         errors: check.errors,
         warnings: check.warnings,
         destination: check.destination,
-        payment: { destination: parsed.tx.Destination, amount_xrp: xrp(parsed.tx.Amount), destination_tag: parsed.tx.DestinationTag ?? null, memo: pay.memoText(parsed.tx) },
+        payment: { destination: parsed.tx.Destination, amount_xrp: xrp(parsed.tx.Amount), destination_tag: parsed.tx.DestinationTag ?? null, memo: memoText(parsed.tx) },
         sender: publicSummary(check.sender)
       });
     } catch (err) {

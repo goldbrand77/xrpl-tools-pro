@@ -30,7 +30,7 @@ The page shows the live reserve values of the network.
 
 You can click **Cancel request** while the request waits in your wallet. Once you have signed, the payment can't be stopped.
 
-Every payment carries a short public memo, *Sent with XRPL Tools by xrpl.army*. The review shows it before you sign.
+Every payment carries a short public memo, *Sent with XRPL TOOLS by xrpl.army*. The review shows it before you sign.
 
 ## Checks before you sign
 

@@ -2,6 +2,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import xrpl from "xrpl";
+import { memoText } from "../src/xrpl/memo.js";
 import { currencyName, evaluateAction, moduleTransaction, sameTransaction } from "../src/xrpl/actions.js";
 
 const me = xrpl.Wallet.generate().classicAddress;
@@ -10,10 +11,13 @@ const RLUSD = "524C555344000000000000000000000000000000";
 const hex = (s) => Buffer.from(s).toString("hex").toUpperCase();
 const line = (over = {}) => ({ TransactionType: "TrustSet", LimitAmount: { currency: "USD", issuer, value: "0" }, Flags: 0x00020000, ...over });
 
+// The checked fields without the memo, which the last test of this group looks at.
+const plain = ({ Memos, ...tx }) => tx;
+
 describe("allowed changes", () => {
   test("trust line: remove only", () => {
     const ok = moduleTransaction(line(), me);
-    assert.deepEqual(ok.tx, { TransactionType: "TrustSet", Account: me, LimitAmount: { currency: "USD", issuer, value: "0" }, QualityIn: 0, QualityOut: 0, Flags: 0x00020000 });
+    assert.deepEqual(plain(ok.tx), { TransactionType: "TrustSet", Account: me, LimitAmount: { currency: "USD", issuer, value: "0" }, QualityIn: 0, QualityOut: 0, Flags: 0x00020000 });
     assert.equal(ok.permission, "sign:trustline-remove");
     assert.match(moduleTransaction(line({ LimitAmount: { currency: RLUSD, issuer, value: "0" } }), me).title, /RLUSD/);
     xrpl.validate({ ...ok.tx, Fee: "10", Sequence: 1 });
@@ -25,13 +29,13 @@ describe("allowed changes", () => {
   });
 
   test("offer: cancel one of the own offers", () => {
-    assert.deepEqual(moduleTransaction({ TransactionType: "OfferCancel", OfferSequence: 5 }, me).tx, { TransactionType: "OfferCancel", Account: me, OfferSequence: 5 });
+    assert.deepEqual(plain(moduleTransaction({ TransactionType: "OfferCancel", OfferSequence: 5 }, me).tx), { TransactionType: "OfferCancel", Account: me, OfferSequence: 5 });
     for (const n of [0, -1, 1.5, "5", 4294967296, undefined]) assert.ok(moduleTransaction({ TransactionType: "OfferCancel", OfferSequence: n }, me).error);
   });
 
   test("account settings: the simple ones, one at a time", () => {
     const set = (x) => moduleTransaction({ TransactionType: "AccountSet", ...x }, me);
-    assert.deepEqual(set({ Domain: hex("example.com") }).tx, { TransactionType: "AccountSet", Account: me, Domain: hex("example.com") });
+    assert.deepEqual(plain(set({ Domain: hex("example.com") }).tx), { TransactionType: "AccountSet", Account: me, Domain: hex("example.com") });
     assert.match(set({ Domain: "" }).title, /Remove the domain/);
     for (const flag of [1, 3, 12, 13, 14, 15]) {
       assert.equal(set({ SetFlag: flag }).tx.SetFlag, flag);
@@ -40,6 +44,17 @@ describe("allowed changes", () => {
     // 4 master key, 6 no freeze, 7 global freeze, 8 default ripple, 9 deposit auth, 16 clawback
     for (const flag of [0, 2, 4, 5, 6, 7, 8, 9, 10, 16, "1", null]) assert.ok(set({ SetFlag: flag }).error, String(flag));
     for (const bad of [{}, { SetFlag: 1, ClearFlag: 3 }, { SetFlag: 1, Domain: "" }, { SetFlag: 1, TransferRate: 1 }, { Domain: hex("<script>") }, { Domain: hex("Example.com") }, { Domain: "ABC" }, { EmailHash: "00" }]) assert.ok(set(bad).error, JSON.stringify(bad));
+  });
+
+  test("every change carries the app's memo, with nothing about the user in it", () => {
+    const memo = (x) => memoText(moduleTransaction(x, me).tx);
+    assert.equal(memo(line()), "Removed trustline with XRPL TOOLS by xrpl.army");
+    assert.equal(memo({ TransactionType: "OfferCancel", OfferSequence: 5 }), "Canceled offer with XRPL TOOLS by xrpl.army");
+    assert.equal(memo({ TransactionType: "AccountSet", Domain: hex("example.com") }), "Set domain with XRPL TOOLS by xrpl.army");
+    assert.equal(memo({ TransactionType: "AccountSet", Domain: "" }), "Removed domain with XRPL TOOLS by xrpl.army");
+    assert.equal(memo({ TransactionType: "AccountSet", SetFlag: 1 }), "Changed account setting with XRPL TOOLS by xrpl.army");
+    assert.ok(moduleTransaction(line({ Memos: [{ Memo: { MemoData: "AA" } }] }), me).error, "a module can't write memos");
+    assert.equal(moduleTransaction(line(), me).done, undefined);
   });
 
   test("everything else is closed", () => {

@@ -2,6 +2,7 @@
 // Used by Send (Xaman, WalletConnect) and by passkey-wallet signing (routes/webauthn.js).
 // Scope: direct XRP payments only (no paths, no SendMax, no partial payments, no tokens).
 import { xrpToDrops, dropsToXrp, isValidClassicAddress } from "xrpl";
+import { creditMemo, memoText } from "./memo.js";
 import { request, nodeStatus } from "./client.js";
 
 export const ABS_MAX_DROPS = 100_000_000_000n; // 100k XRP hard ceiling, admins can only lower it
@@ -20,22 +21,6 @@ export const EXPLORERS = Object.freeze({
 });
 
 const xrpString = (drops) => String(dropsToXrp(String(drops)));
-const toHex = (text) => Buffer.from(text, "utf8").toString("hex").toUpperCase();
-
-// Credit memo on every payment sent from this app (owner decision 2026-12-14, like the footer credit).
-export const PAYMENT_MEMO_TEXT = "Sent with XRPL Tools by xrpl.army";
-export const PAYMENT_MEMO = Object.freeze({ Memo: Object.freeze({ MemoType: toHex("text/plain"), MemoData: toHex(PAYMENT_MEMO_TEXT) }) });
-
-/** First readable text memo of a transaction (MemoData as UTF-8), or null. */
-export function memoText(tx) {
-  for (const m of Array.isArray(tx?.Memos) ? tx.Memos : []) {
-    const hex = String(m?.Memo?.MemoData || "");
-    if (!hex || hex.length > 2048 || !/^([0-9A-Fa-f]{2})+$/.test(hex)) continue;
-    const text = Buffer.from(hex, "hex").toString("utf8").replace(/\0+$/g, "").trim();
-    if (text && !/[\u0000-\u0008\u000b-\u001f\u007f\ufffd]/.test(text)) return text.slice(0, 140);
-  }
-  return null;
-}
 
 /** Validate the form input. Returns { tx } (unsigned, not autofilled) or { error, field }. */
 export function parsePaymentRequest(body, sender, { maxDrops = ABS_MAX_DROPS } = {}) {
@@ -51,7 +36,7 @@ export function parsePaymentRequest(body, sender, { maxDrops = ABS_MAX_DROPS } =
   const drops = xrpToDrops(amount);
   const ceiling = maxDrops < ABS_MAX_DROPS ? maxDrops : ABS_MAX_DROPS;
   if (BigInt(drops) > ceiling) return { error: `amount is above the limit of ${xrpString(ceiling)} XRP per payment`, field: "amount_xrp" };
-  const tx = { TransactionType: "Payment", Account: sender, Destination: destination, Amount: drops, Memos: [structuredClone(PAYMENT_MEMO)] };
+  const tx = { TransactionType: "Payment", Account: sender, Destination: destination, Amount: drops, Memos: [creditMemo("Sent")] };
   const tagRaw = body?.destination_tag;
   if (tagRaw !== undefined && tagRaw !== null && String(tagRaw).trim() !== "") {
     const s = String(tagRaw).trim();

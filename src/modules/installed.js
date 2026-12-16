@@ -234,7 +234,7 @@ const tabName = (id) => `m-${id}`; // also in the address: /account#m-<id>
 export async function moduleTabs() {
   return (await activeInstalled()).filter((m) => m.manifest.nav?.place === "account").map((m) => {
     const file = (name) => `/m/${m.id}/assets/${name}?v=${m.version}`;
-    return { tab: tabName(m.id), label: m.manifest.nav.label, base: `/m/${m.id}`, js: file("tab.js"), css: fs.existsSync(path.join(m.folder, "public", "tab.css")) ? file("tab.css") : "" };
+    return { tab: tabName(m.id), name: m.manifest.name, label: m.manifest.nav.label, base: `/m/${m.id}`, js: file("tab.js"), css: fs.existsSync(path.join(m.folder, "public", "tab.css")) ? file("tab.css") : "" };
   });
 }
 

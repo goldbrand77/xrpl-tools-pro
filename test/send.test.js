@@ -7,7 +7,10 @@ import { resetDatabase, newAgent, loginAs, teardown, adminWallet } from "./helpe
 import { logPaymentStart, logPaymentUpdate } from "../src/services/payments.js";
 import { saveGroup, resetSettingsCache } from "../src/services/settings.js";
 import { setJson } from "../src/db/redis.js";
-import { parsePaymentRequest, paymentInScope, evaluatePayment, evaluateLedgerTx, historyEntry, receiveUri, memoText, PAYMENT_MEMO } from "../src/xrpl/payment.js";
+import { parsePaymentRequest, paymentInScope, evaluatePayment, evaluateLedgerTx, historyEntry, receiveUri } from "../src/xrpl/payment.js";
+import { creditMemo, memoText } from "../src/xrpl/memo.js";
+
+const PAYMENT_MEMO = creditMemo("Sent");
 
 const addr = () => xrpl.Wallet.generate().classicAddress;
 const XRP = (n) => String(BigInt(Math.round(n * 1e6)));
@@ -46,14 +49,14 @@ describe("payment request parsing", () => {
 
   test("every payment carries the credit memo", () => {
     const { tx } = parsePaymentRequest({ destination: addr(), amount_xrp: "1" }, addr());
-    assert.equal(memoText(tx), "Sent with XRPL Tools by xrpl.army");
+    assert.equal(memoText(tx), "Sent with XRPL TOOLS by xrpl.army");
     assert.equal(tx.Memos[0].Memo.MemoType, Buffer.from("text/plain").toString("hex").toUpperCase());
     tx.Memos[0].Memo.MemoData = "00";
-    assert.equal(memoText(parsePaymentRequest({ destination: addr(), amount_xrp: "1" }, addr()).tx), "Sent with XRPL Tools by xrpl.army", "the shared memo is not mutated");
+    assert.equal(memoText(parsePaymentRequest({ destination: addr(), amount_xrp: "1" }, addr()).tx), "Sent with XRPL TOOLS by xrpl.army", "the shared memo is not mutated");
     // The signed blob keeps it (what Xaman, WalletConnect and the passkey wallet sign).
     const w = xrpl.Wallet.generate();
     const signed = w.sign({ ...parsePaymentRequest({ destination: addr(), amount_xrp: "1" }, w.classicAddress).tx, Fee: "12", Sequence: 1, LastLedgerSequence: 10 });
-    assert.equal(memoText(xrpl.decode(signed.tx_blob)), "Sent with XRPL Tools by xrpl.army");
+    assert.equal(memoText(xrpl.decode(signed.tx_blob)), "Sent with XRPL TOOLS by xrpl.army");
     assert.equal(memoText({ Memos: [{ Memo: { MemoData: "FFFE" } }] }), null, "binary memos are not shown");
   });
 
@@ -137,7 +140,7 @@ describe("history and receive", () => {
     assert.equal(out.destination_tag, 5);
     assert.equal(out.memo, null);
     const withMemo = historyEntry({ tx_json: { TransactionType: "Payment", Account: other, Destination: me, Amount: "1", Memos: [PAYMENT_MEMO] }, meta: {} }, me);
-    assert.equal(withMemo.memo, "Sent with XRPL Tools by xrpl.army");
+    assert.equal(withMemo.memo, "Sent with XRPL TOOLS by xrpl.army");
     const inc = historyEntry({ hash: "CD", tx_json: { TransactionType: "Payment", Account: other, Destination: me, date: 0 }, meta: { TransactionResult: "tesSUCCESS", delivered_amount: { currency: "534F4C4F00000000000000000000000000000000", issuer: other, value: "3" } } }, me);
     assert.equal(inc.direction, "in");
     assert.equal(inc.amount.currency, "SOLO");

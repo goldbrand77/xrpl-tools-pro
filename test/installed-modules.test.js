@@ -198,6 +198,7 @@ describe("install, update, step back, remove", () => {
     assert.deepEqual([...page.matchAll(/id="tab-([\w-]+)"/g)].map((x) => x[1]), ["send", "receive", "history", "m-test-tab", "security"]);
     assert.ok(page.includes("&lt;b&gt;Tab&lt;/b&gt;</button>"), "the label is text, not HTML");
     assert.ok(page.includes('data-base="/m/test-tab" data-js="/m/test-tab/assets/tab.js?v=5.0.0" data-css=""'));
+    assert.equal(page.split('class="tab-icon"').length, 2, "only the module's tab has the module icon");
     assert.match(page, /account_modules\.js/);
     assert.doesNotMatch(page, /href="\/m\/test-tab/, "no entry in the main menu");
     assert.match(page, /href="\/m\/test-notes\/"/, "the other module keeps its entry");
@@ -220,9 +221,12 @@ describe("install, update, step back, remove", () => {
     const ok = await ask({ TransactionType: "OfferCancel", OfferSequence: 77 });
     assert.match(ok.body.sign_id, /^[0-9a-f]{32}$/, JSON.stringify(ok.body));
     const row = await getJson(`sign:${ok.body.sign_id}`);
-    assert.deepEqual(row.expected, { TransactionType: "OfferCancel", Account: me, OfferSequence: 77 });
+    const { Memos, ...change } = row.expected;
+    assert.equal(Memos.length, 1);
+    assert.deepEqual(change, { TransactionType: "OfferCancel", Account: me, OfferSequence: 77 });
     const info = await user.get(`/api/v1/sign/${ok.body.sign_id}`).expect(200);
     assert.equal(info.body.title, "Cancel offer 77");
+    assert.equal(info.body.memo, "Canceled offer with XRPL TOOLS by xrpl.army");
     assert.ok(Number(info.body.frees_xrp) > 0);
     assert.equal(info.body.method, null, "Xaman is not configured here");
     assert.equal((await user.postJson(`/api/v1/sign/${ok.body.sign_id}/start`)).status, 409);

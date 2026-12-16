@@ -7,6 +7,8 @@
 - Modules add a tab to **My Account** or, if they are bigger, an entry to the main menu. A tab is loaded when it is opened, so a module with a problem doesn't affect sending and receiving.
 - **XRP price** in RLUSD and the RLUSD supply on the XRP Ledger: on Home, My Account (with the value of your balance) and the admin overview, and as a block for your own pages. Switch it off under Settings → General.
 - **Daily check-in** with the module hub: your installation tells it its address, version and active modules once a day. Never wallets, users or payments. Admin → Check-in shows the exact message and switches it off; servers that are already running see a notice seven days before the first message.
+- My Account: the balance says that tokens (IOUs) and NFTs are not included, and tabs that come from a module have a small module icon.
+- Every transaction made with the app carries a short public memo in one style, for example "Removed trustline with XRPL TOOLS by xrpl.army". The signing dialog shows it.
 - Fix: a payment with Xaman or WalletConnect was shown in red after it had succeeded.
 - Fix: when the XRPL node stopped answering right after a passkey payment was sent, the payment was reported as failed although it could still go through. The server now keeps looking until the ledger has the answer, and says so if it isn't known yet.
 - Fix: a repeated request during a passkey payment could mark the payment as failed while it was still on its way.

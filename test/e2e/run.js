@@ -277,7 +277,7 @@ async function main() {
       const t = tx.result.tx_json || tx.result;
       check(t.Destination === dest.classicAddress && t.DestinationTag === 42, "destination + tag as entered");
       const memo = Buffer.from(t.Memos?.[0]?.Memo?.MemoData || "", "hex").toString("utf8");
-      check(memo === "Sent with XRPL Tools by xrpl.army", `credit memo on the ledger (${memo})`);
+      check(memo === "Sent with XRPL TOOLS by xrpl.army", `credit memo on the ledger (${memo})`);
     }
     await A.page.waitForFunction((d) => document.getElementById("h-rows").textContent.includes(d.slice(0, 6)), { timeout: 30000 }, dest.classicAddress).catch(() => {});
     check((await A.page.$eval("#h-rows", (e) => e.textContent)).includes("Sent"), "payment listed in history");

@@ -8,7 +8,7 @@
     <div class="card" id="balance-card">
       <h3>Balance</h3>
       <div class="stat" id="w-balance">…</div>
-      <span class="muted small">XRP<span id="w-value"></span></span>
+      <span class="muted small">XRP<span id="w-value"></span><br>Without tokens (IOUs) and NFTs</span>
     </div>
     <div class="card">
       <h3>Available to send</h3>
@@ -26,8 +26,8 @@
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
   <div class="tabs" role="tablist" aria-label="My Account">
-    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label]; }), [['security', 'Security']]).forEach(function (t, i) { %>
-    <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %>><%= t[1] %></button>
+    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label, m.name]; }), [['security', 'Security']]).forEach(function (t, i) { %>
+    <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %><% if (t[2]) { %> title="From the module <%= t[2] %>"<% } %>><% if (t[2]) { %><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><% } %><%= t[1] %></button>
     <% }) %>
   </div>
 

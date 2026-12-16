@@ -23,6 +23,7 @@ export async function openSign(signId) {
   const rows = [["Account", shortAddr(info.account)], ["Network", info.network]];
   if (info.frees_xrp) rows.push(["Comes back to you", `${info.frees_xrp} XRP of your reserve`]);
   rows.push(["Network fee", "a few drops (far less than 0.01 XRP)"], ["Sign with", WITH[info.method] || "–"]);
+  if (info.memo) rows.push(["Public memo", info.memo]);
   const dialog = el("dialog", { class: "modal", "aria-labelledby": "sign-title" },
     el("header", {}, el("h2", { id: "sign-title", text: info.title })),
     el("p", { text: info.text }),

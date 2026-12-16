@@ -4,6 +4,7 @@
 // deleting the account, and settings that can't be undone (No Freeze).
 import { isValidClassicAddress } from "xrpl";
 import { request } from "./client.js";
+import { creditMemo } from "./memo.js";
 
 export const PERMISSIONS = Object.freeze({
   "sign:trustline-remove": "Ask users to sign the removal of their own empty trust lines",
@@ -45,9 +46,16 @@ const CURRENCY_RE = /^([A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|[0-9A-F]{40})$/;
 /**
  * Check a transaction a module wants signed. Returns { tx, permission, title, text, frees } or { error }. frees: how many
  * ledger objects can disappear with it (each one gives reserve back).
- * `tx` is built anew from the checked fields; nothing else of the module's object is used.
+ * `tx` is built anew from the checked fields; nothing else of the module's object is used. The memo comes from the app, too.
  */
 export function moduleTransaction(input, account) {
+  const { done, ...out } = checkChange(input, account);
+  if (!out.error) out.tx.Memos = [creditMemo(done)];
+  return out;
+}
+
+/** done: what the memo says. */
+function checkChange(input, account) {
   if (!isObject(input)) return { error: "transaction missing" };
   if (input.Account !== undefined && input.Account !== account) return { error: "a module can only ask for the user's own account" };
   const type = input.TransactionType;
@@ -66,6 +74,7 @@ export function moduleTransaction(input, account) {
     const name = currencyName(l.currency);
     return {
       permission: "sign:trustline-remove",
+      done: "Removed trustline",
       frees: 1,
       tx: { TransactionType: "TrustSet", Account: account, LimitAmount: { currency: l.currency, issuer: l.issuer, value: "0" }, QualityIn: 0, QualityOut: 0, Flags: flags },
       title: `Remove the trust line for ${name}`,
@@ -78,6 +87,7 @@ export function moduleTransaction(input, account) {
     if (!Number.isInteger(input.OfferSequence) || input.OfferSequence < 1 || input.OfferSequence > 4294967295) return { error: "offer number not valid" };
     return {
       permission: "sign:offer-cancel",
+      done: "Canceled offer",
       frees: 1,
       tx: { TransactionType: "OfferCancel", Account: account, OfferSequence: input.OfferSequence },
       title: `Cancel offer ${input.OfferSequence}`,
@@ -96,6 +106,7 @@ export function moduleTransaction(input, account) {
       if (text && !/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(text)) return { error: "domain not valid" };
       return {
         permission: "sign:account-settings",
+        done: text ? "Set domain" : "Removed domain",
         tx: { TransactionType: "AccountSet", Account: account, Domain: hex.toUpperCase() },
         title: text ? `Set the domain of your account to ${text}` : "Remove the domain from your account",
         text: text ? "Everybody can see this domain on the ledger. It shows which website belongs to the account." : "The account no longer names a website."
@@ -106,6 +117,7 @@ export function moduleTransaction(input, account) {
     if (!Number.isInteger(input[given[0]]) || !flag) return { error: "this account setting is not open to modules" };
     return {
       permission: "sign:account-settings",
+      done: "Changed account setting",
       tx: { TransactionType: "AccountSet", Account: account, [given[0]]: input[given[0]] },
       title: `Change the setting: ${flag.name}`,
       text: `${on ? flag.on : flag.off} You can change this back at any time.`
