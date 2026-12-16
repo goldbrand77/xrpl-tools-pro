@@ -20,6 +20,7 @@ fs.mkdirSync(path.join(updates, "status"), { recursive: true });
 const key = generateRegistryKeyPair();
 const other = generateRegistryKeyPair();
 const { openPackage, buildPackage, validPath, normaliseManifest, MODULE_ID_RE } = await import("../src/modules/package.js");
+const { TRUSTED_PACKAGE_KEYS, packageKeys } = await import("../src/registry/package_keys.js");
 const { runModuleRequest } = await import("../src/modules/updater.js");
 const { readState } = await import("../src/modules/store.js");
 const { blameModule, installedModule, loadInstalledModules, loadedFile, reportLoaded } = await import("../src/modules/installed.js");
@@ -60,6 +61,14 @@ describe("package", () => {
     assert.throws(() => openPackage(raw, [other.publicKey]), /signature/);
     assert.throws(() => openPackage(raw, []), /trusts no package key/);
     assert.throws(() => openPackage('{"document":"{}"}', [key.publicKey]), /not signed/);
+  });
+
+  test("without own settings only the two built-in keys count, and a key in the settings replaces them", () => {
+    assert.equal(new Set(TRUSTED_PACKAGE_KEYS).size, 2);
+    for (const k of TRUSTED_PACKAGE_KEYS) assert.match(k, /^[A-Za-z0-9+/]{43}=$/);
+    assert.deepEqual(packageKeys(""), [...TRUSTED_PACKAGE_KEYS]);
+    assert.deepEqual(packageKeys(key.publicKey), [key.publicKey]);
+    assert.throws(() => openPackage(pack(key.privateKey, manifest()), packageKeys("")), /signature/);
   });
 
   test("file names can't leave the module's folder", () => {
