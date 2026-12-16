@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 (2026-12-16)
 
 - **Modules from the hub**: install, update, step back and remove with a click under Admin → Modules. Every package is signed and checked on your server; a version that doesn't start is replaced by the previous one automatically.
 - **Account Controller**, the first module (free): the tab "Controller" in My Account shows users their reserve, trust lines, offers and settings in plain words, and lets them remove what they don't need to get locked XRP back. Every change is explained by the app and signed in the user's own wallet (Xaman, WalletConnect or passkey wallet).
