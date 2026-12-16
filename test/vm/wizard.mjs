@@ -48,6 +48,8 @@ try {
 
   // No Xaman/WalletConnect keys on a fresh install: create a passkey wallet.
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.click('a[href="/wallet/create"]')]);
+  // Visitors in the EU/UK answer the cookie notice first; it depends on the browser's time zone.
+  if (await page.$eval("#cookie-notice", (p) => !p.hidden)) await page.click('[data-cookies="necessary"]');
   await page.click("#btn-generate");
   await page.waitForFunction(() => document.getElementById("wallet-address").textContent.startsWith("r"));
   const address = (await page.$eval("#wallet-address", (e) => e.textContent)).trim();

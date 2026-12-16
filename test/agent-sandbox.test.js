@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
-import { bwrapArgs, sandboxAvailable, spawnSandboxed, SANDBOX_ENTRY } from "../src/agent/sandbox.js";
+import { bwrapArgs, sandboxAvailable, spawnSandboxed, SANDBOX_ENTRY, SANDBOX_FILES } from "../src/agent/sandbox.js";
 import { startProxy, hostAllowed, blockedAddress } from "../src/agent/proxy.js";
 
 const avail = sandboxAvailable();
@@ -77,11 +77,12 @@ describe("sandbox arguments", () => {
     assert.deepEqual(writable.sort(), ["/home/agent", "/workspace"]);
     // Never mounted: the app's settings and data, the database, Redis, root's or other users' homes.
     const forbidden = /^\/etc\/xrpl-tools|^\/var\/lib\/xrpl-tools(?!-agent)|mysql|redis|^\/root|^\/home\//;
-    // (The in-sandbox entry is one read-only file of the stack's code, wherever the stack is checked out.)
+    // (Exactly two files of the stack's code are mounted, read-only, wherever the stack is checked out.)
+    const own = { [SANDBOX_ENTRY]: "/opt/sandbox/entry.cjs", [SANDBOX_FILES]: "/opt/sandbox/files.cjs" };
     for (const [kind, src, dest] of binds) {
-      if (src === SANDBOX_ENTRY) {
+      if (own[src]) {
         assert.equal(kind, "--ro-bind");
-        assert.equal(dest, "/opt/sandbox/entry.cjs");
+        assert.equal(dest, own[src]);
         continue;
       }
       assert.ok(!forbidden.test(src), `unexpected bind ${src}`);
