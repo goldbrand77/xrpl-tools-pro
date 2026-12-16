@@ -69,6 +69,10 @@
         <p class="muted small">This wallet becomes the admin of this site. You can add more admins later in the admin panel.</p>
         <form method="post" action="/setup/claim">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label class="check"><input type="checkbox" name="checkin" value="1"<%= checkin ? ' checked' : '' %>> Daily check-in with the module hub</label>
+            <div class="help">Sends the address of this site, its version and its active modules once a day. Never wallets, users or payments. <a href="/help/check-in" target="_blank">What is sent?</a> You can change it later.</div>
+          </div>
           <button class="btn primary" type="submit">Make <span class="mono"><%= owner.wallet_address.slice(0, 8) %>…</span> admin</button>
         </form>
       <% } %>

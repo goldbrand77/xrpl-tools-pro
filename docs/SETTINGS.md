@@ -173,3 +173,4 @@ Where the list of available modules comes from.
 | --- | --- | --- | --- | --- |
 | `registry.url` | url | `https://hub.xrpl.army/api/v1/registry/modules` | `REGISTRY_URL` | Address of the module hub |
 | `registry.public_key` | string | `(empty)` | `REGISTRY_PUBLIC_KEY` | Key of the module hub. Empty: the built-in key. Change it only to trust another hub. |
+| `hub.checkin` | bool | `true` | `HUB_CHECKIN` | Daily check-in. Tells the module hub once a day: this installation exists, its version and its active modules. |

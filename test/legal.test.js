@@ -37,6 +37,8 @@ test("the answers change the texts", () => {
   assert.doesNotMatch(text("privacy", { "legal.eu_uk": false, "legal.representative": "Rep" }), /GDPR|Rep/);
   assert.match(text("privacy", { "legal.support_months": 1, "legal.log_days": 30 }), /one month[\s\S]*after 30 days/);
   assert.match(text("privacy", { "legal.support_months": 0, "legal.log_days": 0 }), /no longer needed to answer[\s\S]*needed for security/);
+  assert.match(text("privacy", { "hub.checkin": true }), /<strong>The module hub<\/strong>[\s\S]*no data about visitors/);
+  assert.doesNotMatch(text("privacy", { "hub.checkin": false }), /module hub/);
   assert.match(text("terms", { "legal.terms_extra": "<script>x</script>\n\n[a](javascript:1)" }), /<p>&lt;script&gt;x&lt;\/script&gt;<\/p>\n<p>\[a\]\(javascript:1\)<\/p>/);
 });
 

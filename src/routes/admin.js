@@ -29,6 +29,8 @@ import { deleteSite } from "../site/config.js";
 import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
 import { builderRouter } from "./builder.js";
 import { chatgptRouter } from "./chatgpt.js";
+import { checkinRouter } from "./checkin.js";
+import { checkinStatus } from "../registry/checkin.js";
 import { loginStatus } from "../agent/chatgpt.js";
 import { STATUSES, listSupportMessages, getSupportMessage, setSupportStatus, deleteSupportMessage, topicLabel } from "../services/support.js";
 
@@ -56,6 +58,7 @@ export function adminRouter() {
   r.use(requireAdmin);
   r.use("/builder", builderRouter());
   r.use("/chatgpt", chatgptRouter());
+  r.use("/checkin", checkinRouter());
   r.use("/website", websiteRouter());
   r.use("/pages", pageEditorRouter());
 
@@ -84,6 +87,7 @@ export function adminRouter() {
       audit,
       maintenance: await getSetting("app.maintenance_mode"),
       updates: await updateStatus({ refresh: false }).catch(() => null),
+      checkin: await checkinStatus().catch(() => null),
       welcome: req.query.welcome === "1"
     });
   });

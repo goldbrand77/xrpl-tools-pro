@@ -91,6 +91,7 @@ The app listens only on `127.0.0.1`; nginx is the only way in.
 | `--email ADDRESS` | Let's Encrypt email (required with TLS, unless this server already has a Let's Encrypt account) |
 | `--version vX.Y.Z` | Release to install (default: the one the script belongs to) |
 | `--xrpl-node wss://…` | XRPL node to start with (you can change it in the admin panel later) |
+| `--no-checkin` | No daily check-in with the module hub (you can change it in the admin panel later) |
 | `--extra-domain NAME` | Another name for the same site, also on the certificate |
 | `--no-firewall` | Don't touch ufw |
 | `--port N` | Internal app port (default 5890) |

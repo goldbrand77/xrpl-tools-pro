@@ -18,7 +18,7 @@ step "VM $REL up"
 "$VM" push "$NAME" >/dev/null
 
 step "fresh install"
-"$VM" ssh "$NAME" bash /root/src/install.sh --domain localhost --no-tls --public-port "$HTTPP" --source /root/src --yes | tee "$LOG"
+"$VM" ssh "$NAME" bash /root/src/install.sh --domain localhost --no-tls --no-checkin --public-port "$HTTPP" --source /root/src --yes | tee "$LOG"
 code="$(grep -oE '[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}' "$LOG" | tail -1)"
 [[ -n "$code" ]] || { echo "no setup code printed"; exit 1; }
 

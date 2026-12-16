@@ -66,4 +66,6 @@ Switches the [support form](/support) on or off and limits how many messages one
 
 ## Module hub
 
-The list of modules comes from a hub and carries its signature. Change these settings only if you run your own hub.
+The list of modules comes from a hub and carries its signature. Change its address or key only if you run your own hub.
+
+**Daily check-in** tells the hub once a day that your installation exists. See [Daily check-in](/help/check-in).

@@ -4,7 +4,7 @@ import { getRedis } from "../db/redis.js";
 import { getCookie, setCookie, clearCookie } from "../lib/cookies.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
 import { clientIp, consumeRateLimit } from "../middleware/security.js";
-import { recordAdminAction, saveGroup } from "../services/settings.js";
+import { getSetting, recordAdminAction, saveGroup } from "../services/settings.js";
 import { xamanConfig } from "../providers/xaman.js";
 import { wcConfig } from "../providers/walletconnect.js";
 import { isSetupMode, getSetupState, verifySetupCode, claimFirstAdmin } from "../services/setup.js";
@@ -82,9 +82,10 @@ export function setupRouter() {
     const state = await getSetupState();
     const codeOk = await hasSetupToken(req);
     const step = !codeOk ? "code" : req.owner.connected ? "claim" : "connect";
+    const checkin = await getSetting("hub.checkin");
     const [xaman, wc] = step === "code" ? [null, null] : await Promise.all([xamanConfig(), wcConfig()]);
     res.render("setup", {
-      title: "Setup", step, state,
+      title: "Setup", step, state, checkin,
       providers: xaman && { xaman: xaman.configured, walletconnect: wc.configured },
       setupCmd: setupCodeCommand(),
       error: (MESSAGES[String(req.query.error || "")] || "").replace("{cmd}", setupCodeCommand()),
@@ -137,6 +138,8 @@ export function setupRouter() {
     if (!(await isSetupMode())) return res.redirect(303, "/");
     if (!(await hasSetupToken(req))) return res.redirect(303, "/setup?error=SETUP_CODE_INVALID");
     if (!req.owner.connected) return res.redirect(303, "/setup?error=SESSION_REQUIRED");
+    // Decided before the first admin exists, so nothing can be sent in between.
+    await saveGroup("modules", { "hub.checkin": req.body?.checkin === "1" ? "1" : "" }, { actor: "setup", ip: clientIp(req) });
     const result = await claimFirstAdmin(req.owner.wallet_address);
     if (!result.ok) return res.redirect(303, `/setup?error=${encodeURIComponent(result.code)}`);
     const token = getCookie(req, SETUP_COOKIE);

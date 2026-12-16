@@ -1,0 +1,32 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const when = (d) => new Date(d).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div>
+    <h1>Check-in</h1>
+    <p class="muted">Once a day, this installation tells the module hub that it exists, which version it runs and which modules are active. This helps us see what is used and what needs care. <a href="/help/check-in">More about it</a></p>
+    <% if (done) { %><div class="notice ok" role="status"><%= done %></div><% } %>
+    <% if (failed) { %><div class="notice bad" role="alert">Not delivered. <%= c.lastError || 'Try again later.' %></div><% } %>
+    <section class="card">
+      <div class="row"><h2>State</h2><span class="badge <%= c.enabled ? 'ok' : '' %>"><%= c.enabled ? 'on' : 'off' %></span></div>
+      <dl class="kv">
+        <dt>Module hub</dt><dd class="mono"><%= c.hub %></dd>
+        <dt>Last delivered</dt><dd><%= c.lastOkAt ? when(c.lastOkAt) : 'never' %></dd>
+        <% if (c.enabled && c.notBefore && !c.lastOkAt) { %><dt>First one</dt><dd>not before <%= when(c.notBefore) %></dd><% } %>
+        <% if (c.enabled && c.lastError) { %><dt>Last problem</dt><dd><%= c.lastError %></dd><% } %>
+      </dl>
+      <div class="row">
+        <form method="post" action="/admin/checkin/switch"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="on" value="<%= c.enabled ? '' : '1' %>"><button class="btn<%= c.enabled ? '' : ' primary' %>" type="submit"><%= c.enabled ? 'Switch off' : 'Switch on' %></button></form>
+        <% if (c.enabled) { %><form method="post" action="/admin/checkin/send"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn" type="submit">Send now</button></form><% } %>
+      </div>
+    </section>
+    <section class="card">
+      <h2>The whole message</h2>
+      <p class="muted small"><%= c.enabled ? 'This is everything that is sent.' : 'This would be sent. The check-in is off, so it stays here.' %> The hub also sees the IP address of this server, as with every connection.</p>
+      <pre class="code-block"><%= JSON.stringify(c.message, null, 2) %></pre>
+      <p class="muted small">Never sent: wallets, users, payments, messages, your pages, passwords and keys.</p>
+    </section>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -125,6 +125,7 @@ export const DEFINITIONS = Object.freeze([
   // Module registry (Sprint 2)
   { key: "registry.url", group: "modules", type: T.url, label: "Address of the module hub", env: "REGISTRY_URL", default: "https://hub.xrpl.army/api/v1/registry/modules", required: true, advanced: true },
   { key: "registry.public_key", group: "modules", type: T.string, label: "Key of the module hub", env: "REGISTRY_PUBLIC_KEY", default: "", maxLength: 64, pattern: /^[A-Za-z0-9+/]{43}=$/, patternHelp: "a base64 Ed25519 public key (44 characters)", help: "Empty: the built-in key. Change it only to trust another hub.", advanced: true },
+  { key: "hub.checkin", group: "modules", type: T.bool, label: "Daily check-in", env: "HUB_CHECKIN", default: true, help: "Tells the module hub once a day: this installation exists, its version and its active modules.", more: ["What is sent?", "/help/check-in"] },
   { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Let users type their seed", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Keep this off. It helps only if a wallet can't be unlocked any more.", advanced: true }
 ]);
 

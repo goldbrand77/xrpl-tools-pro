@@ -70,7 +70,8 @@ We process this data to provide the Service you asked for, to keep the Service a
 - **Hosting:** {{hosting}}.
 {{#if video}}- **YouTube (Google)** receives your IP address when you play a video on our pages, and may then store data in your browser. Nothing is loaded from YouTube before you click on a video: the preview images of the videos are stored on our own server. Google's privacy policy applies: [policies.google.com/privacy](https://policies.google.com/privacy).
 {{/if}}
-
+{{#if checkin}}- **The module hub** of the software this site runs on gets one message a day from our server: the address of this site, the software version and the active modules. It contains no data about visitors or users.
+{{/if}}
 We do not share personal data with anyone else unless the law requires it.
 
 ## How long we keep it

@@ -20,7 +20,7 @@ NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde1
 LIB="/var/lib/xrpl-tools"   # for --help; the real paths are set after the options (they depend on --instance)
 
 DOMAIN=""; EMAIL=""; VERSION=""; REPO=""; SOURCE=""; COMMIT=""; XRPL_NODE=""; EXTRA_DOMAINS=""; PORT=""; INSTANCE=""
-TLS="letsencrypt"; STAGING=0; SKIP_DNS=0; FIREWALL=1; ASSUME_YES=0; HUB=0; PUBLIC_PORT=""
+TLS="letsencrypt"; STAGING=0; SKIP_DNS=0; FIREWALL=1; ASSUME_YES=0; HUB=0; PUBLIC_PORT=""; CHECKIN=1
 
 # --- output ---------------------------------------------------------------------------------------
 if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
@@ -60,6 +60,8 @@ Usage: sudo bash install.sh --domain <name> --email <address> [options]
   --port PORT            Local app port (default 5890)
   --instance NAME        A further, separate install on the same server (e.g. staging): own user,
                          folders, database, services and command (xrpl-tools-NAME). Needs --port.
+  --no-checkin           No daily check-in with the module hub (see Help: "Daily check-in"; change it later
+                         in the admin panel)
   --yes                  No questions; fail if something is missing
 EOF
 }
@@ -75,6 +77,7 @@ while [[ $# -gt 0 ]]; do
     --xrpl-node) XRPL_NODE="${2:-}"; shift 2 ;;
     --extra-domain) EXTRA_DOMAINS="${EXTRA_DOMAINS:+$EXTRA_DOMAINS }${2:-}"; shift 2 ;;
     --hub) HUB=1; shift ;;
+    --no-checkin) CHECKIN=0; shift ;;
     --no-tls) TLS="none"; shift ;;
     --public-port) PUBLIC_PORT="${2:-}"; shift 2 ;;
     --staging) STAGING=1; shift ;;
@@ -362,6 +365,7 @@ env_set AGENT_SOCKET "/run/$SLUG-agent/agent.sock"
 env_set CUSTOM_DIR "$LIB/custom"
 if [[ "$TLS" == "none" ]]; then env_set ALLOW_HTTP_PUBLIC_URL 1; else env_set ALLOW_HTTP_PUBLIC_URL 0; fi
 [[ -n "$XRPL_NODE" ]] && env_set XRPL_NODE_PRIMARY "$XRPL_NODE"
+[[ "$CHECKIN" == 1 ]] || env_set HUB_CHECKIN 0
 if [[ "$HUB" == 1 ]]; then
   env_set REGISTRY_HUB 1
   if [[ -z "$(env_get REGISTRY_SIGNING_KEY)" ]]; then
@@ -578,6 +582,11 @@ if [[ $rc -eq 0 ]]; then
   if [[ "$FRESH" == 1 ]]; then
     printf '\n    %sOpen %s/setup and enter this one-time setup code:%s\n\n        %s%s%s\n\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
     info "It is valid for 7 days and works once. Lost it? Run: sudo $SLUG setup-code"
+    if [[ "$CHECKIN" == 1 ]]; then
+      printf '\n'
+      info "Once a day this install tells the module hub its address, version and active modules."
+      info "Never wallets, users or payments. You can switch it off in the setup. Details: $PUBLIC_URL/help/check-in"
+    fi
   else
     printf '\n    %sSetup is still open. New one-time code for %s/setup:%s %s%s%s\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
   fi

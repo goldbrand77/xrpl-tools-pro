@@ -19,6 +19,7 @@ import { publicAccess } from "./services/roles.js";
 import { setupGate, setupRouter } from "./routes/setup.js";
 import { signedRegistry } from "./registry/hub.js";
 import { signedReleases } from "./registry/releases.js";
+import { installationFile, CHECK_PATH } from "./registry/checkin.js";
 import { helpRouter } from "./routes/help.js";
 import { contentRouter, pagesRouter, showHome, pagesOnline, MODULE as AGENT_MODULE } from "./routes/pages.js";
 import { isModuleEnabled, moduleStates } from "./modules/builtin.js";
@@ -99,6 +100,8 @@ export function createApp() {
     res.sendFile(path.join(ROOT, "node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"))
   );
   app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
+
+  app.get(CHECK_PATH, installationFile);
 
   app.use(brandRouter());
   app.use(contentRouter()); // files of the admin's own pages: no session, no cookies

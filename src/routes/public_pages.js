@@ -15,7 +15,7 @@ import { logger } from "../lib/logger.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const LEGAL_DIR = path.join(ROOT, "legal");
 // Date of the current legal templates; shown when the admin has not set one.
-export const LEGAL_TEMPLATE_DATE = "December 15, 2026";
+export const LEGAL_TEMPLATE_DATE = "December 16, 2026";
 
 const cache = new Map();
 function loadTemplate(name) {
@@ -74,6 +74,7 @@ export function renderLegal(name, s, publicUrl) {
     courts: Boolean(s["legal.courts"]),
     representative: Boolean(s["legal.representative"]) && s["legal.eu_uk"] !== false,
     video: Boolean(s["site.video"]),
+    checkin: Boolean(s["hub.checkin"]),
     extra: Boolean(extra)
   };
   const values = {

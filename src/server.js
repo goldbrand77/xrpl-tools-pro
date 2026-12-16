@@ -56,6 +56,9 @@ if (process.env.UPDATES_DIR) {
   startUpdateScheduler();
 }
 
+const { startCheckins } = await import("./registry/checkin.js");
+startCheckins();
+
 const purgeTimer = setInterval(() => {
   purgeExpiredSessions().catch(() => {});
   purgeOldData().catch((err) => logger.warn({ err: err.message }, "[RETENTION] failed"));

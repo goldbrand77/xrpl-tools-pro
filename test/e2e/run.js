@@ -129,7 +129,8 @@ async function main() {
     REDIS_PREFIX: "xte2e:",
     SESSION_SECRET: crypto.randomBytes(32).toString("base64"),
     SETTINGS_ENC_KEY: crypto.randomBytes(32).toString("hex"),
-    ADMIN_WALLETS: admin.classicAddress
+    ADMIN_WALLETS: admin.classicAddress,
+    HUB_CHECKIN: "0" // test runs never report to a hub
   };
   for (const k of Object.keys(env)) if (/^(XAMAN|WALLETCONNECT|XRPL_NODE|XRPL_NETWORK|WEBAUTHN|APP_|REGISTRY_|REPOSITORIES_DIR)/.test(k)) delete env[k];
 
