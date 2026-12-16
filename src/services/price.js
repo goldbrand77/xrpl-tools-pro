@@ -7,6 +7,7 @@ import { readPrice, readSupply } from "../xrpl/market.js";
 import { trustedKeys } from "../registry/client.js";
 import { verifyDocument } from "../registry/sign.js";
 import { logger } from "../lib/logger.js";
+import { readText } from "../lib/read_text.js";
 
 export const PRICE_FORMAT = "xrpl-tools-price/1";
 const FRESH_MS = 60_000;
@@ -50,9 +51,7 @@ async function fromHub(s) {
   if (u.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(u.hostname)) throw new Error("the address of the module hub must use https");
   const res = await fetch(`${u.origin}/api/v1/price`, { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(HUB_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`the hub answered with ${res.status}`);
-  const text = await res.text();
-  if (text.length > 5000) throw new Error("the hub's answer is too long");
-  return readHubPrice(JSON.parse(text), await trustedKeys());
+  return readHubPrice(JSON.parse(await readText(res, 5000, "the hub's answer is too long")), await trustedKeys());
 }
 
 async function fromLedger() {

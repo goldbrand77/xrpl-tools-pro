@@ -55,4 +55,4 @@ Under **Settings → Support** you can switch the form off and set how many mess
 - **Payments:** the latest payments started on this site, with sender, wallet type, receiver, amount, status and transaction.
 - **Passkey events** and **Wallet onboarding events:** passkey registrations, logins, signing and wallet creation, with errors.
 
-The log can't be edited from the panel. Entries older than the time under **Settings → Legal pages** (90 days by default) are deleted automatically; payments are kept.
+The log can't be edited from the panel. Entries older than the time under **Settings → Legal pages** (90 days by default) are deleted automatically; payments and changes signed through modules are kept.

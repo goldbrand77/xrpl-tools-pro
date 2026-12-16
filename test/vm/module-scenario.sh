@@ -6,6 +6,7 @@
 #   3. a package that was changed, or signed by somebody else, is refused
 #   4. older versions, unknown modules, invalid requests and links are refused
 #   5. "back" and "remove" work, data is kept or deleted as asked
+#   6. the running service sends its daily check-in, with the module in it, and nothing when it is switched off
 # Leaves version 1.1.0 installed for the checks after the reboot.
 set -Eeuo pipefail
 SLUG=xrpl-tools; LIB=/var/lib/$SLUG; ETC=/etc/$SLUG; BASE=/opt/$SLUG; APP_USER=xrpltools
@@ -96,8 +97,22 @@ request "{\"action\":\"uninstall\",\"id\":\"$ID\",\"wipe\":true}"
 expect success "its data are deleted"
 [[ -z "$(mysql -N "$DB" -e "SHOW TABLES LIKE 'mod\_test\_notes%'")" ]] || fail "tables not deleted"
 
-step "backup holds the modules"
+step "6. check-in"
 offer 1.1.0; install_v 1.1.0; expect success "Version 1.1.0 is installed"
+sleep 130 # the first one goes out two minutes after the start
+[[ ! -e "$HUB/checkin.json" ]] || fail "installed with --no-checkin, but a check-in was sent"
+env_set HUB_CHECKIN 1
+systemctl restart "$SLUG"
+for _ in $(seq 1 80); do [[ "$(mysql -N "$DB" -e 'SELECT COUNT(*) FROM hub_checkin')" == 1 ]] && break; sleep 2; done
+# This server had an admin before its first check-in, so the first message would wait for seven days.
+mysql "$DB" -e "UPDATE hub_checkin SET not_before = NULL"
+systemctl restart "$SLUG"
+for _ in $(seq 1 80); do [[ -s "$HUB/checkin.json" ]] && break; sleep 2; done
+[[ -s "$HUB/checkin.json" ]] || fail "no check-in arrived"
+grep -q '"format":"xrpl-tools-checkin/1"' "$HUB/checkin.json" && grep -q "{\"id\":\"$ID\",\"version\":\"1.1.0\",\"active\":true}" "$HUB/checkin.json" || { cat "$HUB/checkin.json" >&2; fail "the check-in does not name the module"; }
+cat "$HUB/checkin.json"; echo
+
+step "backup holds the modules"
 "$SLUG" backup >/dev/null
 newest="$(ls -1t /var/backups/$SLUG/$SLUG-*.tar.gz | head -1)"
 names="$(tar -xzOf "$newest" ./modules.tar | tar -tf -)"

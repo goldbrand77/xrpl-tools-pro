@@ -43,7 +43,8 @@ export function currencyName(code) {
 const CURRENCY_RE = /^([A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|[0-9A-F]{40})$/;
 
 /**
- * Check a transaction a module wants signed. Returns { tx, permission, title, text } or { error }.
+ * Check a transaction a module wants signed. Returns { tx, permission, title, text, frees } or { error }. frees: how many
+ * ledger objects can disappear with it (each one gives reserve back).
  * `tx` is built anew from the checked fields; nothing else of the module's object is used.
  */
 export function moduleTransaction(input, account) {
@@ -65,6 +66,7 @@ export function moduleTransaction(input, account) {
     const name = currencyName(l.currency);
     return {
       permission: "sign:trustline-remove",
+      frees: 1,
       tx: { TransactionType: "TrustSet", Account: account, LimitAmount: { currency: l.currency, issuer: l.issuer, value: "0" }, QualityIn: 0, QualityOut: 0, Flags: flags },
       title: `Remove the trust line for ${name}`,
       text: `Your account stops accepting ${name} from the issuer ${l.issuer}. You can set the trust line up again later.`
@@ -76,6 +78,7 @@ export function moduleTransaction(input, account) {
     if (!Number.isInteger(input.OfferSequence) || input.OfferSequence < 1 || input.OfferSequence > 4294967295) return { error: "offer number not valid" };
     return {
       permission: "sign:offer-cancel",
+      frees: 1,
       tx: { TransactionType: "OfferCancel", Account: account, OfferSequence: input.OfferSequence },
       title: `Cancel offer ${input.OfferSequence}`,
       text: "The offer leaves the exchange of the XRP Ledger. Parts that were already traded stay traded."

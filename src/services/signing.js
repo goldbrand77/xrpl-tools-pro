@@ -26,7 +26,8 @@ export class SignRequestError extends Error {
 }
 
 /**
- * Prepare a change. module: { id, permissions }. freesObjects: ledger objects that disappear (each gives reserve back).
+ * Prepare a change. module: { id, permissions }. freesObjects: the module expects that reserve comes back;
+ * how much that can be is decided here, from the kind of change.
  * Returns { sign_id } for the browser. Throws SignRequestError.
  */
 export async function createSignRequest(owner, module, transaction, { freesObjects = 0 } = {}) {
@@ -47,7 +48,7 @@ export async function createSignRequest(owner, module, transaction, { freesObjec
     status: "ready",
     title: checked.title,
     text: checked.text,
-    frees_xrp: freesObjects > 0 ? String(dropsToXrp((reserveInc * BigInt(Math.trunc(freesObjects))).toString())) : null,
+    frees_xrp: freesObjects > 0 && checked.frees ? String(dropsToXrp((reserveInc * BigInt(checked.frees)).toString())) : null,
     expected: checked.tx,
     created_at: Date.now()
   };

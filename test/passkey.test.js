@@ -5,7 +5,8 @@ import { resetDatabase, newAgent, loginAs, teardown, adminWallet, query } from "
 import { SoftAuthenticator } from "./helpers/authenticator.js";
 import { saveGroup } from "../src/services/settings.js";
 import { setJson } from "../src/db/redis.js";
-import { signedTxMatchesIntent } from "../src/webauthn/signing.js";
+import { finishIntent, passkeySigner, signedTxMatchesIntent, startIntent } from "../src/webauthn/signing.js";
+import { getSignIntent } from "../src/webauthn/store.js";
 
 const ORIGIN = "http://localhost:5890";
 const RP = "localhost";
@@ -283,6 +284,54 @@ describe("passkey payment signing", () => {
     const otherMemo = { ...withMemo, Memos: [{ Memo: { ...memo, MemoData: "6868" } }] };
     assert.equal(signedTxMatchesIntent(signedMemo, otherMemo, w.classicAddress), false);
     assert.equal(signedTxMatchesIntent(good, withMemo, w.classicAddress), false, "a dropped memo is a different transaction");
+  });
+
+  test("a second or repeated finish is refused and never turns a payment on its way into a failed one", async () => {
+    const agent = await newAgent();
+    const auth = new SoftAuthenticator({ origin: ORIGIN, rpId: RP });
+    const { wallet, credentialId } = await onboard(agent, auth);
+    const [cred] = await query("SELECT user_id FROM webauthn_credential WHERE credential_id = ?", [credentialId]);
+    const owner = { connected: true, user_account_id: cred.user_id, wallet_address: wallet.classicAddress };
+    const answer = () => ({ code: 200, status(c) { this.code = c; return this; }, set() { return this; }, setHeader() {}, json(b) { this.body = b; return this; } });
+    const prepared = { TransactionType: "Payment", Account: wallet.classicAddress, Destination: xrpl.Wallet.generate().classicAddress, Amount: "1000", Fee: "12", Sequence: 7, LastLedgerSequence: 100 };
+    const signer = await passkeySigner({ owner }, answer());
+    const start = async () => {
+      const s = await startIntent(signer, { prepared, scope: "test" });
+      const body = { intent_uid: s.intent_uid, challenge_uid: s.challenge_uid, response: auth.assert(s.options), signed_tx_blob: wallet.sign(prepared).tx_blob };
+      return { uid: s.intent_uid, body };
+    };
+    const status = async (uid) => (await getSignIntent(uid, cred.user_id, wallet.classicAddress)).status;
+    const results = [];
+    const finish = async (body, opts = {}) => {
+      const res = answer();
+      await finishIntent({ owner, body }, res, { accepts: () => true, onResult: async (uid, r) => { results.push(r.status); }, ...opts });
+      return res;
+    };
+    let arrive;
+    let sent = 0;
+    const ledger = new Promise((resolve) => { arrive = resolve; });
+    const submit = () => { sent += 1; return ledger; };
+
+    // Two at the same moment, and one more after the browser was told "submitted".
+    const one = await start();
+    const both = await Promise.all([finish(one.body, { submit, answerAfterMs: 50 }), finish(one.body, { submit, answerAfterMs: 50 })]);
+    assert.deepEqual(both.map((r) => r.code).sort(), [200, 409]);
+    assert.equal((await finish(one.body, { submit })).body.code, "INTENT_NOT_ACTIVE");
+    assert.equal(sent, 1);
+    assert.deepEqual(results, ["SUBMITTED"]);
+    assert.equal(await status(one.uid), "SUBMITTED");
+    arrive({ ok: true, hash: "A".repeat(64), ledger_index: 99 });
+    for (let i = 0; i < 50 && results.length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(results, ["SUBMITTED", "VALIDATED"]);
+    assert.equal(await status(one.uid), "VALIDATED");
+
+    // The request that used the challenge still ends the intent when its content is wrong.
+    const two = await start();
+    const wrong = await finish({ ...two.body, signed_tx_blob: wallet.sign({ ...prepared, Amount: "999999" }).tx_blob }, { submit });
+    assert.equal(wrong.body.code, "INTENT_MISMATCH");
+    assert.equal(await status(two.uid), "FAILED");
+    assert.equal(results.at(-1), "FAILED");
+    assert.equal(sent, 1);
   });
 
   test("start validates input and requires a passkey", async () => {

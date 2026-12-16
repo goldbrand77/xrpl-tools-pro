@@ -105,7 +105,7 @@ The server deletes old data by itself, and the Privacy Policy states the same ti
 - **Support messages** after 12 months
 - **Security logs** (audit log, passkey and wallet events) after 90 days
 
-`0` keeps the data. A shorter time deletes older entries within an hour; only a backup brings them back. Payments and passkeys are never deleted automatically.
+`0` keeps the data. A shorter time deletes older entries within an hour; only a backup brings them back. Payments, changes users signed through modules, and passkeys are never deleted automatically.
 
 ## Imprint
 

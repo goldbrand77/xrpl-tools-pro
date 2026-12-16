@@ -12,7 +12,8 @@ export const MAX_PACKAGE_BYTES = 8 * 1024 * 1024;
 const MAX_FILES = 400;
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024;
 
-export const MODULE_ID_RE = /^[a-z][a-z0-9-]{1,39}$/;
+// No "--" and no "-" at the end: otherwise the tables of "shop--x" would carry the prefix of "shop" (tablePrefix).
+export const MODULE_ID_RE = /^(?=.{2,40}$)[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const MODULE_VERSION_RE = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/;
 const PART_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/;
 const TYPES = new Set(["js", "json", "ejs", "css", "svg", "png", "jpg", "jpeg", "webp", "woff2", "sql", "md", "txt"]);
@@ -49,7 +50,7 @@ export function validPath(p) {
 /** module.json, checked and reduced to the known fields. Throws. */
 export function normaliseManifest(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) fail("module.json is not an object");
-  if (!MODULE_ID_RE.test(String(m.id))) fail("module.json: id not valid (a-z, 0-9 and -)");
+  if (!MODULE_ID_RE.test(String(m.id))) fail("module.json: id not valid (a-z, 0-9 and single -)");
   if (!MODULE_VERSION_RE.test(String(m.version))) fail("module.json: version must look like 1.2.3");
   if (m.api !== MODULE_API) fail(`this module needs module interface ${Number(m.api) || "?"}; this app has ${MODULE_API}`);
   const permissions = m.permissions ?? [];

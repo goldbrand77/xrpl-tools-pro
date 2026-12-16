@@ -19,7 +19,7 @@ fs.mkdirSync(path.join(updates, "status"), { recursive: true });
 
 const key = generateRegistryKeyPair();
 const other = generateRegistryKeyPair();
-const { openPackage, buildPackage, validPath, normaliseManifest } = await import("../src/modules/package.js");
+const { openPackage, buildPackage, validPath, normaliseManifest, MODULE_ID_RE } = await import("../src/modules/package.js");
 const { runModuleRequest } = await import("../src/modules/updater.js");
 const { readState } = await import("../src/modules/store.js");
 const { blameModule, installedModule, loadInstalledModules, loadedFile, reportLoaded } = await import("../src/modules/installed.js");
@@ -69,6 +69,11 @@ describe("package", () => {
     const m = manifest();
     const document = JSON.stringify({ format: "xrpl-tools-package/1", manifest: m, files: { ...Object.fromEntries(Object.entries(files(m)).map(([k, v]) => [k, v.toString("base64")])), "../evil.js": "" } });
     assert.throws(() => openPackage(JSON.stringify({ document, signature: signDocument(document, key.privateKey) }), [key.publicKey]), /file name not allowed/);
+  });
+
+  test("a module id can't reach into another module's tables", () => {
+    for (const id of ["shop", "account-controller", "a1-b2-c3", "x".repeat(40)]) assert.match(id, MODULE_ID_RE);
+    for (const id of ["shop--x", "shop-", "-shop", "1shop", "Shop", "s", "x".repeat(41), "shop_x"]) assert.doesNotMatch(id, MODULE_ID_RE);
   });
 
   test("module.json, package.json and database files are checked", () => {

@@ -106,8 +106,11 @@ export async function finishIntent(req, res, { accepts, onResult, submit = submi
   const limited = await consumeRateLimit("webauthn:sign-finish", `u${uid}`, cfg.maxSignAttemptsPerMin, 60);
   if (!limited.ok) return sendRateLimited(res, limited, "too many passkey signing attempts, please retry shortly");
   const intent = await store.getSignIntent(intentUid, uid, wallet);
+  // Only the request that used up the challenge decides about the intent. A second one (double click, repeated by the
+  // network) is refused, and must not write "failed" over a transaction that is on its way.
+  let mine = false;
   const failIntent = async (code, message, status = 409) => {
-    if (intent && !["VALIDATED", "FAILED", "EXPIRED"].includes(intent.status)) {
+    if (mine) {
       await store.updateSignIntent(intentUid, { status: "FAILED", error_code: code.slice(0, 64), error_message: String(message).slice(0, 255) }).catch(() => {});
       await onResult(intentUid, { status: code === "EXPIRED" ? "EXPIRED" : "FAILED", errorCode: code });
     }
@@ -118,6 +121,7 @@ export async function finishIntent(req, res, { accepts, onResult, submit = submi
   if (intent.status !== "PENDING_AUTH") return failIntent("INTENT_NOT_ACTIVE", "sign intent is not active");
   if (intent.challenge_uid !== challengeUid) return failIntent("CHALLENGE_MISMATCH", "challenge mismatch");
   const consumed = await store.consumeChallenge(challengeUid, "TX_SIGN", { userId: uid });
+  mine = consumed.ok || consumed.code === "CHALLENGE_EXPIRED";
   if (!consumed.ok) return failIntent(consumed.code, "security challenge expired or already used");
   if (consumed.context.intent_uid !== intentUid) return failIntent("CHALLENGE_MISMATCH", "challenge mismatch");
   const credentialId = store.normalizeBase64Url(response.id || response.rawId);

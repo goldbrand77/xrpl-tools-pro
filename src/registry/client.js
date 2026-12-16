@@ -2,6 +2,7 @@
 import { getSetting } from "../services/settings.js";
 import { query } from "../db/mysql.js";
 import { logger } from "../lib/logger.js";
+import { readText } from "../lib/read_text.js";
 import { verifyDocument, keyIdFor } from "./sign.js";
 import { validateDocument } from "./format.js";
 import { TRUSTED_REGISTRY_KEYS } from "./trusted_keys.js";
@@ -37,9 +38,7 @@ async function fetchOnce(url) {
   try {
     const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" }, redirect: "follow" });
     if (!res.ok) throw new Error(`hub answered HTTP ${res.status}`);
-    const text = await res.text();
-    if (text.length > MAX_BYTES) throw new Error("registry response too large");
-    return JSON.parse(text);
+    return JSON.parse(await readText(res, MAX_BYTES, "registry response too large"));
   } catch (err) {
     if (err.name === "AbortError") throw new Error("hub did not answer in time");
     throw err;

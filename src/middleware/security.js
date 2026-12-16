@@ -1,3 +1,4 @@
+import net from "node:net";
 import { getEnv } from "../config/env.js";
 import { getCookie, setCookie } from "../lib/cookies.js";
 import { randomToken, safeEqual } from "../lib/crypto.js";
@@ -43,13 +44,22 @@ export function clientIp(req) {
   return String(req.ip || req.socket?.remoteAddress || "unknown");
 }
 
+/** Who a limit counts for. An IPv6 customer has at least a whole /64 of addresses, so the network counts, not the address. */
+export function limitKey(identity) {
+  const ip = String(identity).replace(/^::ffff:(?=\d+\.)/i, "");
+  if (net.isIP(ip) !== 6) return ip;
+  const [head, tail] = ip.split("%")[0].split("::").map((p) => (p ? p.split(":") : []));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 /**
  * Fixed-window rate limit in Redis. Returns { ok, retryAfterSec }.
  * Fails open if Redis is unavailable (logins must not depend on the limiter being up),
  * which /readyz reports separately.
  */
 export async function consumeRateLimit(bucket, identity, maxHits, windowSec) {
-  const key = `rl:${bucket}:${identity}`;
+  const key = `rl:${bucket}:${limitKey(identity)}`;
   try {
     const r = getRedis();
     const hits = await r.incr(key);

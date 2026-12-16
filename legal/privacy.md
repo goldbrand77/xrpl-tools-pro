@@ -31,7 +31,7 @@ Our representative in the European Union or the United Kingdom: {{representative
 
 **Passkeys.** If you use a passkey, we store its public key and a credential ID. The private key stays on your device. If you create a wallet with a passkey, its seed is encrypted and stored in your browser on your device; the server never sees it in clear text.
 
-**Payments.** For payments you start in the Service we keep a log: addresses, amount, destination tag, status and transaction hash. This helps us show your history and resolve problems.
+**Payments.** For payments you start in the Service we keep a log: addresses, amount, destination tag, status and transaction hash. This helps us show your history and resolve problems. We keep the same kind of log for other changes to your XRP Ledger account that you sign in the Service, such as removing a trust line: address, kind of change, status and transaction hash.
 
 **Security.** To limit abuse, such as too many login attempts, your IP address is held in memory for a short time and then discarded. Where we log actions, such as admin changes and support messages, we store only a short one-way hash of the IP address, never the address itself. Our web server may keep technical access logs for a short time to detect attacks.
 
@@ -79,7 +79,7 @@ We do not share personal data with anyone else unless the law requires it.
 - **Sessions** end when you log out or when they expire.
 - **Support messages** are {{support_keep}}.
 - **Security logs** (admin changes, passkey and wallet events) are {{log_keep}}.
-- **Payment logs and passkeys** are kept as long as your account is used, or as long as the law requires. You can ask us to delete them.
+- **Logs of payments and signed changes, and passkeys** are kept as long as your account is used, or as long as the law requires. You can ask us to delete them.
 - **Data on the XRP Ledger** is public and permanent; nobody can delete it.
 
 ## Your rights

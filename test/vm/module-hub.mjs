@@ -1,12 +1,13 @@
 // A stand-in for the module hub inside the test VM (module-scenario.sh). It signs the list with its own key and serves
 // whatever lies in DIR/offer.json: { version, as }. "as": good | changed | foreign | broken | migration.
+// A check-in with a valid signature is kept in DIR/checkin.json.
 //   node module-hub.mjs DIR PORT       run from the installed app, so it uses the app's own signing code
 //   node module-hub.mjs DIR keys       write the keys, print REGISTRY_PUBLIC_KEY= and PACKAGE_PUBLIC_KEYS=
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 const APP = process.env.APP_ROOT;
-const { generateRegistryKeyPair, keyIdFor, signDocument, publicKeyFromPrivate } = await import(`${APP}/src/registry/sign.js`);
+const { generateRegistryKeyPair, keyIdFor, signDocument, verifyDocument, publicKeyFromPrivate } = await import(`${APP}/src/registry/sign.js`);
 const { sha256 } = await import(`${APP}/src/modules/package.js`);
 const { manifest, pack } = await import("../helpers/module-fixture.js");
 const [dir, what] = process.argv.slice(2);
@@ -31,6 +32,16 @@ function offer() {
   return { m, raw, served: as === "changed" ? raw.replace('\\"files\\"', '\\"files\\" ') : raw };
 }
 http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/api/v1/installations/checkin") {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    return req.on("end", () => {
+      const { document, signature, public_key } = JSON.parse(body);
+      const ok = verifyDocument(document, signature, public_key);
+      if (ok) fs.writeFileSync(path.join(dir, "checkin.json"), document);
+      res.writeHead(ok ? 200 : 401, { "Content-Type": "application/json" }).end(JSON.stringify({ ok }));
+    });
+  }
   const { m, raw, served } = offer();
   if (req.url === "/api/v1/registry/modules") {
     const document = JSON.stringify({

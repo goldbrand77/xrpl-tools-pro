@@ -13,6 +13,7 @@ import { BUILTIN_MODULES, moduleStates } from "../modules/builtin.js";
 import { activeInstalled, installedModules } from "../modules/installed.js";
 import { generateRegistryKeyPair, signDocument } from "./sign.js";
 import { logger } from "../lib/logger.js";
+import { readText } from "../lib/read_text.js";
 
 export const CHECKIN_FORMAT = "xrpl-tools-checkin/1";
 export const CHECK_PATH = "/.well-known/xrpl-tools-installation";
@@ -102,8 +103,8 @@ export async function sendCheckin() {
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
-    const answer = await res.json().catch(() => ({}));
-    if (!res.ok || answer.ok !== true) error = PROBLEMS[answer.code] || (res.status === 404 ? "The module hub does not take check-ins yet." : `The module hub answered with ${res.status}.`);
+    const answer = await readText(res, 5000).then(JSON.parse).catch(() => ({}));
+    if (!res.ok || answer?.ok !== true) error = PROBLEMS[answer?.code] || (res.status === 404 ? "The module hub does not take check-ins yet." : `The module hub answered with ${res.status}.`);
   } catch (err) {
     error = err.name === "TimeoutError" ? "The module hub did not answer in time." : "The module hub can't be reached.";
     logger.debug({ err: err.message }, "[CHECKIN] failed");

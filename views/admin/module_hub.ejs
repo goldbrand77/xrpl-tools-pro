@@ -28,7 +28,7 @@
       <% if (permissions.length) { %>
       <h3>What this module may do</h3>
       <ul class="safety-list"><% permissions.forEach(function (p) { %><li><%= p %></li><% }) %></ul>
-      <p class="muted small">Every change is signed by the user in their own wallet. Modules can't ask for payments, keys or the deletion of an account.</p>
+      <p class="muted small">Every change is signed by the user in their own wallet. The app refuses requests for payments, keys or the deletion of an account. A module runs with the rights of this site, so only packages signed by its makers are accepted.</p>
       <% } else { %><p class="muted small">This module never asks users to sign anything.</p><% } %>
       <form method="post" action="/admin/modules/<%= mod.id %>/install">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">

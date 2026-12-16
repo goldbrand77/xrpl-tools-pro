@@ -11,6 +11,7 @@ import { logger } from "../lib/logger.js";
 import { APP_VERSION } from "../config/env.js";
 import { verifyDocument, keyIdFor } from "./sign.js";
 import { TRUSTED_REGISTRY_KEYS } from "./trusted_keys.js";
+import { readText } from "../lib/read_text.js";
 import { validateReleasesDocument, compareVersions, VERSION_RE } from "./releases.js";
 
 export const CHECK_MS = 6 * 3600 * 1000;
@@ -62,9 +63,7 @@ async function fetchJson(url) {
   try {
     const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" }, redirect: "follow" });
     if (!res.ok) throw new Error(`hub answered HTTP ${res.status}`);
-    const text = await res.text();
-    if (text.length > MAX_BYTES) throw new Error("release list too large");
-    return JSON.parse(text);
+    return JSON.parse(await readText(res, MAX_BYTES, "release list too large"));
   } catch (err) {
     if (err.name === "AbortError") throw new Error("hub did not answer in time");
     throw err;

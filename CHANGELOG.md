@@ -9,6 +9,9 @@
 - **Daily check-in** with the module hub: your installation tells it its address, version and active modules once a day. Never wallets, users or payments. Admin → Check-in shows the exact message and switches it off; servers that are already running see a notice seven days before the first message.
 - Fix: a payment with Xaman or WalletConnect was shown in red after it had succeeded.
 - Fix: when the XRPL node stopped answering right after a passkey payment was sent, the payment was reported as failed although it could still go through. The server now keeps looking until the ledger has the answer, and says so if it isn't known yet.
+- Fix: a repeated request during a passkey payment could mark the payment as failed while it was still on its way.
+- Security: limits against too many requests count an IPv6 network instead of each address, and answers from the module hub are cut off while they arrive if they are too large.
+- Privacy Policy and Help name the log of changes that users sign through modules.
 - For operators: new database tables. New option `--no-checkin` for `install.sh`. Modules are installed to `/var/lib/xrpl-tools-modules`, which only root can write.
 
 ## v0.4.0 (2026-12-16)

@@ -1,5 +1,5 @@
 // Deletes old personal data as the Privacy Policy says (Admin -> Settings -> Legal pages). Runs once an hour.
-// Payment logs and passkeys stay: they are the user's history and login.
+// Payment logs, the log of signed changes (sign_log) and passkeys stay: they are the user's history and login.
 import { query } from "../db/mysql.js";
 import { getSettings } from "./settings.js";
 import { logger } from "../lib/logger.js";
