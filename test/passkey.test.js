@@ -5,7 +5,7 @@ import { resetDatabase, newAgent, loginAs, teardown, adminWallet, query } from "
 import { SoftAuthenticator } from "./helpers/authenticator.js";
 import { saveGroup } from "../src/services/settings.js";
 import { setJson } from "../src/db/redis.js";
-import { signedTxMatchesIntent } from "../src/routes/webauthn.js";
+import { signedTxMatchesIntent } from "../src/webauthn/signing.js";
 
 const ORIGIN = "http://localhost:5890";
 const RP = "localhost";

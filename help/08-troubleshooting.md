@@ -41,6 +41,9 @@ The vault exists only in the browser where the wallet was created. Use that brow
 **The payment shows "Expired".**
 Nobody signed in time, or the network didn't take it before its time window closed. Nothing was sent. Start again.
 
+**"The result is not known yet."**
+You signed, but the XRP Ledger node stopped answering before it confirmed the transaction. It may still have gone through. Look at your history or open the transaction link before you try again, so that you don't send twice.
+
 **Maintenance in progress.**
 The admin has paused logins and sending for a while. Try again later.
 
@@ -51,6 +54,12 @@ Admin → Overview shows the last error. Test the node under Settings → XRPL n
 
 **The setup code expired.**
 Run `sudo {{cli}} setup-code` on the server. It only works while no admin exists.
+
+**A module is "not running".**
+The rest of the site is not affected. Open the module under Admin → Modules: the page shows the reason. Go back to the earlier version, or remove the module and install it again.
+
+**"The server updater is not running."**
+Modules and updates are installed by a small service on the server. Run `sudo {{cli}} update` once; it sets the service up again.
 
 **Something else.**
 On the server: `sudo {{cli}} doctor`, then `sudo {{cli}} logs`.

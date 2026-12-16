@@ -102,8 +102,8 @@ export async function cancelPayload(uuid) {
   }
 }
 
-/** Payment payload for Send. Xaman signs with the account in txjson and submits it itself. */
-export async function createPayment(txjson, { expireMinutes = 10, instruction, returnUrl } = {}) {
+/** Payload for a transaction. Xaman signs with the account in txjson and submits it itself. */
+export async function createTransaction(txjson, { expireMinutes = 10, instruction, returnUrl } = {}) {
   const client = await getXumm();
   if (!client) return null;
   const options = { submit: true, expire: expireMinutes };
@@ -121,17 +121,17 @@ export async function createPayment(txjson, { expireMinutes = 10, instruction, r
 }
 
 /**
- * Status of a Payment payload:
+ * Status of a transaction payload (`type`: the TransactionType that was asked for):
  *  { state: "pending", opened } | { state: "rejected" } | { state: "expired" }
  *  | { state: "signed", txid, account, dispatched } | { state: "invalid", reason }
  */
-export async function getPaymentResult(uuid) {
+export async function getTransactionResult(uuid, type) {
   const client = await getXumm();
   if (!client) return { state: "invalid", reason: "XAMAN_DISABLED" };
   const payload = await client.payload.get(uuid);
   if (!payload) return { state: "invalid", reason: "PAYLOAD_NOT_FOUND" };
   const meta = payload.meta || {};
-  if (String(payload.payload?.tx_type || "") !== "Payment") return { state: "invalid", reason: "NOT_PAYMENT" };
+  if (String(payload.payload?.tx_type || "") !== type) return { state: "invalid", reason: "WRONG_TYPE" };
   if (meta.resolved !== true) {
     if (meta.expired) return { state: "expired" };
     return { state: "pending", opened: !!meta.opened };

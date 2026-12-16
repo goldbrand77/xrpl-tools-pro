@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full installer test in a throwaway VM (used by the nightly CI job, works locally too):
-# fresh install → browser setup wizard → rerun → update → rollback → signed one-click updates → coding agent sandbox → reboot → uninstall.
+# fresh install → browser setup wizard → rerun → update → rollback → signed one-click updates → coding agent sandbox → modules → reboot → uninstall.
 #   test/vm/install-test.sh noble|jammy [SSH_PORT HTTP_PORT]
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -41,12 +41,16 @@ step "signed release channel and root updater (R-406)"
 step "Coding Agent module: sandbox and service (A-201/A-207)"
 "$VM" ssh "$NAME" bash /root/src/test/vm/agent-scenario.sh
 
+step "Modules: install, step back, refuse, remove"
+"$VM" ssh "$NAME" bash /root/src/test/vm/module-scenario.sh
+
 step "reboot"
 "$VM" reboot "$NAME"
 for _ in $(seq 1 30); do curl -fs "http://localhost:$HTTPP/healthz" >/dev/null && break; sleep 3; done
 "$VM" ssh "$NAME" xrpl-tools doctor | tail -3
+curl -fs -o /dev/null "http://localhost:$HTTPP/m/test-notes/assets/notes.css" || { echo "the module is gone after the reboot"; exit 1; }
 
 step "uninstall"
 "$VM" ssh "$NAME" xrpl-tools uninstall --yes | tail -2
-"$VM" ssh "$NAME" bash -c '! ls -d /opt/xrpl-tools /etc/xrpl-tools /usr/local/bin/xrpl-tools /var/lib/xrpl-tools-agent 2>/dev/null && ! id xrpltools-agent 2>/dev/null'
+"$VM" ssh "$NAME" bash -c '! ls -d /opt/xrpl-tools /etc/xrpl-tools /usr/local/bin/xrpl-tools /var/lib/xrpl-tools-agent /var/lib/xrpl-tools-modules 2>/dev/null && ! id xrpltools-agent 2>/dev/null'
 echo; echo "INSTALL TEST PASSED ($REL)"

@@ -7,6 +7,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import { packageKeys } from "../src/registry/package_keys.js";
+import { runModuleRequest } from "../src/modules/updater.js";
+import { appHooks, run } from "../src/modules/updater_hooks.js";
+import { modulesDir } from "../src/modules/store.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WATCH = [path.join(ROOT, "src"), path.join(ROOT, ".env")];
@@ -117,10 +122,32 @@ async function agentTick(force = false) {
   }
 }
 
+// Module installs on localhost: the same code as on a server (scripts/module-updater.js), as your own user.
+let modulesBusy = false;
+async function moduleTick() {
+  if (modulesBusy || stopping || process.env.UPDATES_DIR || !fs.existsSync(path.join(UPDATES, "request", "modules.json"))) return;
+  modulesBusy = true;
+  try {
+    fs.mkdirSync(path.join(UPDATES, "status"), { recursive: true });
+    const own = dotenv.config({ path: path.join(ROOT, ".env"), processEnv: {}, quiet: true }).parsed || {};
+    const s = await runModuleRequest({
+      paths: { modulesDir: modulesDir(), requestFile: path.join(UPDATES, "request", "modules.json"), statusFile: path.join(UPDATES, "status", "modules.json"), loadedFile: path.join(UPDATES, "modules-loaded.json") },
+      keys: packageKeys(process.env.PACKAGE_PUBLIC_KEYS || own.PACKAGE_PUBLIC_KEYS),
+      hooks: appHooks({ app: (args, opts) => run(process.execPath, args, { cwd: ROOT, env: process.env, ...opts }), restart })
+    });
+    if (s) console.log(`[dev] module ${s.id}: ${s.action} ${s.state}. ${s.message}`);
+  } catch (err) {
+    console.error(`[dev] module request failed: ${err.message}`);
+  } finally {
+    modulesBusy = false;
+  }
+}
+
 let last = snapshot();
 setInterval(() => {
   if (restarting || stopping) return;
   agentTick();
+  moduleTick();
   const now = snapshot();
   if (now !== last) {
     last = now;

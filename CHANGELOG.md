@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+- **Modules from the hub**: install, update, step back and remove with a click under Admin → Modules. Every package is signed and checked on your server; a version that doesn't start is replaced by the previous one automatically.
+- **Account Controller**, the first module (free): the tab "Controller" in My Account shows users their reserve, trust lines, offers and settings in plain words, and lets them remove what they don't need to get locked XRP back. Every change is explained by the app and signed in the user's own wallet (Xaman, WalletConnect or passkey wallet).
+- Modules add a tab to **My Account** or, if they are bigger, an entry to the main menu. A tab is loaded when it is opened, so a module with a problem doesn't affect sending and receiving.
 - **XRP price** in RLUSD and the RLUSD supply on the XRP Ledger: on Home, My Account (with the value of your balance) and the admin overview, and as a block for your own pages. Switch it off under Settings → General.
 - **Daily check-in** with the module hub: your installation tells it its address, version and active modules once a day. Never wallets, users or payments. Admin → Check-in shows the exact message and switches it off; servers that are already running see a notice seven days before the first message.
-- For operators: one new database table. New option `--no-checkin` for `install.sh`.
+- Fix: a payment with Xaman or WalletConnect was shown in red after it had succeeded.
+- Fix: when the XRPL node stopped answering right after a passkey payment was sent, the payment was reported as failed although it could still go through. The server now keeps looking until the ledger has the answer, and says so if it isn't known yet.
+- For operators: new database tables. New option `--no-checkin` for `install.sh`. Modules are installed to `/var/lib/xrpl-tools-modules`, which only root can write.
 
 ## v0.4.0 (2026-12-16)
 

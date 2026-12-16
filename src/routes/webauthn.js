@@ -5,17 +5,16 @@
 //  - discoverable credentials (residentKey required) so passkey login works without typing an address;
 //  - a payment intent is marked VALIDATED only after the ledger validated it.
 import { Router } from "express";
-import { decode, verifySignature } from "xrpl";
 import { isoBase64URL, isoUint8Array } from "@simplewebauthn/server/helpers";
 import { getWebAuthnConfig, getWebAuthnServerRuntime, publicVaultConfig } from "../webauthn/config.js";
 import * as store from "../webauthn/store.js";
 import { getOnboarding } from "../services/onboarding.js";
 import { upsertUserAccount } from "../services/accounts.js";
 import { clientIp, consumeRateLimit, sendRateLimited } from "../middleware/security.js";
-import { autofill, submitAndWait } from "../xrpl/client.js";
+import { autofill } from "../xrpl/client.js";
+import { finishIntent, guard, passkeySigner, prepareFailed, startIntent } from "../webauthn/signing.js";
 import { parsePaymentRequest, paymentInScope, checkPayment } from "../xrpl/payment.js";
 import { sendGate, maxPaymentDrops, logPaymentStart, logPaymentUpdate } from "../services/payments.js";
-import { logger } from "../lib/logger.js";
 
 /** Who is registering a passkey: onboarding (proven wallet) or a connected session. */
 async function registrationActor(req, cfg) {
@@ -48,13 +47,6 @@ async function sessionActor(req) {
   return { ok: false, status: 401, code: "SESSION_REQUIRED", error: "connect required" };
 }
 
-function guard(cfg, runtime, res) {
-  if (!cfg.enabled) { res.status(403).json({ ok: false, error: "webauthn disabled", code: "WEBAUTHN_DISABLED" }); return false; }
-  if (!runtime.ok) { res.status(503).json({ ok: false, error: runtime.error, code: "WEBAUTHN_RUNTIME_MISSING" }); return false; }
-  if (!cfg.rpId || !cfg.expectedOrigin) { res.status(503).json({ ok: false, error: "webauthn origin/rp configuration missing", code: "WEBAUTHN_CONFIG_MISSING" }); return false; }
-  return true;
-}
-
 function sanitizeDetails(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
@@ -66,32 +58,6 @@ function sanitizeDetails(raw) {
     else if (v === null) out[k] = null;
   }
   return out;
-}
-
-/** JSON with object keys sorted, so values compare equal whatever order they were stored in. */
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/**
- * Signed tx must equal the intent exactly, plus only the signature fields.
- * The intent comes back from a MySQL JSON column, which reorders object keys (e.g. inside Memos),
- * so values are compared in canonical form.
- */
-export function signedTxMatchesIntent(decoded, expected, sender) {
-  if (!decoded || !expected) return false;
-  if (decoded.Account !== sender || expected.Account !== sender) return false;
-  const ignore = new Set(["SigningPubKey", "TxnSignature"]);
-  const keys = new Set([...Object.keys(decoded), ...Object.keys(expected)]);
-  for (const k of keys) {
-    if (ignore.has(k)) continue;
-    if (canonical(decoded[k]) !== canonical(expected[k])) return false;
-  }
-  return !!decoded.TxnSignature && !!decoded.SigningPubKey;
 }
 
 export function webauthnRouter() {
@@ -225,18 +191,11 @@ export function webauthnRouter() {
     return res.json({ ok: true });
   });
 
-  // Payment signing ---------------
+  // Payment signing (changes a module asks for: services/signing.js) ---------------
   r.post("/webauthn/sign/payment/start", async (req, res) => {
-    const cfg = await getWebAuthnConfig();
-    const runtime = await getWebAuthnServerRuntime();
-    if (!guard(cfg, runtime, res)) return;
-    if (!req.owner?.connected) return res.status(401).json({ ok: false, error: "connect required", code: "SESSION_REQUIRED" });
-    const uid = req.owner.user_account_id;
-    const wallet = req.owner.wallet_address;
-    const limited = await consumeRateLimit("webauthn:sign-start", `u${uid}`, cfg.maxSignAttemptsPerMin, 60);
-    if (!limited.ok) return sendRateLimited(res, limited, "too many passkey signing attempts, please retry shortly");
-    const creds = await store.getActiveCredentials(uid, wallet);
-    if (!creds.length) return res.status(409).json({ ok: false, error: "no active passkey found for this account", code: "NO_ACTIVE_CREDENTIAL" });
+    const signer = await passkeySigner(req, res);
+    if (!signer) return undefined;
+    const { wallet } = signer;
     const parsed = parsePaymentRequest(req.body, wallet, { maxDrops: await maxPaymentDrops() });
     if (parsed.error) return res.status(400).json({ ok: false, error: parsed.error, code: "INVALID_PAYMENT", field: parsed.field });
     const blocked = await sendGate(req.owner);
@@ -253,126 +212,18 @@ export function webauthnRouter() {
       }
       prepared = await autofill(parsed.tx);
     } catch (err) {
-      const notFound = err?.data?.error === "actNotFound" || /actNotFound|Account not found/i.test(String(err?.message));
-      if (notFound) return res.status(409).json({ ok: false, error: "this wallet is not activated yet: send it at least the base reserve first", code: "ACCOUNT_NOT_FOUND" });
-      logger.error({ err: err.message }, "[WEBAUTHN_SIGN] autofill failed");
-      return res.status(502).json({ ok: false, error: "could not prepare the transaction (XRPL node)", code: "TX_PREPARE_FAILED" });
+      return prepareFailed(res, err);
     }
     if (!paymentInScope(prepared, wallet) || !prepared.LastLedgerSequence) {
       return res.status(400).json({ ok: false, error: "unsupported webauthn signing scope", code: "TX_SCOPE_BLOCKED" });
     }
-    const preferred = store.normalizeBase64Url(req.body?.credential_id);
-    const allow = (preferred ? creds.filter((c) => c.credential_id === preferred) : creds);
-    const options = await runtime.generateAuthenticationOptions({
-      rpID: cfg.rpId,
-      allowCredentials: (allow.length ? allow : creds).map((c) => ({ id: c.credential_id, type: "public-key", transports: store.transportsOf(c) })),
-      timeout: cfg.timeoutMs,
-      userVerification: cfg.requireUv ? "required" : "preferred"
-    });
-    const intentUid = store.newIntentUid();
-    const challengeUid = await store.createChallenge({
-      userId: uid,
-      walletAddress: wallet,
-      purpose: "TX_SIGN",
-      challenge: options.challenge,
-      ttlSec: cfg.challengeTtlSec,
-      context: { rp_id: cfg.rpId, expected_origin: cfg.expectedOrigin, user_verification_required: cfg.requireUv, intent_uid: intentUid, tx_type: "Payment", tx_scope: "SEND_PAYMENT", wallet_address: wallet }
-    });
-    await store.createSignIntent({ intentUid, userId: uid, walletAddress: wallet, txType: "Payment", txJson: prepared, challengeUid });
-    await logPaymentStart({ sendUid: intentUid, userId: uid, wallet, provider: "WEBAUTHN", tx: prepared });
-    await store.logWebAuthnAuditEvent({ userId: uid, walletAddress: wallet, event: "SIGN_INTENT_START", status: "SUCCESS", challengeUid, intentUid, details: { tx_type: "Payment", amount_drops: prepared.Amount } });
-    return res.json({ ok: true, intent_uid: intentUid, challenge_uid: challengeUid, options, tx_json: prepared, account: wallet });
+    const intent = await startIntent(signer, { prepared, scope: "SEND_PAYMENT", preferred: req.body?.credential_id, details: { amount_drops: prepared.Amount } });
+    await logPaymentStart({ sendUid: intent.intent_uid, userId: signer.uid, wallet, provider: "WEBAUTHN", tx: prepared });
+    return res.json(intent);
   });
 
-  r.post("/webauthn/sign/payment/finish", async (req, res) => {
-    const cfg = await getWebAuthnConfig();
-    const runtime = await getWebAuthnServerRuntime();
-    if (!guard(cfg, runtime, res)) return;
-    if (!req.owner?.connected) return res.status(401).json({ ok: false, error: "connect required", code: "SESSION_REQUIRED" });
-    const uid = req.owner.user_account_id;
-    const wallet = req.owner.wallet_address;
-    const intentUid = String(req.body?.intent_uid || "").trim();
-    const challengeUid = String(req.body?.challenge_uid || "").trim();
-    const response = req.body?.response;
-    const blob = String(req.body?.signed_tx_blob || "").trim();
-    if (!intentUid || !challengeUid || !response || typeof response !== "object" || !/^[0-9A-Fa-f]{20,20000}$/.test(blob)) {
-      return res.status(400).json({ ok: false, error: "invalid sign intent payload", code: "INVALID_PAYLOAD" });
-    }
-    const limited = await consumeRateLimit("webauthn:sign-finish", `u${uid}`, cfg.maxSignAttemptsPerMin, 60);
-    if (!limited.ok) return sendRateLimited(res, limited, "too many passkey signing attempts, please retry shortly");
-    const intent = await store.getSignIntent(intentUid, uid, wallet);
-    const failIntent = async (code, message, status = 409) => {
-      if (intent && !["VALIDATED", "FAILED", "EXPIRED"].includes(intent.status)) {
-        await store.updateSignIntent(intentUid, { status: "FAILED", error_code: code.slice(0, 64), error_message: String(message).slice(0, 255) }).catch(() => {});
-        await logPaymentUpdate(intentUid, { status: code === "EXPIRED" ? "EXPIRED" : "FAILED", errorCode: code });
-      }
-      await store.logWebAuthnAuditEvent({ userId: uid, walletAddress: wallet, event: "SIGN_INTENT_FINISH_FAILED", status: "FAILED", challengeUid, intentUid, details: { stage: code }, errorMessage: message });
-      return res.status(status).json({ ok: false, error: message, code });
-    };
-    if (!intent || intent.tx_type !== "Payment") return failIntent("INTENT_NOT_FOUND", "sign intent not found", 404);
-    if (intent.status !== "PENDING_AUTH") return failIntent("INTENT_NOT_ACTIVE", "sign intent is not active");
-    if (intent.challenge_uid !== challengeUid) return failIntent("CHALLENGE_MISMATCH", "challenge mismatch");
-    const consumed = await store.consumeChallenge(challengeUid, "TX_SIGN", { userId: uid });
-    if (!consumed.ok) return failIntent(consumed.code, "security challenge expired or already used");
-    if (consumed.context.intent_uid !== intentUid) return failIntent("CHALLENGE_MISMATCH", "challenge mismatch");
-    const credentialId = store.normalizeBase64Url(response.id || response.rawId);
-    const cred = credentialId ? await store.getActiveCredentialById(credentialId) : null;
-    if (!cred || Number(cred.user_id) !== Number(uid) || cred.wallet_address !== wallet) return failIntent("CREDENTIAL_NOT_FOUND", "passkey credential not found");
-    let verification;
-    try {
-      verification = await runtime.verifyAuthenticationResponse({
-        response,
-        expectedChallenge: consumed.context.challenge,
-        expectedOrigin: consumed.context.expected_origin,
-        expectedRPID: consumed.context.rp_id,
-        requireUserVerification: !!consumed.context.user_verification_required,
-        authenticator: {
-          credentialID: cred.credential_id,
-          credentialPublicKey: isoBase64URL.toBuffer(cred.credential_public_key),
-          counter: Number(cred.sign_count || 0),
-          transports: store.transportsOf(cred)
-        }
-      });
-    } catch (err) {
-      return failIntent("ASSERT_VERIFY_FAILED", `passkey verification failed: ${String(err?.message || "").slice(0, 120)}`, 401);
-    }
-    if (!verification?.verified) return failIntent("ASSERT_VERIFY_FAILED", "passkey verification failed", 401);
-    await store.updateCredentialCounter(cred.credential_id, verification.authenticationInfo?.newCounter ?? cred.sign_count);
-    await store.updateSignIntent(intentUid, { status: "AUTH_VERIFIED" });
-    let decoded;
-    try {
-      decoded = decode(blob);
-    } catch (err) {
-      return failIntent("INVALID_SIGNED_BLOB", "invalid signed transaction blob", 400);
-    }
-    let sigOk = false;
-    try { sigOk = verifySignature(blob); } catch {}
-    if (!sigOk || !signedTxMatchesIntent(decoded, intent.tx_json, wallet)) {
-      return failIntent("INTENT_MISMATCH", "signed tx does not match sign intent");
-    }
-    await store.updateSignIntent(intentUid, { status: "SIGNED", signed_tx_blob: blob });
-    let result;
-    try {
-      result = await submitAndWait(blob, { lastLedgerSequence: intent.tx_json.LastLedgerSequence });
-    } catch (err) {
-      logger.error({ err: err.message, intent_uid: intentUid }, "[WEBAUTHN_SIGN] submit failed");
-      return failIntent("SUBMIT_FAILED", "signed transaction submit failed", 502);
-    }
-    if (!result.validated) {
-      const code = result.tx_result || result.engine_result || "SUBMIT_FAILED";
-      return failIntent(String(code).slice(0, 64), `XRPL did not validate the transaction (${result.engine_result}${result.tx_result ? ` / ${result.tx_result}` : ""})`);
-    }
-    if (!result.ok) {
-      await store.updateSignIntent(intentUid, { status: "FAILED", tx_hash: result.hash, error_code: result.tx_result, error_message: "validated with failure result" });
-      await logPaymentUpdate(intentUid, { status: "FAILED", txHash: result.hash, ledgerIndex: result.ledger_index, errorCode: result.tx_result });
-      await store.logWebAuthnAuditEvent({ userId: uid, walletAddress: wallet, event: "SIGN_INTENT_FINISH_FAILED", status: "FAILED", challengeUid, intentUid, details: { tx_hash: result.hash, tx_result: result.tx_result } });
-      return res.status(409).json({ ok: false, error: `transaction failed on ledger (${result.tx_result})`, code: result.tx_result, tx_hash: result.hash });
-    }
-    await store.updateSignIntent(intentUid, { status: "VALIDATED", tx_hash: result.hash, error_code: null, error_message: null });
-    await logPaymentUpdate(intentUid, { status: "VALIDATED", txHash: result.hash, ledgerIndex: result.ledger_index });
-    await store.logWebAuthnAuditEvent({ userId: uid, walletAddress: wallet, event: "SIGN_INTENT_FINISH", status: "SUCCESS", challengeUid, intentUid, details: { tx_hash: result.hash, ledger_index: result.ledger_index, tx_type: "Payment" } });
-    return res.json({ ok: true, provider: "WEBAUTHN", status: "success", txid: result.hash, tx_hash: result.hash, ledger_index: result.ledger_index });
-  });
+  r.post("/webauthn/sign/payment/finish", (req, res) =>
+    finishIntent(req, res, { accepts: (intent) => intent.tx_type === "Payment", onResult: (intentUid, result) => logPaymentUpdate(intentUid, result) }));
 
   return r;
 }

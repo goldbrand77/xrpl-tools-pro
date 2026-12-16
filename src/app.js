@@ -14,6 +14,7 @@ import { getSetting, getSettings } from "./services/settings.js";
 import { connectRouter } from "./routes/connect.js";
 import { webauthnRouter } from "./routes/webauthn.js";
 import { sendRouter } from "./routes/send.js";
+import { signRouter } from "./routes/sign.js";
 import { onboardingRouter, rejectSeedPayloads } from "./routes/onboarding.js";
 import { adminRouter } from "./routes/admin.js";
 import { healthRouter } from "./routes/health.js";
@@ -25,6 +26,7 @@ import { installationFile, CHECK_PATH } from "./registry/checkin.js";
 import { helpRouter } from "./routes/help.js";
 import { contentRouter, pagesRouter, showHome, pagesOnline, MODULE as AGENT_MODULE } from "./routes/pages.js";
 import { isModuleEnabled, moduleStates } from "./modules/builtin.js";
+import { moduleMenu, modulePagesRouter, moduleTabs } from "./modules/installed.js";
 import { adminNav, adminPlace } from "./admin/nav.js";
 import { brandRouter } from "./routes/website.js";
 import { siteLook } from "./site/config.js";
@@ -61,7 +63,7 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", env.trustProxy);
   app.set("view engine", "ejs");
-  app.set("views", path.join(ROOT, "views"));
+  app.set("views", [path.join(ROOT, "views")]); // a list: views of installed modules find our partials through it
 
   app.use(
     helmet({
@@ -129,6 +131,7 @@ export function createApp() {
     res.locals.path = req.path;
     res.locals.appVersion = APP_VERSION;
     res.locals.assetV = ASSET_V;
+    res.locals.moduleMenu = req.method === "GET" ? await moduleMenu(Boolean(req.owner?.connected)).catch(() => []) : [];
     res.locals.adminNav = null;
     if (req.owner?.connected && req.owner.access?.isAdmin) {
       const states = await moduleStates().catch(() => new Map());
@@ -172,6 +175,7 @@ export function createApp() {
   api.use(connectRouter());
   api.use(webauthnRouter());
   api.use(sendRouter());
+  api.use(signRouter());
   api.use(onboardingRouter());
   api.use((req, res) => res.status(404).json({ ok: false, error: "endpoint not found", code: "NOT_FOUND" }));
   api.use((err, req, res, next) => {
@@ -184,6 +188,7 @@ export function createApp() {
 
   app.use("/admin", adminRouter());
   app.use("/help", helpRouter());
+  app.use("/m", modulePagesRouter());
   app.use(publicPagesRouter());
   app.use(pagesRouter());
 
@@ -194,9 +199,9 @@ export function createApp() {
     if (res.locals.look.active && showHome(res)) return;
     res.render("index", { title: "Home", maintenance: await getSetting("app.maintenance_mode").catch(() => false) });
   });
-  app.get("/account", (req, res) => {
+  app.get("/account", async (req, res) => {
     if (!req.owner.connected) return res.redirect(303, "/?connect=1&next=/account");
-    res.render("account", { title: "My Account", access: publicAccess(req.owner.access) });
+    res.render("account", { title: "My Account", access: publicAccess(req.owner.access), moduleTabs: await moduleTabs().catch(() => []) });
   });
   app.get("/wallet", (req, res) => res.redirect(302, "/account")); // until v0.3: an own page
   app.get("/wallet/create", (req, res) => {

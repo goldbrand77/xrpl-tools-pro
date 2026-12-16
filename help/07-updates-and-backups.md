@@ -65,7 +65,7 @@ The version you run is shown in the footer of every page.
 
 ## Backups
 
-Backups are written to `/var/backups/{{cli}}/`. They contain the database, your custom folder **and your secrets** (session and encryption keys). Keep them private, and copy them off the server now and then, for example to your own computer with `scp`.
+Backups are written to `/var/backups/{{cli}}/`. They contain the database, your custom folder, installed modules **and your secrets** (session and encryption keys). Keep them private, and copy them off the server now and then, for example to your own computer with `scp`.
 
 ## Something went wrong
 

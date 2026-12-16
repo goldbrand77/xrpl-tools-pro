@@ -26,7 +26,7 @@
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
   <div class="tabs" role="tablist" aria-label="My Account">
-    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History'], ['security', 'Security']].forEach(function (t, i) { %>
+    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label]; }), [['security', 'Security']]).forEach(function (t, i) { %>
     <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %>><%= t[1] %></button>
     <% }) %>
   </div>
@@ -123,6 +123,10 @@
     </section>
   </div>
 
+  <% moduleTabs.forEach(function (m) { %>
+  <div role="tabpanel" id="panel-<%= m.tab %>" aria-labelledby="tab-<%= m.tab %>" data-module-tab data-base="<%= m.base %>" data-js="<%= m.js %>" data-css="<%= m.css %>" hidden></div>
+  <% }) %>
+
   <div role="tabpanel" id="panel-security" aria-labelledby="tab-security" hidden>
     <div class="cards">
       <div class="card">
@@ -150,4 +154,4 @@
     </section>
   </div>
 </main>
-<%- include('partials/footer', { scripts: [{ src: '/js/tabs.js' }, { src: '/js/account.js', module: true }, { src: '/js/wallet.js', module: true }] }) %>
+<%- include('partials/footer', { scripts: [{ src: '/js/tabs.js' }, { src: '/js/account.js', module: true }, { src: '/js/wallet.js', module: true }].concat(moduleTabs.length ? [{ src: '/js/account_modules.js', module: true }] : []) }) %>

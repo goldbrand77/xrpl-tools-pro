@@ -27,29 +27,34 @@
       <% }) %>
     </div>
     <% } %>
-    <h2 class="section-title">From the registry hub</h2>
-    <p class="muted small">Modules published by the registry hub. Installing these comes in a later release.</p>
+    <% const busy = progress.pending || (progress.running ? progress.last : null);
+       const hubCard = (m) => { %>
+        <div class="card module-card<%= m.state === 'active' ? ' on' : '' %>">
+          <div class="module-head"><%- include('../partials/module_icon', { id: m.id }) %><div><h3><%= m.name %></h3><% if (m.version || m.offer) { %><p class="muted small mono">v<%= m.version || m.offer.version %></p><% } %></div></div>
+          <div class="row">
+            <span class="pill <%= m.pricing.type === 'paid' ? '' : 'free' %>"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
+            <% if (m.state === 'active') { %><span class="badge ok">active</span><% } else if (m.state === 'off') { %><span class="badge">off</span><% } else if (m.state === 'failed') { %><span class="badge bad">not running</span><% } else if (!m.offer) { %><span class="badge">coming soon</span><% } %>
+            <% if (m.action === 'update') { %><span class="badge warn">update <%= m.offer.version %></span><% } %>
+            <% if (busy && busy.id === m.id) { %><span class="badge warn">working</span><% } %>
+          </div>
+          <p class="muted small"><%= m.description %></p>
+          <% if (m.state !== 'none' || m.offer) { %><a class="btn small<%= m.state === 'none' ? ' primary' : '' %>" href="/admin/modules/<%= m.id %>"><%= m.state === 'none' ? 'Install' : 'Manage' %></a><% } %>
+        </div>
+    <% }; %>
+    <% if (installed.length) { %>
+    <h2 class="section-title">Installed</h2>
+    <div class="modules"><% installed.forEach(hubCard) %></div>
+    <% } %>
+    <h2 class="section-title">More modules</h2>
+    <p class="muted small">Published by the module hub. Every module is signed, and this server checks the signature before it installs one.</p>
     <% if (reg.lastError) { %>
       <div class="notice <%= reg.modules.length ? 'warn' : 'bad' %>">
         Could not update the list: <%= reg.lastError %>.<% if (reg.modules.length) { %> Showing the last verified list.<% } %>
       </div>
     <% } %>
-    <% if (!reg.sameUrl) { %><div class="notice warn">The registry URL changed. The list below is from the previous hub until the new one answers.</div><% } %>
-    <% if (!reg.modules.length && !reg.lastError) { %><p class="muted">The hub lists no modules yet.</p><% } %>
-    <div class="modules">
-      <% reg.modules.forEach(function (m) { %>
-        <div class="card">
-          <h3><%= m.name %></h3>
-          <div class="row">
-            <span class="badge <%= m.status === 'available' ? 'ok' : '' %>"><%= m.status === 'coming_soon' ? 'coming soon' : m.status %></span>
-            <span class="pill <%= m.pricing.type === 'paid' ? '' : 'free' %>"><%= m.pricing.type === 'paid' ? (m.pricing.xrp + ' XRP') : 'free' %></span>
-            <% if (m.version) { %><span class="badge mono">v<%= m.version %></span><% } %>
-          </div>
-          <% if (m.description) { %><p class="muted small"><%= m.description %></p><% } %>
-          <% if (m.repo) { %><a class="small" href="<%= m.repo %>" rel="noopener noreferrer" target="_blank">Repository →</a><% } %>
-        </div>
-      <% }) %>
-    </div>
+    <% if (!reg.sameUrl) { %><div class="notice warn">The address of the module hub changed. The list below is from the previous hub until the new one answers.</div><% } %>
+    <% if (!offered.length && !reg.lastError) { %><p class="muted"><%= installed.length ? 'You have all modules the hub offers.' : 'The hub lists no modules yet.' %></p><% } %>
+    <div class="modules"><% offered.forEach(hubCard) %></div>
     <section class="card">
       <dl class="kv small">
         <dt>Registry</dt><dd class="mono"><%= reg.url %></dd>

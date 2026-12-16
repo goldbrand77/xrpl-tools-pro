@@ -10,6 +10,7 @@ import { getSetting } from "../services/settings.js";
 import { adminExists } from "../services/setup.js";
 import { encryptSecret, decryptSecret } from "../lib/crypto.js";
 import { BUILTIN_MODULES, moduleStates } from "../modules/builtin.js";
+import { activeInstalled, installedModules } from "../modules/installed.js";
 import { generateRegistryKeyPair, signDocument } from "./sign.js";
 import { logger } from "../lib/logger.js";
 
@@ -61,6 +62,7 @@ async function hubOrigin() {
 /** The whole message. Everything that is sent is in here. */
 export async function checkinMessage(installation, now = new Date()) {
   const states = await moduleStates();
+  const running = new Set((await activeInstalled()).map((m) => m.id));
   return {
     format: CHECKIN_FORMAT,
     hub: await hubOrigin(),
@@ -70,7 +72,10 @@ export async function checkinMessage(installation, now = new Date()) {
     version: APP_VERSION,
     os: osName(),
     node: process.versions.node,
-    modules: BUILTIN_MODULES.map((m) => ({ id: m.id, version: "", active: Boolean(states.get(m.id)?.enabled) }))
+    modules: [
+      ...BUILTIN_MODULES.map((m) => ({ id: m.id, version: "", active: Boolean(states.get(m.id)?.enabled) })),
+      ...installedModules().map((m) => ({ id: m.id, version: m.version, active: running.has(m.id) }))
+    ]
   };
 }
 

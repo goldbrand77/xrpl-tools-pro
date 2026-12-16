@@ -14,7 +14,7 @@ REQ="$LIB/updates/request/agent.json"
 step() { printf '\n-- %s\n' "$*"; }
 fail() { echo "FAILED: $*" >&2; journalctl -u "$UNIT" -n 20 --no-pager >&2 || true; cat "$BASE/updater/agent.json" >&2 2>/dev/null || true; exit 1; }
 request() { runuser -u "$APP_USER" -- sh -c "printf '%s\n' '$1' > $REQ.tmp && mv $REQ.tmp $REQ"; }
-run_updater() { systemctl start "$SLUG-updater.service"; }
+run_updater() { systemctl reset-failed "$SLUG-updater.service" 2>/dev/null || true; systemctl start "$SLUG-updater.service"; }
 agent_state() { grep -oE '"state":"[a-z]*"' "$BASE/updater/agent.json" | cut -d'"' -f4; }
 
 step "users, groups, folders"

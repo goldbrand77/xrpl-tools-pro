@@ -20,7 +20,7 @@ export async function api(path, { method = "GET", body } = {}) {
   });
   let json = {};
   try { json = await res.json(); } catch {}
-  json.status = res.status;
+  if (typeof json.status !== "string") json.status = res.status; // an answer's own status ("success", "pending") stays
   if (!res.ok && json.ok !== false) json.ok = false;
   return json;
 }

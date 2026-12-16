@@ -18,15 +18,8 @@ import { sendGate, maxPaymentDrops, logPaymentStart, logPaymentUpdate } from "..
 import * as pay from "../xrpl/payment.js";
 import { watchAccount } from "../xrpl/watch.js";
 import * as xaman from "../providers/xaman.js";
-import * as wc from "../providers/walletconnect.js";
-import { getActiveCredentials } from "../webauthn/store.js";
+import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_EXPIRE_MIN, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
 import { logger } from "../lib/logger.js";
-
-const SEND_TTL_SEC = 30 * 60;
-const LEDGER_WINDOW = 300; // LastLedgerSequence = validated + 300 (about 15-20 minutes)
-const XAMAN_EXPIRE_MIN = 10;
-const WC_EXPIRY_SEC = 600;
-const SCAN_EVERY_MS = 4_000;
 
 const xrp = (drops) => String(dropsToXrp(String(drops)));
 const sendKey = (uid) => `send:${uid}`;
@@ -40,32 +33,6 @@ function publicSummary(s) {
     reserve_base_xrp: xrp(s.reserve_base_drops),
     owner_count: s.owner_count
   };
-}
-
-/** How this session signs payments: "XAMAN" | "WALLETCONNECT" | "WEBAUTHN" | null (+ reason). */
-async function sendMethod(owner) {
-  if (owner.provider === "XAMAN") {
-    const cfg = await xaman.xamanConfig();
-    return cfg.enabled && cfg.configured ? { method: "XAMAN" } : { method: null, reason: "Xaman is not available on this instance right now." };
-  }
-  if (owner.provider === "WALLETCONNECT") {
-    const cfg = await wc.wcConfig();
-    if (!cfg.enabled || !cfg.configured) return { method: null, reason: "WalletConnect is not available on this instance right now." };
-    const topic = String(owner.provider_meta?.wc_topic || "");
-    const active = topic ? await wc.topicIsActive(topic) : false;
-    if (active === false) return { method: null, reason: "Your WalletConnect session has ended. Disconnect and connect your wallet again to send.", code: "WC_SESSION_GONE" };
-    return { method: "WALLETCONNECT" };
-  }
-  if (owner.provider === "WEBAUTHN") {
-    const creds = await getActiveCredentials(owner.user_account_id, owner.wallet_address);
-    return creds.length ? { method: "WEBAUTHN" } : { method: null, reason: "No active passkey for this wallet." };
-  }
-  return { method: null, reason: "This login cannot sign payments." };
-}
-
-function explorerTxUrl(network, hash) {
-  const base = pay.EXPLORERS[network] || pay.EXPLORERS.mainnet;
-  return hash ? `${base}/transactions/${hash}` : "";
 }
 
 function badRequest(res, parsed) {
@@ -89,7 +56,7 @@ function parseMarker(raw) {
 /** Final answer for a pending send, persisted in Redis and the payment log. */
 async function finish(row, status, extra = {}) {
   const next = { ...row, status, ...extra, finished_at: Date.now() };
-  await setJson(sendKey(row.uid), next, SEND_TTL_SEC);
+  await setJson(sendKey(row.uid), next, REQUEST_TTL_SEC);
   const logStatus = { success: "VALIDATED", failed: "FAILED", rejected: "REJECTED", expired: "EXPIRED" }[status];
   await logPaymentUpdate(row.uid, { status: logStatus, txHash: extra.tx_hash, ledgerIndex: extra.ledger_index, errorCode: extra.code });
   return next;
@@ -109,7 +76,7 @@ function statusBody(row, network) {
     send_id: row.uid,
     provider: row.provider,
     status: row.status,
-    final: ["success", "failed", "rejected", "expired"].includes(row.status),
+    final: isFinal(row.status),
     message: messages[row.status] || "",
     tx_hash: row.tx_hash || null,
     ledger_index: row.ledger_index ?? null,
@@ -118,62 +85,13 @@ function statusBody(row, network) {
   };
 }
 
-/** Advance a pending send by asking Xaman / the ledger. Returns the (possibly updated) row. */
-async function advance(row) {
-  if (["success", "failed", "rejected", "expired"].includes(row.status)) return row;
-  const expected = row.expected;
-
-  // 1) Learn the hash from the wallet side.
-  if (!row.tx_hash && row.provider === "XAMAN") {
-    const r = await xaman.getPaymentResult(row.xaman_uuid);
-    if (r.state === "pending") {
-      if (r.opened && !row.opened) { row = { ...row, opened: true }; await setJson(sendKey(row.uid), row, SEND_TTL_SEC); }
-    } else if (r.state === "rejected") {
-      return finish(row, "rejected", { code: "USER_DECLINED" });
-    } else if (r.state === "expired") {
-      return finish(row, "expired", { code: "PAYLOAD_EXPIRED" });
-    } else if (r.state === "signed") {
-      if (r.account && r.account !== expected.Account) {
-        return finish(row, "failed", { code: "ACCOUNT_MISMATCH", message: "Xaman signed with a different account than the one you are logged in with." });
-      }
-      if (!/^[0-9A-F]{64}$/.test(r.txid)) return finish(row, "failed", { code: "NO_TXID", message: "Xaman did not return a transaction id." });
-      row = { ...row, status: "submitted", tx_hash: r.txid };
-      await setJson(sendKey(row.uid), row, SEND_TTL_SEC);
-    } else {
-      return finish(row, "failed", { code: r.reason || "XAMAN_INVALID", message: "The Xaman request could not be verified." });
-    }
-  }
-  if (!row.tx_hash && row.provider === "WALLETCONNECT" && row.wc_error) {
-    return finish(row, "rejected", { code: "USER_DECLINED", message: `Your wallet did not sign: ${row.wc_error}` });
-  }
-
-  // 2) Ledger: a known hash is verified directly; a WalletConnect send without hash is searched for.
-  if (row.tx_hash) {
-    const v = await pay.verifyPaymentOnLedger(row.tx_hash, expected);
-    if (v.state === "success") return finish(row, "success", { ledger_index: v.ledger_index });
-    if (v.state === "failed") return finish(row, "failed", { code: v.code, ledger_index: v.ledger_index });
-    if (v.state === "mismatch") return finish(row, "failed", { code: v.code, message: "The signed transaction is not the payment you approved." });
-  } else if (row.provider === "WALLETCONNECT" && Date.now() - (row.last_scan_at || 0) > SCAN_EVERY_MS) {
-    row = { ...row, last_scan_at: Date.now() };
-    await setJson(sendKey(row.uid), row, SEND_TTL_SEC);
-    const found = await pay.findMatchingPayment(expected, row.start_ledger);
-    if (found.state === "success") return finish(row, "success", { tx_hash: found.hash, ledger_index: found.ledger_index });
-    if (found.state === "failed") return finish(row, "failed", { tx_hash: found.hash, code: found.code, ledger_index: found.ledger_index });
-  }
-
-  // 3) Expiry: past LastLedgerSequence nothing can validate any more.
-  if (row.status !== "pending" || Date.now() - row.created_at > 60_000) {
-    const current = await pay.validatedLedgerIndex().catch(() => null);
-    if (current && current > expected.LastLedgerSequence) {
-      if (row.provider === "WALLETCONNECT" && !row.tx_hash) {
-        const found = await pay.findMatchingPayment(expected, row.start_ledger);
-        if (found.state === "success") return finish(row, "success", { tx_hash: found.hash, ledger_index: found.ledger_index });
-      }
-      return finish(row, "expired", { code: "LEDGER_EXPIRED" });
-    }
-  }
-  return row;
-}
+const advance = (row) => advanceRequest(row, {
+  save: (r) => setJson(sendKey(r.uid), r, REQUEST_TTL_SEC),
+  finish,
+  verify: pay.verifyPaymentOnLedger,
+  find: pay.findMatchingPayment,
+  mismatch: "The signed transaction is not the payment you approved."
+});
 
 export function sendRouter() {
   const r = Router();
@@ -185,7 +103,7 @@ export function sendRouter() {
     const network = await getSetting("xrpl.network");
     const enabled = await getSetting("payments.send_enabled");
     const maintenance = !owner.access?.isAdmin && (await getSetting("app.maintenance_mode"));
-    const m = await sendMethod(owner);
+    const m = await signMethod(owner);
     let summary;
     try {
       summary = await pay.accountSummary(owner.wallet_address);
@@ -278,7 +196,7 @@ export function sendRouter() {
 
   r.post("/send/start", requireSession, async (req, res) => {
     const owner = req.owner;
-    const m = await sendMethod(owner);
+    const m = await signMethod(owner);
     if (m.method === "WEBAUTHN") {
       return res.status(409).json({ ok: false, error: "passkey wallets sign in this browser", code: "USE_PASSKEY_SIGNER" });
     }
@@ -317,7 +235,7 @@ export function sendRouter() {
     if (m.method === "XAMAN") {
       let out;
       try {
-        out = await xaman.createPayment(tx, {
+        out = await xaman.createTransaction(tx, {
           expireMinutes: XAMAN_EXPIRE_MIN,
           instruction: `Send ${xrp(tx.Amount)} XRP from ${appName}`,
           returnUrl: `${getEnv().publicUrl}/wallet`
@@ -327,27 +245,13 @@ export function sendRouter() {
         return res.status(502).json({ ok: false, error: "Xaman request could not be created", code: "XAMAN_START_FAILED" });
       }
       if (!out) return res.status(503).json({ ok: false, error: "Xaman unavailable", code: "XAMAN_UNAVAILABLE" });
-      await setJson(sendKey(uid), { ...row, xaman_uuid: out.uuid }, SEND_TTL_SEC);
+      await setJson(sendKey(uid), { ...row, xaman_uuid: out.uuid }, REQUEST_TTL_SEC);
       await logPaymentStart({ sendUid: uid, userId: owner.user_account_id, wallet: owner.wallet_address, provider: "XAMAN", tx });
       return res.json({ ok: true, send_id: uid, provider: "XAMAN", qr: out.qr, open_url: out.open_url, payment: { destination: tx.Destination, amount_xrp: xrp(tx.Amount), destination_tag: tx.DestinationTag ?? null, network } });
     }
 
-    // WalletConnect: the request promise lives in this process; its outcome is written to Redis.
-    const topic = String(owner.provider_meta?.wc_topic || "");
-    const chainId = await wc.sessionChain(topic, String(owner.provider_meta?.wc_chainId || ""));
-    await setJson(sendKey(uid), row, SEND_TTL_SEC);
     await logPaymentStart({ sendUid: uid, userId: owner.user_account_id, wallet: owner.wallet_address, provider: "WALLETCONNECT", tx });
-    wc.requestSignAndSubmit({ topic, chainId, tx, expirySec: WC_EXPIRY_SEC })
-      .then(async (hash) => {
-        const prev = (await getJson(sendKey(uid))) || row;
-        if (prev.status !== "pending") return;
-        await setJson(sendKey(uid), hash ? { ...prev, status: "submitted", tx_hash: hash } : { ...prev, status: "submitted" }, SEND_TTL_SEC);
-      })
-      .catch(async (err) => {
-        const prev = (await getJson(sendKey(uid))) || row;
-        if (prev.status !== "pending") return;
-        await setJson(sendKey(uid), { ...prev, wc_error: String(err?.message || "declined or timed out").slice(0, 160) }, SEND_TTL_SEC);
-      });
+    await askWalletConnect({ owner, tx, row, load: () => getJson(sendKey(uid)), save: (r) => setJson(sendKey(uid), r, REQUEST_TTL_SEC) });
     return res.json({ ok: true, send_id: uid, provider: "WALLETCONNECT", payment: { destination: tx.Destination, amount_xrp: xrp(tx.Amount), destination_tag: tx.DestinationTag ?? null, network } });
   });
 

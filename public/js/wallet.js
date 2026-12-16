@@ -46,7 +46,7 @@ async function loadSummary() {
   $("w-available").textContent = res.available_xrp;
   $("w-reserve").textContent = res.reserve_xrp;
   $("w-reserve-help").textContent = res.owner_count
-    ? `Base ${res.reserve_base_xrp} XRP plus ${res.owner_count} ledger object(s). Locked while the account exists.`
+    ? `${res.reserve_base_xrp} XRP for the account itself, the rest for ${res.owner_count} ${res.owner_count === 1 ? "thing" : "things"} it stores, such as trust lines and offers.`
     : "Locked by the XRP Ledger while the account exists.";
   $("w-base-reserve").textContent = res.reserve_base_xrp;
   show("w-unfunded", !res.activated);
@@ -158,6 +158,7 @@ async function sendWithPasskey() {
       onStatus: (t) => setStatus("send-status", t)
     });
     $("r-pin").value = "";
+    if (result.status === "submitted") return done({ status: "submitted", message: result.message, tx_hash: result.tx_hash, explorer_url: explorerUrl(result.tx_hash) });
     done({ status: "success", message: `Validated in ledger ${result.ledger_index}.`, tx_hash: result.tx_hash, explorer_url: explorerUrl(result.tx_hash) });
   } catch (err) {
     setStatus("send-status", passkeyErrorMessage(err, "Payment failed."), "bad");
@@ -224,15 +225,15 @@ function done(res) {
   show("send-review", false);
   show("send-progress", true);
   show("p-new", true);
-  const kind = res.status === "success" ? "ok" : "bad";
+  const sent = res.status === "success" || res.status === "submitted"; // submitted: signed, the ledger has not answered yet
   const node = $("send-status");
-  node.className = `status ${kind}`;
+  node.className = `status ${res.status === "success" ? "ok" : sent ? "warn" : "bad"}`;
   node.replaceChildren(res.status === "success" ? `Sent. ${res.message}` : res.message || "Payment failed.");
   const url = res.explorer_url || explorerUrl(res.tx_hash);
   if (url) {
     node.append(" ", el("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: "View transaction" }));
   }
-  if (res.status === "success") {
+  if (sent) {
     $("send-dest").value = "";
     $("send-amount").value = "";
     $("send-tag").value = "";
@@ -327,6 +328,7 @@ async function refreshLive() {
   const known = new Set(latest.map((e) => e.hash));
   const before = summary?.balance_xrp;
   await Promise.all([loadSummary(), loadHistory(true)]);
+  document.dispatchEvent(new Event("account:updated")); // for the tabs of modules
   if (before !== undefined && summary?.balance_xrp !== before) {
     const card = $("balance-card");
     card.classList.remove("changed");
@@ -370,6 +372,7 @@ function stopLive() {
   $("w-live").hidden = true;
 }
 
+document.addEventListener("account:changed", changed); // something was signed on this page
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return stopLive();
   startLive();

@@ -23,6 +23,17 @@ const xrpl = await import("./xrpl/client.js");
 const { purgeExpiredSessions } = await import("./services/session.js");
 const { purgeOldData } = await import("./services/retention.js");
 const { shutdownWalletConnect } = await import("./providers/walletconnect.js");
+const { blameModule, loadInstalledModules, reportLoaded } = await import("./modules/installed.js");
+
+// An error nobody caught ends the app (systemd starts it again), except when it comes from an installed module: then
+// only that module stops.
+for (const event of ["uncaughtException", "unhandledRejection"]) {
+  process.on(event, (err) => {
+    if (blameModule(err)) return;
+    logger.fatal({ err: err?.message, stack: err?.stack }, `[APP] ${event}`);
+    process.exit(1);
+  });
+}
 
 try {
   await pingMysql();
@@ -45,8 +56,12 @@ try {
 // The node may be temporarily down: keep booting, the client retries in the background.
 xrpl.connect().catch((err) => logger.warn({ err: err.message }, "XRPL node not reachable at boot, retrying in background"));
 
+await loadInstalledModules();
 const app = createApp();
-const onListen = () => logger.info({ port: env.port, host: env.bindHost || "*", public_url: env.publicUrl }, "XRPL TOOLS root stack listening");
+const onListen = () => {
+  logger.info({ port: env.port, host: env.bindHost || "*", public_url: env.publicUrl }, "XRPL TOOLS root stack listening");
+  reportLoaded();
+};
 const server = env.bindHost ? app.listen(env.port, env.bindHost, onListen) : app.listen(env.port, onListen);
 
 // Release checks and automatic updates (R-402/R-404). Only where the root updater exists (installed

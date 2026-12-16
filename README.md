@@ -31,7 +31,7 @@ A self-hosted web platform for the XRP Ledger community. Run it on your own serv
   - Security fixes install automatically by default.
   - Every release is checked against a signed release list and its exact git commit before anything runs.
   - Each update makes a backup first, checks the new release's health, and rolls back automatically if it fails.
-- **Module registry:** a hub publishes a signed list of modules (airdrops, NFT tools, DEX tools and more are planned).
+- **Modules:** install, update and remove signed modules from the admin panel. The first one is Account Controller; airdrops, NFT tools and DEX tools are planned.
 - **Help wiki:** the built-in help at `/help` explains every feature to users and admins.
 
 ## Install

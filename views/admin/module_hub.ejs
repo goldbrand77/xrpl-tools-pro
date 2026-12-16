@@ -1,0 +1,99 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<% const busy = progress.pending || (progress.running ? progress.last : null);
+   const mine = busy && busy.id === mod.id;
+   const last = !busy && progress.last && progress.last.id === mod.id ? progress.last : null;
+   const WORDS = { install: 'Installing', back: 'Going back', uninstall: 'Removing' };
+   const stuck = onServer && (!updaterSeen || Date.now() - new Date(updaterSeen).getTime() > 5 * 60 * 1000); %>
+<main class="wrap admin-layout">
+  <%- include('_side') %>
+  <div id="module-page" data-busy="<%= busy ? '1' : '0' %>" data-progress="/admin/modules/<%= mod.id %>/progress.json">
+    <p class="small"><a href="/admin/modules">← Modules</a></p>
+    <div class="row"><%- include('../partials/module_icon', { id: mod.id }) %><h1><%= mod.name %></h1>
+      <span class="pill <%= mod.pricing.type === 'paid' ? '' : 'free' %>"><%= mod.pricing.type === 'paid' ? mod.pricing.xrp + ' XRP' : 'free' %></span>
+      <% if (mod.state === 'active') { %><span class="badge ok">active</span><% } else if (mod.state === 'off') { %><span class="badge">off</span><% } else if (mod.state === 'failed') { %><span class="badge bad">not running</span><% } else { %><span class="badge">not installed</span><% } %></div>
+    <p class="lead module-lead"><%= mod.description %></p>
+
+    <% if (note) { %><div class="notice <%= note[0] %>"><%= note[1] %></div><% } %>
+    <% if (stuck) { %><div class="notice warn">The server updater is not running, so modules can't be installed from here. On the server run <span class="mono">sudo <%= cli %> update</span> once: it installs the updater.</div><% } %>
+    <% if (mine) { %><div class="notice warn" role="status"><strong><%= WORDS[busy.action] || 'Working' %>.</strong> <%= progress.running ? progress.last.message : 'The server starts this within a minute.' %> The site restarts for a few seconds. This page updates by itself.</div>
+    <% } else if (busy) { %><div class="notice warn" role="status">Another module is being installed or removed. This page updates by itself when that is done.</div><% } %>
+    <% if (last) { %><div class="notice <%= last.state === 'success' ? 'ok' : 'bad' %>"><%= last.message %></div><% } %>
+    <% if (mod.state === 'failed' && !mine) { %><div class="notice bad">The module is installed but not running: <%= mod.error %>. The rest of the site is not affected.</div><% } %>
+
+    <% if (mod.action) { %>
+    <section class="card">
+      <h2><%= mod.action === 'install' ? 'Install version ' : 'Update to version ' %><%= mod.offer.version %></h2>
+      <% if (mod.offer.notes) { %><p class="module-notes"><%= mod.offer.notes %></p><% } %>
+      <% if (permissions.length) { %>
+      <h3>What this module may do</h3>
+      <ul class="safety-list"><% permissions.forEach(function (p) { %><li><%= p %></li><% }) %></ul>
+      <p class="muted small">Every change is signed by the user in their own wallet. Modules can't ask for payments, keys or the deletion of an account.</p>
+      <% } else { %><p class="muted small">This module never asks users to sign anything.</p><% } %>
+      <form method="post" action="/admin/modules/<%= mod.id %>/install">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="version" value="<%= mod.offer.version %>">
+        <label class="check"><input type="checkbox" name="confirm" value="yes"> I have read this and want to <%= mod.action %> the module.</label>
+        <p><button class="btn primary" type="submit"<%= busy ? ' disabled' : '' %>><%= mod.action === 'install' ? 'Install' : 'Update' %></button></p>
+      </form>
+      <p class="muted small">The server checks the signature first. If the new version doesn't start, <%= mod.version ? 'version ' + mod.version + ' comes back' : 'it is removed again' %> automatically.</p>
+    </section>
+    <% } else if (mod.why) { %><div class="notice warn"><%= mod.offer ? 'Version ' + mod.offer.version + ' is available. ' : '' %><%= mod.why %></div><% } %>
+
+    <% if (mod.state === 'active' && mod.manifest.nav) { %><p><a class="btn" href="/m/<%= mod.id %>/">Open <%= mod.name %></a></p><% } %>
+
+    <% if (mod.manifest && mod.manifest.settings.length) { %>
+    <section class="card">
+      <h2>Settings</h2>
+      <form method="post" action="/admin/modules/<%= mod.id %>/settings">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% mod.manifest.settings.forEach(function (f) { const v = values[f.key]; %>
+        <div class="field">
+          <% if (f.type === 'bool') { %><label class="check"><input type="checkbox" name="<%= f.key %>" value="1"<%= v === true || v === '1' ? ' checked' : '' %>> <%= f.label %></label>
+          <% } else { %><label for="ms-<%= f.key %>"><%= f.label %></label><input type="text" id="ms-<%= f.key %>" name="<%= f.key %>" value="<%= v %>"<%- f.type === 'int' ? ' inputmode="numeric"' : '' %>><% } %>
+          <% if (f.help) { %><div class="help"><%= f.help %></div><% } %>
+          <% if (errors[f.key]) { %><div class="err"><%= errors[f.key] %></div><% } %>
+        </div>
+        <% }) %>
+        <button class="btn primary" type="submit">Save</button>
+      </form>
+    </section>
+    <% } %>
+
+    <% if (mod.state !== 'none') { %>
+    <section class="card">
+      <h2>On this server</h2>
+      <dl class="kv small">
+        <dt>Version</dt><dd class="mono"><%= mod.version %></dd>
+        <% if (mod.previous) { %><dt>Earlier version</dt><dd class="mono"><%= mod.previous %></dd><% } %>
+        <% if (mod.manifest && mod.manifest.nav) { %><dt>Where it is</dt><dd class="words"><%= mod.manifest.nav.place === 'account' ? 'My Account, tab' : 'Main menu,' %> “<%= mod.manifest.nav.label %>”</dd><% } %>
+        <% if (!mod.action && permissions.length) { %><dt>May do</dt><dd class="words"><%= permissions.join('. ') %>.</dd><% } %>
+      </dl>
+      <div class="row module-actions">
+        <% if (mod.state !== 'failed') { %>
+        <form method="post" action="/admin/modules/<%= mod.id %>/<%= mod.state === 'active' ? 'off' : 'on' %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn<%= mod.state === 'active' ? '' : ' primary' %>" type="submit"><%= mod.state === 'active' ? 'Switch off' : 'Switch on' %></button>
+        </form>
+        <% } %>
+        <% if (mod.previous) { %>
+        <form method="post" action="/admin/modules/<%= mod.id %>/back" data-confirm="Go back to version <%= mod.previous %>? Data the module has stored stays as it is.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn" type="submit"<%= busy ? ' disabled' : '' %>>Go back to <%= mod.previous %></button>
+        </form>
+        <% } %>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Remove</h2>
+      <p class="muted small">The module's pages disappear. What it stored is kept and comes back when you install it again, unless you delete it here.</p>
+      <form method="post" action="/admin/modules/<%= mod.id %>/uninstall" data-confirm="Remove <%= mod.name %>?">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="check"><input type="checkbox" name="wipe" value="yes" data-confirm="Remove <%= mod.name %> and delete everything it stored? This can't be undone."> Also delete its data and settings</label>
+        <p><button class="btn danger" type="submit"<%= busy ? ' disabled' : '' %>>Remove</button></p>
+      </form>
+    </section>
+    <% } %>
+  </div>
+</main>
+<%- include('../partials/footer', { scripts: [{ src: '/js/confirm.js' }, { src: '/js/admin_module.js', module: true }] }) %>

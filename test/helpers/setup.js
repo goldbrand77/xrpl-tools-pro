@@ -8,7 +8,7 @@ export const adminWallet = xrpl.Wallet.fromSeed("sEdTM1uX8pu2do5XvTnutH6HsouMaM2
 Object.assign(process.env, {
   ENV_FILE: "/dev/null", // never read the developer's .env in tests
   NODE_ENV: "test",
-  LOG_LEVEL: "silent",
+  LOG_LEVEL: process.env.TEST_LOG || "silent",
   PORT: "5890",
   PUBLIC_URL: "http://localhost:5890",
   MYSQL_HOST: process.env.TEST_MYSQL_HOST || "127.0.0.1",
@@ -20,7 +20,8 @@ Object.assign(process.env, {
   REDIS_PREFIX: "xttest:",
   SESSION_SECRET: "test-session-secret-0123456789abcdef-0123456789",
   SETTINGS_ENC_KEY: crypto.createHash("sha256").update("test-key").digest("hex"),
-  ADMIN_WALLETS: adminWallet.classicAddress
+  ADMIN_WALLETS: adminWallet.classicAddress,
+  MODULES_DIR: "/nonexistent/modules" // never load the modules of the developer
 });
 for (const k of Object.keys(process.env)) {
   if (/^(XAMAN|WALLETCONNECT|XRPL_NODE|XRPL_NETWORK|WEBAUTHN|APP_|REGISTRY_|HUB_|PRICE_|REPOSITORIES_DIR|PAYMENTS_|RELEASES_FILE|UPDATES_|UPDATER_|XT_CLI)/.test(k)) delete process.env[k];

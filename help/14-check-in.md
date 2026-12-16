@@ -16,7 +16,7 @@ You can switch it off at any time. Your site keeps working.
 | Address of your site | `https://tools.example.com` |
 | Version of the software | `0.5.0` |
 | Operating system and Node.js version | `Ubuntu 24.04`, `24.1.0` |
-| Modules and whether they are active | `website-builder: active` |
+| Modules, their version and whether they are active | `account-controller 1.0.0: active` |
 | Time of the message | |
 
 The hub also sees the IP address of your server, as with every connection on the internet.

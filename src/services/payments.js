@@ -33,12 +33,13 @@ export async function logPaymentStart({ sendUid, userId, wallet, provider, tx })
   }
 }
 
+/** status "SUBMITTED": signed and handed over, the ledger has not answered yet. It stays PENDING in the log. */
 export async function logPaymentUpdate(sendUid, { status, txHash, ledgerIndex, errorCode } = {}) {
   try {
     await query(
       `UPDATE payment_log SET status = ?, tx_hash = COALESCE(?, tx_hash), ledger_index = COALESCE(?, ledger_index), error_code = ?
         WHERE send_uid = ? AND status NOT IN ('VALIDATED', 'FAILED', 'REJECTED', 'EXPIRED')`,
-      [status, txHash || null, ledgerIndex ?? null, errorCode ? String(errorCode).slice(0, 64) : null, sendUid]
+      [status === "SUBMITTED" ? "PENDING" : status, txHash || null, ledgerIndex ?? null, errorCode ? String(errorCode).slice(0, 64) : null, sendUid]
     );
   } catch (err) {
     logger.warn({ err: err.message }, "[PAYMENTS] log update failed");

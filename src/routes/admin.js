@@ -15,7 +15,7 @@ import { query } from "../db/mysql.js";
 import { listAdmins, addAdmin, removeAdmin } from "../services/setup.js";
 import { getModules } from "../registry/client.js";
 import { hubIdentity } from "../registry/hub.js";
-import { updateStatus, requestUpdate, cancelUpdateRequest, readUpdateRequest } from "../registry/updates.js";
+import { updateStatus, requestUpdate, cancelUpdateRequest, readUpdateRequest, updaterLastSeen } from "../registry/updates.js";
 import { API_UPSTREAM } from "../agent/gateway.js";
 import { logger } from "../lib/logger.js";
 import { cliName } from "../help/wiki.js";
@@ -26,7 +26,11 @@ import { adminIndex } from "../admin/nav.js";
 import { wipeDraft } from "../agent/client.js";
 import { deleteVersions } from "../agent/site.js";
 import { deleteSite } from "../site/config.js";
-import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
+import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setInstalledEnabled, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
+import { installedModules, moduleSettings, saveModuleSettings } from "../modules/installed.js";
+import { moduleProgress, moduleView, requestModule } from "../modules/requests.js";
+import { MODULE_ID_RE } from "../modules/package.js";
+import { PERMISSIONS } from "../xrpl/actions.js";
 import { builderRouter } from "./builder.js";
 import { chatgptRouter } from "./chatgpt.js";
 import { checkinRouter } from "./checkin.js";
@@ -226,7 +230,84 @@ export function adminRouter() {
     const reg = await getModules();
     // A hub may list a built-in module too: show it once, as the built-in entry.
     reg.modules = reg.modules.filter((m) => !builtinModule(m.id));
-    res.render("admin/modules", { title: "Modules", reg, hub: hubIdentity(), builtin, msg: String(req.query.msg || "") });
+    const ids = [...new Set([...installedModules().map((m) => m.id), ...reg.modules.map((m) => m.id)])];
+    const views = ids.map((id) => moduleView(id, reg.modules.find((m) => m.id === id), states)).filter(Boolean);
+    res.render("admin/modules", {
+      title: "Modules", reg, hub: hubIdentity(), builtin, progress: moduleProgress(),
+      installed: views.filter((m) => m.state !== "none"),
+      offered: views.filter((m) => m.state === "none")
+    });
+  });
+
+  // Modules from the hub: install, update, step back, remove, switch off, settings. The root updater does the work.
+  const hubModule = async (id) => {
+    if (builtinModule(id) || !MODULE_ID_RE.test(id)) return null;
+    return moduleView(id, (await getModules()).modules.find((m) => m.id === id), await moduleStates());
+  };
+  const MODULE_MESSAGES = {
+    saved: ["ok", "Settings saved."],
+    busy: ["bad", "Another module is being installed or removed. Wait until that is done."],
+    confirm: ["bad", "Please confirm that you have read what the module may do."],
+    offer: ["bad", "That version is not on offer any more. Reload the list and try again."],
+    failed: ["bad", "The request could not be written. See the server log."]
+  };
+  const renderHubModule = async (req, res, mod, { errors = {}, values = null, status = 200 } = {}) =>
+    res.status(status).render("admin/module_hub", {
+      title: mod.name, mod, errors,
+      values: values || (mod.manifest ? await moduleSettings(mod.manifest) : {}),
+      permissions: mod.permissions.map((p) => PERMISSIONS[p] || p),
+      progress: moduleProgress(),
+      updaterSeen: updaterLastSeen(),
+      onServer: Boolean(process.env.UPDATES_DIR),
+      cli: cliName(),
+      note: MODULE_MESSAGES[String(req.query.msg || "")] || null
+    });
+
+  r.get("/modules/:id/progress.json", async (req, res) => {
+    const p = moduleProgress();
+    res.set("Cache-Control", "no-store").json({ busy: Boolean(p.pending || p.running) });
+  });
+  r.get("/modules/:id", async (req, res, next) => {
+    const mod = await hubModule(req.params.id);
+    return mod ? renderHubModule(req, res, mod) : next();
+  });
+  r.post("/modules/:id/:action", async (req, res, next) => {
+    const { action } = req.params;
+    if (!["install", "back", "uninstall", "on", "off", "settings"].includes(action)) return next();
+    const mod = await hubModule(req.params.id);
+    if (!mod) return next();
+    const actor = req.owner.wallet_address;
+    const go = (msg = "") => res.redirect(303, `/admin/modules/${mod.id}${msg ? `?msg=${msg}` : ""}`);
+    const log = (what, detail = mod.id) => recordAdminAction(actor, what, clientIp(req), detail).catch(() => {});
+    const ask = async (what, request) => {
+      try {
+        if (!requestModule({ id: mod.id, ...request }, actor)) return go("busy");
+      } catch (err) {
+        logger.error({ err: err.message }, "[MODULES] request failed");
+        return go("failed");
+      }
+      await log(what, request.version ? `${mod.id} ${request.version}` : mod.id);
+      return go();
+    };
+    if (action === "install") {
+      if (!mod.action || String(req.body?.version) !== mod.offer.version) return go("offer");
+      if (req.body?.confirm !== "yes") return go("confirm");
+      if (mod.state === "none") await setInstalledEnabled(mod.id, true, actor);
+      return ask(mod.action === "update" ? "MODULE_UPDATE" : "MODULE_INSTALL", { action: "install", version: mod.offer.version });
+    }
+    if (mod.state === "none") return go();
+    if (action === "back") return mod.previous ? ask("MODULE_BACK", { action: "back" }) : go();
+    if (action === "uninstall") return ask(req.body?.wipe === "yes" ? "MODULE_DELETE_DATA" : "MODULE_UNINSTALL", { action: "uninstall", wipe: req.body?.wipe === "yes" });
+    if (action === "settings") {
+      if (!mod.manifest) return go();
+      const out = await saveModuleSettings(mod.manifest, req.body, actor);
+      if (!out.ok) return renderHubModule(req, res, mod, { errors: out.errors, values: req.body, status: 400 });
+      await log("MODULE_SETTINGS");
+      return go("saved");
+    }
+    await setInstalledEnabled(mod.id, action === "on", actor);
+    await log(action === "on" ? "MODULE_ENABLE" : "MODULE_DISABLE");
+    return go();
   });
 
   // Built-in modules: details, activate, deactivate (Sprint 4).
@@ -377,13 +458,14 @@ export function adminRouter() {
   });
 
   r.get("/audit", async (req, res) => {
-    const [adminRows, webauthnRows, onboardingRows, paymentRows] = await Promise.all([
+    const [adminRows, webauthnRows, onboardingRows, paymentRows, signRows] = await Promise.all([
       listAdminAudit({ limit: 200 }),
       query("SELECT id, user_id, wallet_address, event, status, error_message, created_at FROM webauthn_audit_log ORDER BY id DESC LIMIT 100"),
       query("SELECT id, user_id, event, status, error_message, created_at FROM onboarding_audit_log ORDER BY id DESC LIMIT 100"),
-      query("SELECT id, wallet_address, provider, destination, amount_drops, destination_tag, status, tx_hash, error_code, created_at FROM payment_log ORDER BY id DESC LIMIT 100")
+      query("SELECT id, wallet_address, provider, destination, amount_drops, destination_tag, status, tx_hash, error_code, created_at FROM payment_log ORDER BY id DESC LIMIT 100"),
+      query("SELECT wallet_address, module_id, provider, title, status, tx_hash, error_code, created_at FROM sign_log ORDER BY id DESC LIMIT 100")
     ]);
-    res.render("admin/audit", { title: "Audit log", adminRows, webauthnRows, onboardingRows, paymentRows });
+    res.render("admin/audit", { title: "Audit log", adminRows, webauthnRows, onboardingRows, paymentRows, signRows });
   });
 
   r.use((err, req, res, next) => {

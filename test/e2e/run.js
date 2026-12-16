@@ -263,7 +263,8 @@ async function main() {
     const before = await A.page.$eval("#w-balance", (x) => x.textContent);
     await A.page.evaluate(() => { window.notReloaded = true; });
     check(await fund(admin.classicAddress), "faucet sends more XRP");
-    await A.page.waitForFunction((b) => document.getElementById("w-balance").textContent !== b, { timeout: 45000 }, before).catch(() => {});
+    // The balance may still change because of the payment just sent: wait for the incoming one.
+    await A.page.waitForFunction((b) => document.getElementById("w-balance").textContent !== b && /^Received /.test(document.getElementById("w-received").textContent), { timeout: 45000 }, before).catch(() => {});
     const now = await A.page.evaluate(() => ({ balance: document.getElementById("w-balance").textContent, note: document.getElementById("w-received").textContent, same: window.notReloaded === true }));
     check(now.same && now.balance !== before && /^Received \+/.test(now.note), `balance changed by itself: ${before} -> ${now.balance} (${now.note})`);
     await shot(A.page, "08-live-balance");

@@ -11,6 +11,7 @@
   <link rel="icon" href="/assets/logo/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/assets/logo/icon-180.png"><% } %>
   <link rel="stylesheet" href="/css/app.css?v=<%= locals.assetV || '' %>">
-  <% if (locals.look && look.active) { %><link rel="stylesheet" href="/theme.css?v=<%= look.version %>"><% } %>
+  <% if (typeof styles !== 'undefined') { styles.forEach(function (s) { %><link rel="stylesheet" href="<%= s %>?v=<%= locals.assetV || '' %>">
+  <% }) } %><% if (locals.look && look.active) { %><link rel="stylesheet" href="/theme.css?v=<%= look.version %>"><% } %>
 </head>
 <body>

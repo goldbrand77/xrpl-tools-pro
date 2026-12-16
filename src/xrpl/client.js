@@ -1,7 +1,7 @@
 // One persistent XRPL connection: primary node, fallback node, automatic failover and
 // periodic return to primary. Node URLs come from the admin settings (xrpl.node_*).
 // IPv4 is preferred process-wide (see src/server.js): some nodes behind a CDN answer 503 over IPv6.
-import { Client } from "xrpl";
+import { Client, hashes } from "xrpl";
 import { getSetting, onSettingsChange } from "../services/settings.js";
 import { logger } from "../lib/logger.js";
 
@@ -205,41 +205,54 @@ export async function testNode(url, timeout = 8000) {
 
 /**
  * Submit a signed blob and wait until it is validated or can no longer be included.
- * Returns { ok, engine_result, validated, tx_result, hash, ledger_index }.
+ * A node that times out or drops the connection says nothing about the transaction, so the search goes on (over the
+ * fallback node if needed) until the ledger itself has the answer. The same blob can be sent twice without harm.
+ * Returns { ok, engine_result, validated, tx_result, hash, ledger_index }; unknown: true when no answer was found in time.
  */
-export async function submitAndWait(txBlob, { lastLedgerSequence, timeoutMs = 60_000, pollMs = 1_000 } = {}) {
-  const client = await getClient();
-  const submit = await client.request({ command: "submit", tx_blob: txBlob });
-  const r = submit.result || {};
-  const engine = String(r.engine_result || "");
-  const hash = r.tx_json?.hash || "";
-  // tesSUCCESS / terQUEUED may validate; tec* validates with a failure result (fee claimed).
-  // tef*, tem*, tel* and other ter* are final for this blob.
-  const mayValidate = engine === "tesSUCCESS" || engine === "terQUEUED" || engine.startsWith("tec");
-  if (!mayValidate) {
-    return { ok: false, engine_result: engine, engine_result_message: r.engine_result_message || "", hash, validated: false };
-  }
+export async function submitAndWait(txBlob, { lastLedgerSequence, timeoutMs = 300_000, pollMs = 1_000, rpc = request } = {}) {
+  const hash = hashes.hashSignedTx(txBlob);
   const deadline = Date.now() + timeoutMs;
+  const pause = () => new Promise((res) => setTimeout(res, pollMs));
+  let engine = "";
+  let message = "";
+  let unsure = false; // a submit without an answer may have arrived all the same
+  let tries = 0;
+  let past = 0; // "not found" answers after the last possible ledger
   while (Date.now() < deadline) {
-    await new Promise((res) => setTimeout(res, pollMs));
+    if (!engine && tries < 5) {
+      tries += 1;
+      try {
+        const r = (await rpc({ command: "submit", tx_blob: txBlob })).result || {};
+        engine = String(r.engine_result || "");
+        message = r.engine_result_message || "";
+      } catch (err) {
+        unsure = true;
+        logger.warn({ err: err?.message, hash }, "[XRPL] submit not answered, looking on the ledger");
+      }
+      // tesSUCCESS / terQUEUED may validate; tec* validates with a failure result (fee claimed).
+      // tef*, tem*, tel* and other ter* are final for this blob, unless an earlier try got through.
+      const mayValidate = engine === "tesSUCCESS" || engine === "terQUEUED" || engine.startsWith("tec");
+      if (engine && !mayValidate && !unsure) return { ok: false, engine_result: engine, engine_result_message: message, hash, validated: false };
+    }
+    await pause();
     try {
-      const tx = await client.request({ command: "tx", transaction: hash });
-      if (tx.result?.validated) {
-        const txResult = tx.result.meta?.TransactionResult || "";
-        return { ok: txResult === "tesSUCCESS", engine_result: engine, tx_result: txResult, validated: true, hash, ledger_index: tx.result.ledger_index };
+      // The ledger number first: a transaction missing after that can't have slipped in between the two questions.
+      const seq = lastLedgerSequence ? Number((await rpc({ command: "ledger", ledger_index: "validated" })).result?.ledger_index) : 0;
+      try {
+        const tx = (await rpc({ command: "tx", transaction: hash })).result;
+        if (tx?.validated) {
+          const txResult = tx.meta?.TransactionResult || "";
+          return { ok: txResult === "tesSUCCESS", engine_result: engine, tx_result: txResult, validated: true, hash, ledger_index: tx.ledger_index };
+        }
+      } catch (err) {
+        if (err?.data?.error !== "txnNotFound") throw err;
+        if (seq && seq > lastLedgerSequence) past += 1;
       }
-    } catch (err) {
-      if (err?.data?.error !== "txnNotFound") throw err;
-    }
-    if (lastLedgerSequence) {
-      const ledger = await client.request({ command: "ledger", ledger_index: "validated" }).catch(() => null);
-      const seq = ledger?.result?.ledger_index;
-      if (seq && seq > lastLedgerSequence) {
-        return { ok: false, engine_result: engine, tx_result: "EXPIRED", validated: false, hash };
-      }
-    }
+      // Twice, because a busy node can know a ledger a moment before it knows its transactions.
+      if (past >= 2) return { ok: false, engine_result: engine, tx_result: "EXPIRED", validated: false, hash };
+    } catch {} // node away for a moment
   }
-  return { ok: false, engine_result: engine, tx_result: "TIMEOUT", validated: false, hash };
+  return { ok: false, engine_result: engine, tx_result: "UNKNOWN", validated: false, unknown: true, hash };
 }
 
 export async function stop() {

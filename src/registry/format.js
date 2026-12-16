@@ -27,7 +27,22 @@ export function normaliseModule(id, meta = {}) {
     repo: /^https:\/\//.test(repo) ? repo : "",
     min_root_version: text(meta.min_root_version, 32),
     pricing: pricingType === "paid" && Number.isFinite(xrp) && xrp >= 0 ? { type: "paid", xrp } : { type: "free" },
-    status: STATUSES.includes(meta.status) ? meta.status : "coming_soon"
+    status: STATUSES.includes(meta.status) ? meta.status : "coming_soon",
+    package: packageInfo(meta.package)
+  };
+}
+
+/** What can be installed: { version, sha256, size, api, permissions, notes }, or null. */
+function packageInfo(p) {
+  if (!p || typeof p !== "object" || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(String(p.version)) || !/^[0-9a-f]{64}$/.test(String(p.sha256))) return null;
+  if (!Number.isSafeInteger(p.size) || p.size <= 0) return null;
+  return {
+    version: p.version,
+    sha256: p.sha256,
+    size: p.size,
+    api: Number.isSafeInteger(p.api) ? p.api : 0,
+    permissions: Array.isArray(p.permissions) ? p.permissions.filter((x) => typeof x === "string" && /^[a-z:-]{1,60}$/.test(x)).slice(0, 20) : [],
+    notes: text(p.notes, 2000)
   };
 }
 

@@ -21,6 +21,15 @@
       </tbody></table></div>
       <% if (!paymentRows.length) { %><p class="muted small">No payments yet.</p><% } %>
     </section>
+    <% if (signRows.length) { %>
+    <section class="card">
+      <h2>Changes signed for modules</h2>
+      <p class="muted small">Changes to a user's own account that a module prepared. Each one is signed in the user's own wallet.</p>
+      <div class="table-scroll"><table><thead><tr><th>When (UTC)</th><th>Account</th><th>Module</th><th>Change</th><th>Signed with</th><th>Status</th><th>Tx</th></tr></thead><tbody>
+      <% signRows.forEach(function (p) { %><tr><td><%= fmt(p.created_at) %></td><td class="mono" title="<%= p.wallet_address %>"><%= short(p.wallet_address) %></td><td><%= p.module_id %></td><td><%= p.title %></td><td><%= p.provider === 'WEBAUTHN' ? 'PASSKEY' : p.provider %></td><td><span class="badge <%= badge[p.status] || '' %>"><%= p.status %></span><% if (p.error_code) { %> <span class="muted small"><%= p.error_code %></span><% } %></td><td class="mono"><%= p.tx_hash ? p.tx_hash.slice(0, 10) + '…' : '' %></td></tr><% }) %>
+      </tbody></table></div>
+    </section>
+    <% } %>
     <section class="card">
       <h2>Passkey events</h2>
       <div class="table-scroll"><table><thead><tr><th>When (UTC)</th><th>Wallet</th><th>Event</th><th>Status</th><th>Error</th></tr></thead><tbody>

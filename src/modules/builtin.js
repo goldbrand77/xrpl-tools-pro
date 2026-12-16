@@ -117,6 +117,15 @@ export function serviceStatus(service) {
   };
 }
 
+/** Remember the admin's choice for an installed module (src/modules/installed.js): on unless switched off. */
+export async function setInstalledEnabled(id, enabled, actor) {
+  await query(
+    "INSERT INTO module_state (module_id, enabled, changed_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), changed_by = VALUES(changed_by)",
+    [id, enabled ? 1 : 0, String(actor || "").slice(0, 64)]
+  );
+  cache = null;
+}
+
 /** Express middleware: the routes of a module answer 404 while it is off. */
 export function requireModule(id) {
   return async (req, res, next) => {

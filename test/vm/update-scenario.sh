@@ -15,7 +15,11 @@ fail() { echo "FAILED: $*" >&2; cat "$BASE/updater/status.json" >&2 || true; tai
 version() { curl -fs "http://127.0.0.1:$PORT/healthz" | grep -oE '"version":"[^"]*"' | cut -d'"' -f4; }
 state() { grep -oE '"state":"[a-z_]*"' "$BASE/updater/status.json" | cut -d'"' -f4; }
 request() { runuser -u "$APP_USER" -- sh -c "printf '%s\n' '$1' > $REQ.tmp && mv $REQ.tmp $REQ"; }
-run_updater() { systemctl start "$SLUG-updater.service"; }
+# The timer starts the updater once a minute. Here it runs many times in a row, which systemd would stop.
+run_updater() {
+  systemctl reset-failed "$SLUG-updater.service" 2>/dev/null || true
+  systemctl start "$SLUG-updater.service" || { journalctl -u "$SLUG-updater.service" -n 30 --no-pager >&2; fail "the updater did not run"; }
+}
 env_set() { grep -vE "^$1=" "$ETC/env" > "$ETC/env.new" || true; echo "$1=$2" >> "$ETC/env.new"; chown root:$APP_USER "$ETC/env.new"; chmod 0640 "$ETC/env.new"; mv "$ETC/env.new" "$ETC/env"; }
 
 step "updater timer installed and alive"

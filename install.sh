@@ -103,6 +103,7 @@ ENV_FILE="$ETC/env"
 CONF_FILE="$ETC/install.conf"
 LIB="/var/lib/$SLUG"
 AGENT_DIR="/var/lib/$SLUG-agent"
+MODULES_DIR="/var/lib/$SLUG-modules"
 BACKUPS="/var/backups/$SLUG"
 ACME_ROOT="/var/www/$SLUG-acme"
 REDIS_SOCK="/run/$SLUG-redis/redis.sock"
@@ -274,6 +275,8 @@ fi
 id -nG "$AGENT_USER" | tr ' ' '\n' | grep -qx "$APP_USER" && die "$AGENT_USER must not be in group $APP_USER"
 usermod -aG "$AGENT_USER" "$APP_USER"
 install -d -m 0750 -o "$AGENT_USER" -g "$AGENT_USER" "$AGENT_DIR"
+# Installed modules: root puts them there after checking their signature, the app can only read them.
+install -d -m 0755 -o root -g root "$MODULES_DIR"
 install -d -m 0700 "$BACKUPS"
 install -d -m 0755 "$ACME_ROOT"
 
@@ -363,6 +366,7 @@ env_set UPDATES_DIR "$LIB/updates"
 env_set UPDATER_STATUS_DIR "$BASE/updater"
 env_set AGENT_SOCKET "/run/$SLUG-agent/agent.sock"
 env_set CUSTOM_DIR "$LIB/custom"
+env_set MODULES_DIR "$MODULES_DIR"
 if [[ "$TLS" == "none" ]]; then env_set ALLOW_HTTP_PUBLIC_URL 1; else env_set ALLOW_HTTP_PUBLIC_URL 0; fi
 [[ -n "$XRPL_NODE" ]] && env_set XRPL_NODE_PRIMARY "$XRPL_NODE"
 [[ "$CHECKIN" == 1 ]] || env_set HUB_CHECKIN 0

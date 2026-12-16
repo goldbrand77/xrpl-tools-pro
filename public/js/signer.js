@@ -48,11 +48,11 @@ export async function reportVaultEvent(action, status, details = {}) {
 }
 
 /**
- * Sign and submit an XRP payment with the passkey wallet on this device.
- * getPin: async ({ minLength }) => string, used only for PIN vaults.
- * Returns the finish response ({ tx_hash, ledger_index }).
+ * Sign one transaction the server prepared, with the passkey wallet on this device.
+ * start(credentialId) asks the server for it, finish(body) hands back the passkey answer and the signed blob.
+ * getPin: async ({ minLength }) => string, used only for PIN vaults. Returns what finish() returned.
  */
-export async function signPayment({ account, destination, amountXrp, destinationTag, getPin, onStatus = () => {} }) {
+export async function signPrepared({ account, start: ask, finish, source, getPin, onStatus = () => {} }) {
   const seedVault = await loadSeedVault();
   const meta = await seedVault.getVaultMeta({ walletAddress: account });
   if (!meta.found || !meta.vault_ready) throw Object.assign(new Error("vault missing"), { code: "VAULT_NOT_FOUND" });
@@ -60,10 +60,7 @@ export async function signPayment({ account, destination, amountXrp, destination
   const vaultCfg = status.device_vault || {};
 
   onStatus("Preparing transaction…");
-  const start = await apiOk("/webauthn/sign/payment/start", {
-    method: "POST",
-    body: { destination, amount_xrp: amountXrp, destination_tag: destinationTag, credential_id: meta.credential_id }
-  });
+  const start = await ask(meta.credential_id);
   if (start.tx_json?.Account !== account) throw new Error("Server prepared a transaction for another account.");
 
   let publicKey = toGetOptions(start.options);
@@ -95,9 +92,9 @@ export async function signPayment({ account, destination, amountXrp, destination
         unlocked = await seedVault.decryptSeedFromAssertion({ walletAddress: account, assertion, credentialId: meta.credential_id, rpId: meta.rp_id });
       }
       seed = String(unlocked?.seed || "");
-      await reportVaultEvent("UNLOCK", "SUCCESS", { source: "wallet_payment", vault_strategy: meta.vault_strategy });
+      await reportVaultEvent("UNLOCK", "SUCCESS", { source, vault_strategy: meta.vault_strategy });
     } catch (err) {
-      await reportVaultEvent("UNLOCK", "FAILED", { source: "wallet_payment", code: String(err?.code || "").slice(0, 48), vault_strategy: meta.vault_strategy });
+      await reportVaultEvent("UNLOCK", "FAILED", { source, code: String(err?.code || "").slice(0, 48), vault_strategy: meta.vault_strategy });
       throw err;
     }
     const xrpl = await loadXrpl();
@@ -105,11 +102,21 @@ export async function signPayment({ account, destination, amountXrp, destination
     if (wallet.classicAddress !== account) throw new Error("Vault seed does not match the connected account.");
     const signed = wallet.sign(start.tx_json);
     onStatus("Submitting and waiting for validation…");
-    return await apiOk("/webauthn/sign/payment/finish", {
-      method: "POST",
-      body: { intent_uid: start.intent_uid, challenge_uid: start.challenge_uid, response: payload, signed_tx_blob: signed.tx_blob }
-    });
+    return await finish({ intent_uid: start.intent_uid, challenge_uid: start.challenge_uid, response: payload, signed_tx_blob: signed.tx_blob });
   } finally {
     seed = "";
   }
+}
+
+/** Sign and submit an XRP payment. Returns the finish response ({ tx_hash, ledger_index }). */
+export function signPayment({ account, destination, amountXrp, destinationTag, getPin, onStatus }) {
+  const post = (path, body) => apiOk(`/webauthn/sign/payment/${path}`, { method: "POST", body });
+  return signPrepared({
+    account,
+    source: "wallet_payment",
+    getPin,
+    onStatus,
+    start: (credentialId) => post("start", { destination, amount_xrp: amountXrp, destination_tag: destinationTag, credential_id: credentialId }),
+    finish: (body) => post("finish", body)
+  });
 }

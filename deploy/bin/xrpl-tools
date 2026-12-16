@@ -15,6 +15,7 @@ ACME_ROOT="/var/www/$SLUG-acme"
 APP_USER="xrpltools${INSTANCE:+-$INSTANCE}"
 AGENT_USER="xrpltools-agent${INSTANCE:+-$INSTANCE}"
 AGENT_DIR="/var/lib/$SLUG-agent"
+MODULES_DIR="/var/lib/$SLUG-modules"
 DB_NAME="xrpl_tools${INSTANCE:+_$INSTANCE}"
 SVC="$SLUG"
 RSVC="$SLUG-redis"
@@ -190,12 +191,27 @@ agent_service_run() {
   else service_status agent inactive ""; fi
 }
 
+# Installed modules: the app leaves request/modules.json (action, module id, version). The package must be signed with a
+# trusted package key; scripts/module-updater.js checks that, unpacks it into a root-owned folder, restarts the app and
+# goes back to the previous version when the module does not start.
+modules_run() {
+  local req="$LIB/updates/request/modules.json" script keys
+  [[ -e "$req" || -L "$req" ]] || return 0
+  script="$(current)/scripts/module-updater.js"
+  [[ -f "$script" ]] || { rm -f "$req"; return 0; }
+  install -d -m 0755 -o root -g root "$MODULES_DIR"
+  keys="$(grep -E '^PACKAGE_PUBLIC_KEYS=' "$ENV_FILE" | tail -1 | cut -d= -f2- || true)"
+  (cd / && env -i PACKAGE_PUBLIC_KEYS="$keys" "$NODE" "$script" --modules-dir "$MODULES_DIR" --request "$req" \
+    --status "$BASE/updater/modules.json" --loaded "$LIB/updates/modules-loaded.json" --user "$APP_USER" \
+    --gid "$(id -g "$APP_USER")" --env-file "$ENV_FILE" --service "$SVC") || warn "module request failed"
+}
+
 cmd_updater_run() {
   need_root updater-run
   local st="$BASE/updater" reqdir="$LIB/updates/request" req tag="" reason="" from now expected rc log msg
   install -d -m 0750 -o root -g "$APP_USER" "$st"
   touch "$st/alive"
-  if [[ ! -L "$LIB/updates" && ! -L "$reqdir" ]]; then agent_service_run; fi
+  if [[ ! -L "$LIB/updates" && ! -L "$reqdir" ]]; then agent_service_run; modules_run; fi
   req="$reqdir/request.json"
   # The request folders belong to the app: if one of them is a link, touch nothing behind it.
   if [[ -L "$LIB/updates" || -L "$reqdir" ]]; then
@@ -272,9 +288,9 @@ cmd_uninstall() {
   echo "This removes XRPL TOOLS ($DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS}) from this server:"
   echo "  services $SVC + $RSVC, nginx site, $BASE, the $SLUG command"
   if [[ "$keep" == 1 ]]; then
-    echo "  kept: database $DB_NAME, $ETC (keys), $LIB, $AGENT_DIR, certificate, users $APP_USER and $AGENT_USER"
+    echo "  kept: database $DB_NAME, $ETC (keys), $LIB, $AGENT_DIR, $MODULES_DIR, certificate, users $APP_USER and $AGENT_USER"
   else
-    echo "  and:  database $DB_NAME + its MySQL user, $ETC (keys), $LIB, $AGENT_DIR (Coding Agent drafts), the certificate, users $APP_USER and $AGENT_USER"
+    echo "  and:  database $DB_NAME + its MySQL user, $ETC (keys), $LIB, $AGENT_DIR (Coding Agent drafts), $MODULES_DIR (installed modules), the certificate, users $APP_USER and $AGENT_USER"
   fi
   echo "  kept: backups in $BACKUPS, system packages (nginx, MySQL, Redis, certbot), firewall rules"
   if [[ "$yes" != 1 ]]; then
@@ -313,7 +329,7 @@ cmd_uninstall() {
       mysql -uroot -e "DROP DATABASE IF EXISTS \`$DB_NAME\`; DROP USER IF EXISTS '$DB_NAME'@'localhost';" \
         && ok "database and MySQL user removed" || warn "database not removed"
     fi
-    rm -rf "$LIB" "$AGENT_DIR" "$ACME_ROOT" "$ETC"
+    rm -rf "$LIB" "$AGENT_DIR" "$MODULES_DIR" "$ACME_ROOT" "$ETC"
     id "$APP_USER" >/dev/null 2>&1 && userdel "$APP_USER" >/dev/null 2>&1 || true
     id "$AGENT_USER" >/dev/null 2>&1 && userdel "$AGENT_USER" >/dev/null 2>&1 || true
   fi
@@ -334,6 +350,8 @@ cmd_backup() {
   [[ -d "$LIB/custom" ]] && tar -C "$LIB" -cf "$dir/custom.tar" custom
   # Coding Agent drafts and their git history (not its run logs or the agent's home with provider login).
   [[ -d "$AGENT_DIR/workspace" ]] && tar -C "$AGENT_DIR" -cf "$dir/agent-workspace.tar" workspace
+  # Installed modules (the files; their data is in the database).
+  [[ -d "$MODULES_DIR" ]] && tar -C "$MODULES_DIR" -cf "$dir/modules.tar" .
   # A hub's published modules and release channel.
   if [[ "${HUB:-0}" == 1 ]]; then
     [[ -d "$LIB/repositories" ]] && tar -C "$LIB" -cf "$dir/repositories.tar" repositories
