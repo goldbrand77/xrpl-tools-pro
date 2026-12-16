@@ -95,4 +95,33 @@
     timer = setInterval(tick, 1000);
     tick();
   }
+
+  // XRP price: this page has no network of its own, so the site around it brings the price.
+  const rates = [...document.querySelectorAll(".xb-xrp")];
+  if (rates.length && window.parent !== window) {
+    let price = null;
+    let got = 0;
+    const want = () => document.hidden || window.parent.postMessage({ xt: "price" }, "*");
+    const fill = () => rates.forEach((block) => {
+      const set = (name, text) => { const n = block.querySelector(`[data-p="${name}"]`); if (n) n.textContent = text; return n; };
+      const num = (n, digits) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      set("rlusd", price ? num(price.rlusd, price.rlusd < 10 ? 4 : 2) : "–");
+      set("supply", price?.supply ? (price.supply >= 1e6 ? `${num(price.supply / 1e6, 1)}M` : num(price.supply, 0)) : "–");
+      const c = price?.change_24h;
+      const change = set("change", typeof c === "number" ? `${c > 0 ? "+" : ""}${c.toFixed(2)} % in 24 h` : "");
+      if (change) { change.hidden = typeof c !== "number"; change.className = c < 0 ? "xb-down" : "xb-up"; }
+      const minutes = price ? Math.round((price.age_s + (Date.now() - got) / 1000) / 60) : 0;
+      set("age", !price ? "The price is not available at the moment." : minutes < 2 ? "Updated just now." : `Updated ${minutes} minutes ago.`);
+    });
+    window.addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.data?.xt !== "price") return;
+      const v = e.data.value;
+      price = v && Number.isFinite(v.rlusd) && Number.isFinite(v.age_s) ? v : null;
+      got = Date.now();
+      fill();
+    });
+    document.addEventListener("visibilitychange", want);
+    setInterval(want, 60_000);
+    want();
+  }
 })();

@@ -17,6 +17,7 @@
       </div>
     <% } %>
   </section>
+  <% if (app.price) { %><%- include('partials/price') %><% } %>
   <section class="cards">
     <div class="card"><h3>Xaman</h3><p class="muted small">Sign in by scanning a QR code with the Xaman app.</p></div>
     <div class="card"><h3>WalletConnect</h3><p class="muted small">Use any XRPL wallet that supports WalletConnect v2.</p></div>
@@ -27,4 +28,4 @@
     <p class="muted small">Modules (Airdrop, Account Control, NFT Creator, NFT Marketplace, IOU DEX, IOU Launchpad) come in a later step.</p>
   </section>
 </main>
-<%- include('partials/footer') %>
+<%- include('partials/footer', { scripts: app.price ? [{ src: '/js/price.js', module: true }] : [] }) %>

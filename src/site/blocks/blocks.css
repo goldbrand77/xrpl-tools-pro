@@ -114,4 +114,12 @@ span.xb-face { display: grid; place-items: center; background: var(--panel-2); b
 .xb-time strong { display: block; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .xb-time span, .xb-date { font-size: 14px; color: var(--muted); }
 .xb-after { font-size: 20px; font-weight: 600; }
+.xb-rate { display: flex; flex-wrap: wrap; gap: 16px; margin: 18px 0 12px; }
+.xb-rate > div { flex: 1 1 220px; padding: 18px 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.xb-rate span { display: block; font-size: 15px; color: var(--muted); }
+.xb-rate strong { display: block; margin: 2px 0; font-size: clamp(30px, 6vw, 40px); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.xb-rate em { margin-left: 6px; font-style: normal; white-space: nowrap; }
+.xb-up { color: var(--ok); }
+.xb-down { color: var(--bad, #ff6b6b); }
+.xb-date a { color: var(--accent); }
 .xb [hidden] { display: none !important; }

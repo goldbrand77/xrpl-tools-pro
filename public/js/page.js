@@ -1,5 +1,5 @@
 // The frame of the admin's own pages. The page inside is isolated and untrusted: only these messages are accepted, only from
-// that frame, and every value is checked. It can ask for a height, a scroll position, a page of this site, and, right after
+// that frame, and every value is checked. It can ask for a height, a scroll position, a page of this site, the XRP price, and, right after
 // a click, for the viewer with images of its own files or a YouTube video. Nothing else.
 (function () {
   const frame = document.querySelector("iframe[data-page-base]");
@@ -27,6 +27,9 @@
     } else if (xt === "site" && typeof value === "string" && /^\/(?!\/)[A-Za-z0-9._/-]{0,200}(\?[A-Za-z0-9._=&-]{0,200})?$/.test(value)) {
       if (frame.dataset.preview) window.open(value, "_blank", "noopener");
       else window.location.assign(value);
+    } else if (xt === "price") {
+      // Public numbers, the same for everybody. "*": the isolated page has no origin that could be named.
+      rate().then((value) => frame.contentWindow?.postMessage({ xt: "price", value }, "*"));
     } else if (xt === "view" && value && typeof value === "object" && navigator.userActivation?.isActive !== false) {
       if (typeof value.video === "string" && /^[A-Za-z0-9_-]{11}$/.test(value.video)) show([{ video: value.video, text: text(value.text) }], 0);
       else if (Array.isArray(value.images)) {
@@ -37,6 +40,16 @@
     }
   });
   ask();
+
+  let price = null;
+  let asked = 0;
+  function rate() {
+    if (!price || Date.now() - asked > 50_000) {
+      asked = Date.now();
+      price = fetch("/api/v1/price", { headers: { Accept: "application/json" } }).then((r) => r.json()).then((j) => (j.ok ? { rlusd: j.rlusd, change_24h: j.change_24h, supply: j.supply, age_s: j.age_s } : null)).catch(() => null);
+    }
+    return price;
+  }
 
   // The viewer: one image or video over the whole screen. It belongs to the site, not to the page in the frame.
   const text = (t) => (typeof t === "string" ? t.slice(0, 200) : "");

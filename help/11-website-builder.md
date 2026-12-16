@@ -33,6 +33,7 @@ You don't need an API key for pages from blocks, design, logo and menu. Only the
 | Prices | Up to 4 offers side by side |
 | Team | People with photo, role and link |
 | Countdown | Time left until a date, in the visitor's time zone |
+| XRP price | Live price of XRP in RLUSD and the RLUSD on the XRP Ledger |
 
 Changes are saved in the draft right away. Visitors see them only after you publish.
 

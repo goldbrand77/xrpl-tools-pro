@@ -28,6 +28,7 @@ Name and description of your site.
 | `app.name` | string | `XRPL TOOLS` | `APP_NAME` | Site name |
 | `app.description` | string | `Professional XRPL tool stack for the XRP community` | `APP_DESCRIPTION` | Description |
 | `app.icon_url` | url | `(empty)` | `APP_ICON_URL` | Icon for wallet apps. Public https address of an image. Empty: the standard logo. |
+| `price.show` | bool | `true` | `PRICE_SHOW` | Show the XRP price. On Home, My Account and the admin overview. Price in RLUSD, from the XRP Ledger. |
 | `app.maintenance_mode` | bool | `false` | `APP_MAINTENANCE_MODE` | Maintenance mode. New logins and sending pause for everyone except admins. |
 
 ## Connect

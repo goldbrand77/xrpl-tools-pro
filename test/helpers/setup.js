@@ -23,7 +23,7 @@ Object.assign(process.env, {
   ADMIN_WALLETS: adminWallet.classicAddress
 });
 for (const k of Object.keys(process.env)) {
-  if (/^(XAMAN|WALLETCONNECT|XRPL_NODE|XRPL_NETWORK|WEBAUTHN|APP_|REGISTRY_|REPOSITORIES_DIR|PAYMENTS_|RELEASES_FILE|UPDATES_|UPDATER_|XT_CLI)/.test(k)) delete process.env[k];
+  if (/^(XAMAN|WALLETCONNECT|XRPL_NODE|XRPL_NETWORK|WEBAUTHN|APP_|REGISTRY_|HUB_|PRICE_|REPOSITORIES_DIR|PAYMENTS_|RELEASES_FILE|UPDATES_|UPDATER_|XT_CLI)/.test(k)) delete process.env[k];
 }
 // A test file can change env before importing this helper: process.env.TEST_ENV_OVERRIDES = JSON.stringify({...}).
 Object.assign(process.env, JSON.parse(process.env.TEST_ENV_OVERRIDES || "{}"));

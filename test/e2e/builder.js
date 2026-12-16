@@ -11,8 +11,9 @@ const PORT = Number(process.env.E2E_PORT || 5892);
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.E2E_SCREENSHOTS || "";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "xt-e2e-"));
-process.env.TEST_ENV_OVERRIDES = JSON.stringify({ PUBLIC_URL: BASE, PORT: String(PORT), CUSTOM_DIR: path.join(dir, "custom"), UPDATES_DIR: path.join(dir, "updates") });
+process.env.TEST_ENV_OVERRIDES = JSON.stringify({ HUB_CHECKIN: "0", PUBLIC_URL: BASE, PORT: String(PORT), CUSTOM_DIR: path.join(dir, "custom"), UPDATES_DIR: path.join(dir, "updates") });
 const { resetDatabase, newAgent, loginAs, teardown, adminWallet, query, getApp } = await import("../helpers/setup.js");
+(await import("../../src/services/price.js")).resetPrice({ readPrice: async () => 0.7412, readSupply: async () => 728989124 });
 const { startFakeAnthropic } = await import("../helpers/fake-anthropic.js");
 const { startDaemon } = await import("../../src/agent/daemon.js");
 
@@ -199,7 +200,7 @@ try {
   for (const k of kinds) if (k !== "hero") await page.click(`[data-add="${k}"]`);
   const saved = () => until(() => document.getElementById("p-status").textContent === "Saved in the draft");
   await saved();
-  check((await page.$$eval("#p-list > li", (l) => l.length)) === 8, "all eight blocks are on the page");
+  check((await page.$$eval("#p-list > li", (l) => l.length)) === 9, "all nine blocks are on the page");
   const fieldOf = async (kind, label, n = 0) => {
     await page.evaluate((k) => { const d = document.querySelector(`[data-kind="${k}"] > details`); d.open = true; return new Promise((r) => setTimeout(() => { for (const x of d.querySelectorAll("details")) x.open = true; r(); }, 50)); }, kind);
     await new Promise((r) => setTimeout(r, 100));
@@ -228,6 +229,8 @@ try {
   await frame.waitForFunction(() => document.querySelector(".xb-grid img").naturalWidth, { timeout: 10000 }).catch(() => {});
   check((await frame.$$eval(".xb-grid img", (l) => l.filter((i) => i.naturalWidth).length)) === 1, "the uploaded image is in the gallery");
   check(/^1[34]$/.test(await frame.$eval(".xb-time strong", (e) => e.textContent)), "the countdown counts to a date in two weeks");
+  await frame.waitForFunction(() => document.querySelector('.xb-xrp [data-p="rlusd"]')?.textContent === "0.7412", { timeout: 10_000 }).catch(() => {});
+  check((await frame.$$eval(".xb-xrp strong", (l) => l.map((e) => e.textContent))).join(" ") === "0.7412 729.0M", "the price block gets price and supply from the site around it");
   await page.evaluate(() => document.querySelector('[data-kind="pricing"] > .pg-tools [aria-label^="Remove"]').click());
   await until(() => !document.querySelector('[data-kind="pricing"]') && document.getElementById("p-status").textContent === "Saved in the draft");
   await page.click("#p-undo");
@@ -236,7 +239,7 @@ try {
   await page.evaluate(() => document.querySelector('[data-kind="faq"] > .pg-tools [aria-label^="Move up"]').click());
   await saved();
   await page.reload();
-  await until(() => document.querySelectorAll("#p-list > li").length === 8);
+  await until(() => document.querySelectorAll("#p-list > li").length === 9);
   const order = await page.$$eval("#p-list > li", (l) => l.map((x) => x.dataset.kind));
   check(order.indexOf("faq") === 3, "the order is kept after loading again", order.join(" "));
   await page.setViewport({ width: 375, height: 800 });

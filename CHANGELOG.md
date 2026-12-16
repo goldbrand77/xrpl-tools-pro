@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **XRP price** in RLUSD and the RLUSD supply on the XRP Ledger: on Home, My Account (with the value of your balance) and the admin overview, and as a block for your own pages. Switch it off under Settings → General.
+- **Daily check-in** with the module hub: your installation tells it its address, version and active modules once a day. Never wallets, users or payments. Admin → Check-in shows the exact message and switches it off; servers that are already running see a notice seven days before the first message.
+- For operators: one new database table. New option `--no-checkin` for `install.sh`.
+
 ## v0.4.0 (2026-12-16)
 
 - **Coding Agent** module (free, off until an admin activates it): describe a page and an agent builds it. Choose between **Claude Code** (your Anthropic API key, billed by Anthropic) and **Codex** (your ChatGPT plan, connected in the browser). The agent works on a draft only; you check it, look at the preview and publish it under `/p/`. Every version can be put back online.

@@ -36,6 +36,7 @@ Logged-in wallet only. Every payment is signed in the user's own wallet; success
 
 | Method | Path | Notes |
 | --- | --- | --- |
+| GET | `/price` | No login. XRP price and RLUSD supply on the XRP Ledger: `rlusd` (per XRP), `at`, `age_s`, `change_24h` (percent or null), `supply` (or null), `supply_at`, `source` (`hub` or `ledger`). Always the mainnet price; on a test network only from the hub. 404 `PRICE_OFF` when switched off, 503 `NO_PRICE` when no source answers. |
 | GET | `/wallet/summary` | Balance, reserve (base + owner count), available, network, explorer, `send {enabled, method, reason, max_xrp}`. `method` = provider of the session: `XAMAN`, `WALLETCONNECT` or `WEBAUTHN` (passkey wallet, signs in the browser). |
 | GET | `/wallet/history?marker=` | Payments in and out (`account_tx`), 25 per page, opaque `marker` for the next page. |
 | GET | `/wallet/events` | Server-sent events: `ready`, then `changed` `{hash}` whenever a confirmed transaction touched the account. |

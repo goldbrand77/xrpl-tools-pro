@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
 import { getEnv, APP_VERSION } from "./config/env.js";
+import { priceRouter } from "./routes/price.js";
+import { onMainnet, priceShown } from "./services/price.js";
 import { logger } from "./lib/logger.js";
 import { resolveOwner } from "./services/session.js";
 import { csrf } from "./middleware/security.js";
@@ -116,7 +118,7 @@ export function createApp() {
   app.use(async (req, res, next) => {
     try {
       const s = await getSettings();
-      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"], support: Boolean(s["support.enabled"]), legal: legalPages(s) };
+      res.locals.app = { name: s["app.name"], description: s["app.description"], network: s["xrpl.network"], support: Boolean(s["support.enabled"]), price: priceShown(s), mainnet: onMainnet(s), legal: legalPages(s) };
       res.locals.cookiePanel = /^\/setup(\/|$)/.test(req.path) ? null : cookiePanel(s, getCookie(req, NOTICE_COOKIE));
       if (req.method === "GET" && s["agent.nav_label"] && (await pagesOnline())) res.locals.app.pages = s["agent.nav_label"];
     } catch {
@@ -166,6 +168,7 @@ export function createApp() {
     });
   }
   api.use(rejectSeedPayloads);
+  api.use(priceRouter());
   api.use(connectRouter());
   api.use(webauthnRouter());
   api.use(sendRouter());

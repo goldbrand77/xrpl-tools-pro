@@ -11,7 +11,7 @@ const MAX_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 let inFlight = null;
 
-async function trustedKeys() {
+export async function trustedKeys() {
   const configured = String((await getSetting("registry.public_key")) || "").trim();
   return configured ? [configured] : [...TRUSTED_REGISTRY_KEYS];
 }

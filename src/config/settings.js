@@ -41,6 +41,7 @@ export const DEFINITIONS = Object.freeze([
   { key: "app.name", group: "general", type: T.string, label: "Site name", env: "APP_NAME", default: "XRPL TOOLS", maxLength: 64 },
   { key: "app.description", group: "general", type: T.string, label: "Description", env: "APP_DESCRIPTION", default: "Professional XRPL tool stack for the XRP community", maxLength: 160 },
   { key: "app.icon_url", group: "general", type: T.url, label: "Icon for wallet apps", env: "APP_ICON_URL", default: "", help: "Public https address of an image. Empty: the standard logo." },
+  { key: "price.show", group: "general", type: T.bool, label: "Show the XRP price", env: "PRICE_SHOW", default: true, help: "On Home, My Account and the admin overview. Price in RLUSD, from the XRP Ledger." },
   { key: "app.maintenance_mode", group: "general", type: T.bool, label: "Maintenance mode", env: "APP_MAINTENANCE_MODE", default: false, help: "New logins and sending pause for everyone except admins." },
 
   // Connect

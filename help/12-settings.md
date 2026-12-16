@@ -22,6 +22,8 @@ The server this site uses to read from and write to the XRP Ledger. Use **Test p
 
 Name and description appear on the site and in wallet apps. Wallet apps load the icon from the internet, so its address must be public.
 
+**Show the XRP price** puts the price of XRP in RLUSD on Home, My Account and the admin overview. On a test network it is the price of real XRP, marked as mainnet; test XRP has no value.
+
 **Maintenance mode** pauses new logins and sending for everyone except admins. People who are logged in see a notice.
 
 ## Connect

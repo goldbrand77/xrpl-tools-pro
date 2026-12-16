@@ -8,7 +8,7 @@
     <div class="card" id="balance-card">
       <h3>Balance</h3>
       <div class="stat" id="w-balance">…</div>
-      <span class="muted small">XRP</span>
+      <span class="muted small">XRP<span id="w-value"></span></span>
     </div>
     <div class="card">
       <h3>Available to send</h3>
@@ -21,6 +21,7 @@
       <span class="muted small" id="w-reserve-help">Locked by the XRP Ledger while the account exists.</span>
     </div>
   </div>
+  <% if (app.price) { %><%- include('partials/price') %><% } %>
   <p class="notice ok hidden" id="w-received" role="status" aria-live="polite"></p>
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 

@@ -545,3 +545,14 @@ details.more > summary:hover { color: var(--text); }
 .chatgpt-btn { background: #000; color: #fff; border-color: #444; font-weight: 600; }
 .chatgpt-btn:hover { background: #222; color: #fff; }
 .b-agent { width: auto; }
+
+/* XRP price (Home, My Account, admin overview) */
+.price-cells, .counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px 20px; }
+.price-cells .stat { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price-cells .unit { font-size: 14px; font-weight: 400; color: var(--muted); }
+.price-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 12px 0 0; }
+.overview-top { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+.overview-top.one { grid-template-columns: 1fr; }
+.overview-top > .card { margin: 0; }
+.counters { grid-template-columns: repeat(3, 1fr); align-content: center; }
+@media (max-width: 1000px) { .overview-top { grid-template-columns: 1fr; } }

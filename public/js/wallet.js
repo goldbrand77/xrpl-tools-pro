@@ -1,6 +1,7 @@
 // My Account: live balance, Send (Xaman / WalletConnect / passkey wallet), Receive (QR) and payment history.
 import { api, apiOk, el, sleep, shortAddr, loadSeedVault, passkeyErrorMessage } from "./api.js";
 import { signPayment } from "./signer.js";
+import { onPrice } from "./price.js";
 
 const $ = (id) => document.getElementById(id);
 const page = $("account-page");
@@ -8,6 +9,7 @@ const wallet = page.dataset.wallet;
 const METHOD_LABEL = { XAMAN: "Xaman (on your phone)", WALLETCONNECT: "Your WalletConnect wallet", WEBAUTHN: "Passkey wallet on this device" };
 
 let summary = null;
+let price = null;
 let vaultMeta = null;
 let pending = null; // { send_id } while a Xaman / WalletConnect request is open
 let historyMarker = null;
@@ -25,6 +27,12 @@ function fieldErrors(errors = {}) {
 }
 
 // Balance -------------------------------------------------------------------------------
+function showValue() {
+  const n = price && summary?.network === "mainnet" ? Number(summary.balance_xrp) * price.rlusd : 0;
+  $("w-value").textContent = n ? ` · about ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} RLUSD` : "";
+}
+onPrice((p) => { price = p; showValue(); });
+
 async function loadSummary() {
   const res = await api("/wallet/summary");
   if (!res.ok) {
@@ -34,6 +42,7 @@ async function loadSummary() {
   }
   summary = res;
   $("w-balance").textContent = res.balance_xrp;
+  showValue();
   $("w-available").textContent = res.available_xrp;
   $("w-reserve").textContent = res.reserve_xrp;
   $("w-reserve-help").textContent = res.owner_count

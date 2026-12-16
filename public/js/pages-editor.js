@@ -272,7 +272,7 @@ function showBlocks() {
 
 const ICONS = {
   hero: "M3 6h12M3 10h8M3 15h5M17 5h4v12h-4z", text: "M3 6h18M3 10h18M3 14h18M3 18h11", slider: "M6 5h12v14H6zM3 9v6M21 9v6", gallery: "M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z",
-  faq: "M3 5h18v5H3zM3 14h18v5H3zM16 7l1.5 1.5L19 7", pricing: "M3 5h5v14H3zM9.5 3h5v18h-5zM16 5h5v14h-5z", team: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2-5 5-5s5 2 5 5M16 11a2.5 2.5 0 1 0 0-5M16 14c3 0 5 2 5 5", countdown: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l3 2M9 2h6"
+  faq: "M3 5h18v5H3zM3 14h18v5H3zM16 7l1.5 1.5L19 7", xrp: "M3 17l6-6 4 4 8-9M15 6h6v6", pricing: "M3 5h5v14H3zM9.5 3h5v18h-5zM16 5h5v14h-5z", team: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2-5 5-5s5 2 5 5M16 11a2.5 2.5 0 1 0 0-5M16 14c3 0 5 2 5 5", countdown: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l3 2M9 2h6"
 };
 $("kinds").replaceChildren(...Object.entries(KINDS).map(([type, k]) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

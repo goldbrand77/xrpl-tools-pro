@@ -31,6 +31,10 @@ Admins see the exact message under **Admin → Check-in**.
 
 Your visitors' browsers never contact the hub.
 
+## The XRP price
+
+While the check-in is on, your server also gets the XRP price from the hub, at most once a minute and only while somebody looks at it. Nothing about your site or its visitors is sent with it. With the check-in off, your server reads the price from its own XRPL node and shows no change in 24 hours.
+
 ## How long it is kept
 
 - The IP address is deleted 90 days after the last message.

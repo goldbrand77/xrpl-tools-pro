@@ -73,6 +73,11 @@ export const BLOCKS = Object.freeze({
     name: "Countdown", about: "Time left until a date",
     fields: [line("title", "Title", 120), area("text", "Text", 400), { key: "date", label: "Date and time", type: "date", help: "In your time zone. Every visitor sees it in their own." }, line("after", "Text when the time is over", 160), ...link()],
     sample: { title: "Example event", text: "", date: "", after: "It has started." }
+  },
+  xrp: {
+    name: "XRP price", about: "Live price of XRP in RLUSD, and the RLUSD on the XRP Ledger",
+    fields: [line("title", "Heading", 120), area("text", "Text", 400), choice("show", "Show", { both: "Price and RLUSD supply", price: "Price only" })],
+    sample: { title: "XRP price", text: "", show: "both" }
   }
 });
 
@@ -173,7 +178,8 @@ const HTML = {
   faq: (d) => `${heading(d.title)}${d.items.filter((i) => i.title).map((i) => `<details><summary>${esc(i.title)}</summary><div class="xb-body">${prose(i.text)}</div></details>`).join("")}`,
   pricing: (d, c) => `${heading(d.title)}${prose(d.text)}<div class="xb-cards">${d.items.map((i) => `<div class="xb-card${i.best ? " xb-best" : ""}">${heading(i.title, 3)}${i.price ? `<p class="xb-price"><strong>${esc(i.price)}</strong>${i.per ? ` <span>${esc(i.per)}</span>` : ""}</p>` : ""}${prose(i.text)}${i.features ? `<ul class="xb-ticks">${i.features.split("\n").map((l) => l.replace(/^- /, "").trim()).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${buttons(button(i, c, "", i.best ? "" : " xb-plain"))}</div>`).join("")}</div>`,
   team: (d, c) => `${heading(d.title)}<div class="xb-cards">${d.items.filter((i) => i.title || i.image).map((i) => `<div class="xb-card xb-person">${img(i, c, "xb-face") || `<span class="xb-face" aria-hidden="true">${esc(i.title.split(" ").map((w) => [...w][0]).slice(0, 2).join("").toUpperCase())}</span>`}${heading(i.title, 3)}${i.role ? `<p class="xb-role">${esc(i.role)}</p>` : ""}${prose(i.text)}${buttons(button(i, c, "", " xb-plain"))}</div>`).join("")}</div>`,
-  countdown: (d, c) => `${heading(d.title)}${prose(d.text)}${d.date ? `<div class="xb-time" role="timer" data-until="${d.date}"></div><p class="xb-date"><time datetime="${d.date}">${esc(when(d.date))}</time></p>` : ""}${d.after ? `<p class="xb-after" hidden>${esc(d.after)}</p>` : ""}${buttons(button(d, c))}`
+  countdown: (d, c) => `${heading(d.title)}${prose(d.text)}${d.date ? `<div class="xb-time" role="timer" data-until="${d.date}"></div><p class="xb-date"><time datetime="${d.date}">${esc(when(d.date))}</time></p>` : ""}${d.after ? `<p class="xb-after" hidden>${esc(d.after)}</p>` : ""}${buttons(button(d, c))}`,
+  xrp: (d) => `${heading(d.title)}${prose(d.text)}<div class="xb-rate" data-price><div><span>1 XRP</span><strong data-p="rlusd">–</strong><span>RLUSD <em data-p="change" hidden></em></span></div>${d.show === "price" ? "" : `<div><span>RLUSD on XRPL</span><strong data-p="supply">–</strong><span>issued</span></div>`}</div><p class="xb-date"><span data-p="age"></span> <a href="https://xrpl.army/market">Market on xrpl.army</a></p>`
 };
 const variant = (type, d) => ({ hero: d.align === "center" ? " xb-center" : "", text: d.side === "left" ? " xb-left" : "" })[type] || "";
 
