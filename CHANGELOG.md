@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.1 (2026-12-17)
+
+- **Home** shows the active modules with a button that opens them. Visitors connect their wallet first if a module needs it. Admins see a hint when no module is active yet.
+- **Xaman**: a sign request is valid for 60 seconds. After that the app stops asking Xaman, removes the QR code and says that the request timed out. If you had already opened the request, the app keeps looking for it on the ledger. All requests to Xaman are limited per minute and pause when Xaman refuses them.
+- Home: the explanation of the three ways to connect is shown only to visitors who aren't connected.
+
 ## v0.5.0 (2026-12-16)
 
 - **Modules from the hub**: install, update, step back and remove with a click under Admin → Modules. Every package is signed and checked on your server; a version that doesn't start is replaced by the previous one automatically.

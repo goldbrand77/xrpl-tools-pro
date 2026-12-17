@@ -14,7 +14,7 @@ You can switch it off at any time. Your site keeps working.
 | --- | --- |
 | A number for your installation | `3f9c…`, made on your server |
 | Address of your site | `https://tools.example.com` |
-| Version of the software | `0.5.0` |
+| Version of the software | `0.5.1` |
 | Operating system and Node.js version | `Ubuntu 24.04`, `24.1.0` |
 | Modules, their version and whether they are active | `account-controller 1.0.0: active` |
 | Time of the message | |

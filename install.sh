@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # XRPL TOOLS installer: sets up the root stack on a fresh or shared Ubuntu 22.04 / 24.04 server.
 #
-#   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.5.0/install.sh -o install.sh
+#   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.5.1/install.sh -o install.sh
 #   sha256sum install.sh        # compare with install.sh.sha256 of the release
 #   sudo bash install.sh --domain tools.example.com --email you@example.com
 #
@@ -11,8 +11,8 @@
 # own nginx site, firewall rules only added. Docs: docs/INSTALL.md.
 set -Eeuo pipefail
 
-XT_INSTALLER_VERSION="0.5.0"
-DEFAULT_VERSION="v0.5.0"
+XT_INSTALLER_VERSION="0.5.1"
+DEFAULT_VERSION="v0.5.1"
 DEFAULT_REPO="https://github.com/goldbrand77/xrpl-tools-pro.git"
 NODE_VERSION="24.24.0"
 NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
