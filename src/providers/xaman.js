@@ -3,6 +3,7 @@
 import { verifySignature, decode } from "xrpl";
 import { getSetting, onSettingsChange } from "../services/settings.js";
 import { logger } from "../lib/logger.js";
+import { createXamanRequests } from "./xaman_requests.js";
 
 let sdkPromise = null;
 let sdkKey = "";
@@ -24,7 +25,9 @@ export async function getXumm() {
     const mod = await import("xumm-sdk");
     const XummSdk = mod?.XummSdk || mod?.default?.XummSdk || mod?.default;
     if (!XummSdk) throw new Error("xumm-sdk missing XummSdk export");
-    return new XummSdk(cfg.apiKey, cfg.apiSecret);
+    return createXamanRequests(new XummSdk(cfg.apiKey, cfg.apiSecret), {
+      onPause: (info) => logger.warn(info, "[XAMAN] requests paused")
+    });
   })();
   try {
     return await sdkPromise;
@@ -66,10 +69,10 @@ export async function getSignInResult(uuid) {
   const client = await getXumm();
   if (!client) return { state: "invalid", reason: "XAMAN_DISABLED" };
   const payload = await client.payload.get(uuid);
-  if (!payload) return { state: "invalid", reason: "PAYLOAD_NOT_FOUND" };
+  if (payload.timeout) return { state: "expired" };
+  if (!payload.payload) return { state: "pending" }; // no answer from Xaman yet
   const meta = payload.meta || {};
   if (String(payload.payload?.tx_type || "") !== "SignIn") return { state: "invalid", reason: "NOT_SIGNIN" };
-  if (meta.expired && !meta.resolved) return { state: "expired" };
   if (meta.resolved !== true) return { state: "pending" };
   if (meta.signed === false) return { state: "rejected" };
   const account = String(payload.response?.account || "").trim();
@@ -103,10 +106,10 @@ export async function cancelPayload(uuid) {
 }
 
 /** Payload for a transaction. Xaman signs with the account in txjson and submits it itself. */
-export async function createTransaction(txjson, { expireMinutes = 10, instruction, returnUrl } = {}) {
+export async function createTransaction(txjson, { instruction, returnUrl } = {}) {
   const client = await getXumm();
   if (!client) return null;
-  const options = { submit: true, expire: expireMinutes };
+  const options = { submit: true };
   if (returnUrl) options.return_url = { web: returnUrl };
   const payload = await client.payload.create({
     txjson,
@@ -122,20 +125,19 @@ export async function createTransaction(txjson, { expireMinutes = 10, instructio
 
 /**
  * Status of a transaction payload (`type`: the TransactionType that was asked for):
- *  { state: "pending", opened } | { state: "rejected" } | { state: "expired" }
+ *  { state: "pending", opened } | { state: "rejected" }
+ *  | { state: "expired", opened } (opened: it may still be signed in Xaman, the ledger has the answer)
  *  | { state: "signed", txid, account, dispatched } | { state: "invalid", reason }
  */
 export async function getTransactionResult(uuid, type) {
   const client = await getXumm();
   if (!client) return { state: "invalid", reason: "XAMAN_DISABLED" };
   const payload = await client.payload.get(uuid);
-  if (!payload) return { state: "invalid", reason: "PAYLOAD_NOT_FOUND" };
+  if (payload.timeout) return { state: "expired", opened: payload.timeout.opened };
+  if (!payload.payload) return { state: "pending", opened: false }; // no answer from Xaman yet
   const meta = payload.meta || {};
   if (String(payload.payload?.tx_type || "") !== type) return { state: "invalid", reason: "WRONG_TYPE" };
-  if (meta.resolved !== true) {
-    if (meta.expired) return { state: "expired" };
-    return { state: "pending", opened: !!meta.opened };
-  }
+  if (meta.resolved !== true) return { state: "pending", opened: meta.app_opened === true || meta.opened_by_deeplink === true };
   if (meta.signed === false) return { state: "rejected" };
   return {
     state: "signed",

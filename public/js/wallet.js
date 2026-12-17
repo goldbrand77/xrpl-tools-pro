@@ -210,6 +210,7 @@ async function poll(sendId) {
       show("p-qr", false); show("p-open", false); show("p-cancel", false);
     }
     if (res.final) return done(res);
+    if (res.late) { show("p-qr", false); show("p-open", false); }
     setStatus("send-status", res.message);
   }
   if (pending?.send_id === sendId) done({ status: "expired", message: "No answer from the wallet. Check your history before retrying." });

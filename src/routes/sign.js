@@ -9,19 +9,19 @@ import { autofill } from "../xrpl/client.js";
 import { memoText } from "../xrpl/memo.js";
 import { sameTransaction } from "../xrpl/actions.js";
 import * as xaman from "../providers/xaman.js";
-import { LEDGER_WINDOW, XAMAN_EXPIRE_MIN, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
+import { LEDGER_WINDOW, XAMAN_LATE, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
 import { advanceSignRequest, claimStart, finishSignRequest, loadSignRequest, logSignStart, readSignRequest, releaseStart, saveSignRequest, submittedSignRequest } from "../services/signing.js";
 import { UNKNOWN_MESSAGE, finishIntent, passkeySigner, prepareFailed, startIntent } from "../webauthn/signing.js";
 import { logger } from "../lib/logger.js";
 
 const MESSAGES = {
   ready: () => "",
-  pending: (row) => (row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the change in your wallet…"),
+  pending: (row) => row.late ? XAMAN_LATE : (row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the change in your wallet…"),
   submitted: (row) => row.code === "RESULT_UNKNOWN" ? UNKNOWN_MESSAGE : "Signed. Waiting for the ledger to validate it…",
   success: (row) => `Done. Validated in ledger ${row.ledger_index ?? ""}.`,
   failed: (row) => row.message || `The ledger did not accept the change (${row.code || "unknown"}).`,
   rejected: (row) => row.message || "You declined the request in your wallet. Nothing was changed.",
-  expired: (row) => row.message || "The request expired before it was signed. Nothing was changed."
+  expired: (row) => row.message || (row.code === "PAYLOAD_EXPIRED" ? "The request timed out after 60 seconds. Nothing was changed. Please start again." : "The request expired before it was signed. Nothing was changed.")
 };
 
 async function statusBody(row) {
@@ -31,6 +31,7 @@ async function statusBody(row) {
     sign_id: row.uid,
     status: row.status,
     final: isFinal(row.status),
+    late: !!row.late,
     message: MESSAGES[row.status]?.(row) || "",
     tx_hash: row.tx_hash || null,
     ledger_index: row.ledger_index ?? null,
@@ -110,7 +111,6 @@ export function signRouter() {
       let out = null;
       try {
         out = await xaman.createTransaction(tx, {
-          expireMinutes: XAMAN_EXPIRE_MIN,
           instruction: `${row.title} (${await getSetting("app.name")})`,
           returnUrl: `${getEnv().publicUrl}/m/${row.module}/`
         });

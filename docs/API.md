@@ -42,7 +42,7 @@ Logged-in wallet only. Every payment is signed in the user's own wallet; success
 | GET | `/wallet/events` | Server-sent events: `ready`, then `changed` `{hash}` whenever a confirmed transaction touched the account. |
 | GET | `/wallet/receive?tag=` | `{uri, qr}`: QR code of `rAddress` or `rAddress?dt=TAG`. |
 | POST | `/send/check` | `{destination, amount_xrp, destination_tag?}` → `{can_send, errors[], warnings[]}`: funds above the reserve, destination not activated (needs the base reserve), `lsfRequireDestTag`, `lsfDisallowXRP` (warning), deposit authorization. |
-| POST | `/send/start` | Same body. Runs the checks again, then: Xaman payload (`{send_id, qr, open_url}`, expires after 10 min) or WalletConnect `xrpl_signTransaction` (`{send_id}`). `LastLedgerSequence` = validated + 300. Passkey sessions get `409 USE_PASSKEY_SIGNER` and use `/webauthn/sign/payment/*`. |
+| POST | `/send/start` | Same body. Runs the checks again, then: Xaman payload (`{send_id, qr, open_url}`, expires after 1 min) or WalletConnect `xrpl_signTransaction` (`{send_id}`). `LastLedgerSequence` = validated + 300. Passkey sessions get `409 USE_PASSKEY_SIGNER` and use `/webauthn/sign/payment/*`. |
 | GET | `/send/status/:send_id` | `pending` → `submitted` → `success` / `failed` / `rejected` / `expired`, with `tx_hash`, `ledger_index`, `explorer_url`. Bound to the wallet that started it. WalletConnect wallets that return no hash are found in the sender's validated transactions. |
 | POST | `/send/cancel/:send_id` | Withdraws a Xaman request that was not opened yet. |
 

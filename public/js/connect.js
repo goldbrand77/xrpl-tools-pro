@@ -64,7 +64,7 @@ function closeModal() {
   modal.classList.add("hidden");
 }
 
-async function poll(url, token, onDone) {
+async function poll(url, token, onDone, onExpired = () => setStatus("Request expired. Go back and try again.", "bad")) {
   const started = Date.now();
   while (token === flowToken && Date.now() - started < 10 * 60 * 1000) {
     await sleep(2000);
@@ -73,7 +73,7 @@ async function poll(url, token, onDone) {
     if (token !== flowToken) return;
     if (res.connected) return onDone(res);
     if (res.rejected) return setStatus("Request declined in the wallet.", "bad");
-    if (res.expired) return setStatus("Request expired. Go back and try again.", "bad");
+    if (res.expired) return onExpired();
     if (res.error && res.status >= 400) return setStatus(res.error, "bad");
     if (res.error === true) return setStatus(res.message || "Wallet error.", "bad");
   }
@@ -90,7 +90,11 @@ async function startXaman() {
   qrImg.classList.remove("hidden");
   if (res.open_url) links.append(el("a", { class: "btn small", href: res.open_url, target: "_blank", rel: "noopener", text: "Open in Xaman" }));
   setStatus("Scan with Xaman and approve the sign-in.");
-  await poll(`/connect/xaman/${encodeURIComponent(res.uuid)}`, token, finishLogin);
+  await poll(`/connect/xaman/${encodeURIComponent(res.uuid)}`, token, finishLogin, () => {
+    qrImg.classList.add("hidden");
+    links.replaceChildren();
+    setStatus("The Xaman request timed out after 60 seconds. Go back and try again.", "bad");
+  });
 }
 
 async function startWalletConnect() {

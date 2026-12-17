@@ -19,7 +19,7 @@ import { memoText } from "../xrpl/memo.js";
 import * as pay from "../xrpl/payment.js";
 import { watchAccount } from "../xrpl/watch.js";
 import * as xaman from "../providers/xaman.js";
-import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_EXPIRE_MIN, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
+import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_LATE, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
 import { logger } from "../lib/logger.js";
 
 const xrp = (drops) => String(dropsToXrp(String(drops)));
@@ -65,12 +65,12 @@ async function finish(row, status, extra = {}) {
 
 function statusBody(row, network) {
   const messages = {
-    pending: row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the payment in your wallet app…",
+    pending: row.late ? XAMAN_LATE : row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the payment in your wallet app…",
     submitted: "Signed. Waiting for the ledger to validate it…",
     success: `Validated in ledger ${row.ledger_index ?? ""}.`,
     failed: row.message || `The payment failed on the ledger (${row.code || "unknown"}).`,
     rejected: row.message || "You declined the request in your wallet.",
-    expired: row.message || "The request expired before it was signed. Nothing was sent."
+    expired: row.message || (row.code === "PAYLOAD_EXPIRED" ? "The request timed out after 60 seconds. Nothing was sent. Please start again." : "The request expired before it was signed. Nothing was sent.")
   };
   return {
     ok: true,
@@ -78,6 +78,7 @@ function statusBody(row, network) {
     provider: row.provider,
     status: row.status,
     final: isFinal(row.status),
+    late: !!row.late, // timed out in Xaman after it was opened: only the ledger is asked
     message: messages[row.status] || "",
     tx_hash: row.tx_hash || null,
     ledger_index: row.ledger_index ?? null,
@@ -237,7 +238,6 @@ export function sendRouter() {
       let out;
       try {
         out = await xaman.createTransaction(tx, {
-          expireMinutes: XAMAN_EXPIRE_MIN,
           instruction: `Send ${xrp(tx.Amount)} XRP from ${appName}`,
           returnUrl: `${getEnv().publicUrl}/wallet`
         });

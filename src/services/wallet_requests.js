@@ -8,8 +8,8 @@ import { getActiveCredentials } from "../webauthn/store.js";
 
 export const REQUEST_TTL_SEC = 30 * 60;
 export const LEDGER_WINDOW = 300; // LastLedgerSequence = validated + 300 (about 15-20 minutes)
-export const XAMAN_EXPIRE_MIN = 10;
 export const WC_EXPIRY_SEC = 600;
+export const XAMAN_LATE = "The request timed out after 60 seconds. If you sign the open request now, it is still sent and shown here. Otherwise decline it in Xaman.";
 const SCAN_EVERY_MS = 4_000;
 const FINAL = ["success", "failed", "rejected", "expired"];
 export const isFinal = (status) => FINAL.includes(status);
@@ -49,12 +49,16 @@ export async function advanceRequest(row, kind) {
   const expected = row.expected;
 
   // 1) Learn the hash from the wallet side.
-  if (!row.tx_hash && row.provider === "XAMAN") {
+  if (!row.tx_hash && row.provider === "XAMAN" && !row.late) {
     const r = await xaman.getTransactionResult(row.xaman_uuid, expected.TransactionType);
     if (r.state === "pending") {
       if (r.opened && !row.opened) { row = { ...row, opened: true }; await kind.save(row); }
     } else if (r.state === "rejected") {
       return kind.finish(row, "rejected", { code: "USER_DECLINED" });
+    } else if (r.state === "expired" && r.opened) {
+      // It may still be signed in Xaman. From here on only the ledger is asked, not Xaman.
+      row = { ...row, opened: true, late: true };
+      await kind.save(row);
     } else if (r.state === "expired") {
       return kind.finish(row, "expired", { code: "PAYLOAD_EXPIRED" });
     } else if (r.state === "signed") {
@@ -72,13 +76,14 @@ export async function advanceRequest(row, kind) {
     return kind.finish(row, "rejected", { code: "USER_DECLINED", message: `Your wallet did not sign: ${row.wc_error}` });
   }
 
-  // 2) Ledger: a known hash is verified directly; a WalletConnect request without hash is searched for.
+  // 2) Ledger: a known hash is verified directly; without a hash from the wallet the transaction is searched for.
+  const search = !row.tx_hash && (row.provider === "WALLETCONNECT" || row.late);
   if (row.tx_hash) {
     const v = await kind.verify(row.tx_hash, expected);
     if (v.state === "success") return kind.finish(row, "success", { ledger_index: v.ledger_index });
     if (v.state === "failed") return kind.finish(row, "failed", { code: v.code, ledger_index: v.ledger_index });
     if (v.state === "mismatch") return kind.finish(row, "failed", { code: v.code, message: kind.mismatch });
-  } else if (row.provider === "WALLETCONNECT" && Date.now() - (row.last_scan_at || 0) > SCAN_EVERY_MS) {
+  } else if (search && Date.now() - (row.last_scan_at || 0) > SCAN_EVERY_MS) {
     row = { ...row, last_scan_at: Date.now() };
     await kind.save(row);
     const found = await kind.find(expected, row.start_ledger);
@@ -90,7 +95,7 @@ export async function advanceRequest(row, kind) {
   if (row.status !== "pending" || Date.now() - row.created_at > 60_000) {
     const current = await pay.validatedLedgerIndex().catch(() => null);
     if (current && current > expected.LastLedgerSequence) {
-      if (row.provider === "WALLETCONNECT" && !row.tx_hash) {
+      if (search) {
         const found = await kind.find(expected, row.start_ledger);
         if (found.state === "success") return kind.finish(row, "success", { tx_hash: found.hash, ledger_index: found.ledger_index });
       }

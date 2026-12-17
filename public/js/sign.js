@@ -73,6 +73,7 @@ export async function openSign(signId) {
       if (res.final) return finish(res);
       if (refused && res.status === "pending") return finish({ status: "failed", message: `${refused} Nothing was sent.` });
       if (res.status === "submitted") { waiting = false; qr.hidden = open.hidden = true; cancel.hidden = true; }
+      if (res.late) qr.hidden = open.hidden = true;
       say(res.message);
     }
     if (!closed && running) finish({ status: "expired", message: "No answer from the wallet. Reload the page to see what changed." });
