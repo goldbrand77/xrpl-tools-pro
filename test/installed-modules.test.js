@@ -211,6 +211,13 @@ describe("install, update, step back, remove", () => {
     assert.match(page, /account_modules\.js/);
     assert.doesNotMatch(page, /href="\/m\/test-tab/, "no entry in the main menu");
     assert.match(page, /href="\/m\/test-notes\/"/, "the other module keeps its entry");
+    const home = (await user.get("/").expect(200)).text;
+    assert.match(home, /href="\/account#m-test-tab" aria-label="Open /, "a card on the home page opens the tab");
+    assert.match(home, /href="\/m\/test-notes\/" aria-label="Open /);
+    assert.doesNotMatch(home, /Ways to connect/);
+    const visitor = (await (await newAgent()).get("/").expect(200)).text;
+    assert.match(visitor, /href="\/\?connect=1&amp;next=%2Faccount%23m-test-tab" aria-label="Connect to open /);
+    assert.match(visitor, /Ways to connect/);
     const part = await asTab(user.get("/m/test-tab/")).expect(200).expect("Cache-Control", "no-store");
     assert.equal(part.text, "<p>only content</p>");
     assert.equal((await asTab(user.get("/m/test-tab/?fail=1")).expect(500)).body.code, "MODULE_ERROR");
@@ -219,6 +226,7 @@ describe("install, update, step back, remove", () => {
     assert.match((await admin.get("/admin/modules/test-tab").expect(200)).text, /My Account, tab “/);
     await admin.post("/admin/modules/test-tab/off").type("form").send({ _csrf: admin.csrf }).expect(303);
     assert.doesNotMatch((await user.get("/account").expect(200)).text, /m-test-tab|account_modules/);
+    assert.doesNotMatch((await user.get("/").expect(200)).text, /m-test-tab/, "switched off: no card");
     assert.equal((await run({ action: "uninstall", id: "test-tab", wipe: true })).state, "success");
   });
 

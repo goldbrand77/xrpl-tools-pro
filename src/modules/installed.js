@@ -238,6 +238,15 @@ export async function moduleTabs() {
   });
 }
 
+/** Cards of the active modules on the default home page. Visitors get to the login first if a module needs one. */
+export async function moduleCards(connected) {
+  return (await activeInstalled()).filter((m) => m.manifest.nav).map((m) => {
+    const page = m.manifest.nav.place === "account" ? `/account#${tabName(m.id)}` : `/m/${m.id}/`;
+    const open = connected || !m.manifest.nav.login;
+    return { id: m.id, name: m.manifest.name, description: m.manifest.description || "", open, href: open ? page : `/?connect=1&next=${encodeURIComponent(page)}` };
+  });
+}
+
 /** /m/<id>/…: files in public/ under /m/<id>/assets/, everything else is the module's own router. */
 export function modulePagesRouter() {
   const r = express.Router();

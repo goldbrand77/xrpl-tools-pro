@@ -26,7 +26,7 @@ import { installationFile, CHECK_PATH } from "./registry/checkin.js";
 import { helpRouter } from "./routes/help.js";
 import { contentRouter, pagesRouter, showHome, pagesOnline, MODULE as AGENT_MODULE } from "./routes/pages.js";
 import { isModuleEnabled, moduleStates } from "./modules/builtin.js";
-import { moduleMenu, modulePagesRouter, moduleTabs } from "./modules/installed.js";
+import { moduleCards, moduleMenu, modulePagesRouter, moduleTabs } from "./modules/installed.js";
 import { adminNav, adminPlace } from "./admin/nav.js";
 import { brandRouter } from "./routes/website.js";
 import { siteLook } from "./site/config.js";
@@ -197,7 +197,8 @@ export function createApp() {
   app.get("/", async (req, res) => {
     // Website Builder: the owner's published start page is Home.
     if (res.locals.look.active && showHome(res)) return;
-    res.render("index", { title: "Home", maintenance: await getSetting("app.maintenance_mode").catch(() => false) });
+    const modules = await moduleCards(Boolean(req.owner.connected)).catch(() => []);
+    res.render("index", { title: "Home", modules, maintenance: await getSetting("app.maintenance_mode").catch(() => false) });
   });
   app.get("/account", async (req, res) => {
     if (!req.owner.connected) return res.redirect(303, "/?connect=1&next=/account");

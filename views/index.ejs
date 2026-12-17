@@ -18,14 +18,31 @@
     <% } %>
   </section>
   <% if (app.price) { %><%- include('partials/price') %><% } %>
+  <% if (modules.length) { %>
+  <h2 class="section-title">Modules</h2>
+  <section class="cards module-cards">
+    <% modules.forEach(function (m) { %>
+    <div class="card module-card">
+      <div class="module-head"><%- include('partials/module_icon', { id: m.id }) %><h3><%= m.name %></h3></div>
+      <p class="muted small"><%= m.description %></p>
+      <a class="btn" href="<%= m.href %>" aria-label="<%= m.open ? 'Open' : 'Connect to open' %> <%= m.name %>"><%= m.open ? 'Open' : 'Connect to open' %></a>
+    </div>
+    <% }) %>
+  </section>
+  <% } else if (owner.connected && owner.access.isAdmin) { %>
+  <section class="card">
+    <h2>Modules</h2>
+    <p class="muted small">No module is active yet. Only admins see this note.</p>
+    <a class="btn" href="/admin/modules">Add a module</a>
+  </section>
+  <% } %>
+  <% if (!owner.connected) { %>
+  <h2 class="section-title">Ways to connect</h2>
   <section class="cards">
     <div class="card"><h3>Xaman</h3><p class="muted small">Sign in by scanning a QR code with the Xaman app.</p></div>
     <div class="card"><h3>WalletConnect</h3><p class="muted small">Use any XRPL wallet that supports WalletConnect v2.</p></div>
     <div class="card"><h3>Passkey</h3><p class="muted small">Log in with a passkey, or create a new XRPL wallet that is unlocked with your passkey on this device.</p></div>
   </section>
-  <section class="card">
-    <h2>Modules</h2>
-    <p class="muted small">Modules (Airdrop, Account Control, NFT Creator, NFT Marketplace, IOU DEX, IOU Launchpad) come in a later step.</p>
-  </section>
+  <% } %>
 </main>
 <%- include('partials/footer', { scripts: app.price ? [{ src: '/js/price.js', module: true }] : [] }) %>
