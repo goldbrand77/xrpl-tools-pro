@@ -114,7 +114,7 @@ describe("limits for all requests to Xaman", () => {
   test("a refusal pauses everything, a limit per minute holds", async () => {
     let calls = 0;
     const paused = [];
-    const refused = createXamanRequests({ payload: { get: async () => { calls += 1; throw new Error("Error code 429, see XUMM Dev Console"); } } }, { onPause: (i) => paused.push(i) });
+    const refused = createXamanRequests({ payload: { get: async () => { calls += 1; throw new Error("Error code 429, see XUMM Dev Console"); } } }, { onPause: (i) => paused.push(i), socketUrl: process.env.XAMAN_SOCKET_URL });
     await refused.payload.get(KEY);
     await refused.payload.get(KEY.replace(/0$/, "1"));
     assert.equal(calls, 1);
@@ -122,7 +122,7 @@ describe("limits for all requests to Xaman", () => {
     await assert.rejects(refused.payload.create({ txjson: {} }), { message: XAMAN_BUSY_MESSAGE });
 
     calls = 0;
-    const many = createXamanRequests({ payload: { get: async () => { calls += 1; return waiting("SignIn"); } } });
+    const many = createXamanRequests({ payload: { get: async () => { calls += 1; return waiting("SignIn"); } } }, { callsPerMinute: 50, socketUrl: process.env.XAMAN_SOCKET_URL });
     for (let i = 0; i < 100; i += 1) await many.payload.get(KEY.slice(0, -3) + String(i).padStart(3, "0"));
     assert.equal(calls, 50);
   });

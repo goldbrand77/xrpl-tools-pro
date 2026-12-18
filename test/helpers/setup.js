@@ -6,6 +6,7 @@ import xrpl from "xrpl";
 export const adminWallet = xrpl.Wallet.fromSeed("sEdTM1uX8pu2do5XvTnutH6HsouMaM2"); // test-only key, never funded on mainnet
 
 Object.assign(process.env, {
+  XAMAN_SOCKET_URL: "ws://127.0.0.1:9/sign/", // never Xaman's real WebSocket in tests
   ENV_FILE: "/dev/null", // never read the developer's .env in tests
   NODE_ENV: "test",
   LOG_LEVEL: process.env.TEST_LOG || "silent",

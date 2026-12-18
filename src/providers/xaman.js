@@ -26,6 +26,8 @@ export async function getXumm() {
     const XummSdk = mod?.XummSdk || mod?.default?.XummSdk || mod?.default;
     if (!XummSdk) throw new Error("xumm-sdk missing XummSdk export");
     return createXamanRequests(new XummSdk(cfg.apiKey, cfg.apiSecret), {
+      socketUrl: process.env.XAMAN_SOCKET_URL || undefined, // tests point it to a dead local port
+      callsPerMinute: 10,
       onPause: (info) => logger.warn(info, "[XAMAN] requests paused")
     });
   })();
