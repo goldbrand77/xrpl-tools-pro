@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.2 (2026-12-18)
+
+- **Xaman**: the server follows each sign request on Xaman's WebSocket instead of asking Xaman's API again and again. A request now costs two calls to Xaman: one to create it and one to read the signed result. Only if the WebSocket can't be reached does the app ask the API, at most every 10 seconds and only within the request's minute. The app keeps to 10 calls to Xaman per minute.
+
 ## v0.5.1 (2026-12-17)
 
 - **Home** shows the active modules with a button that opens them. Visitors connect their wallet first if a module needs it. Admins see a hint when no module is active yet.
