@@ -35,21 +35,46 @@ async function start(other) {
       tab.location = url;
     } else window.open(url, "_blank", "noopener");
     paste.open = true;
-    address.focus();
-    say("Sign in on the new page and allow the access. Then copy the address of the last page and paste it below.");
+    waiting = true;
+    say("Sign in on the new tab and allow the access. Then copy the address of its last page (it starts with http://127.0.0.1) and paste it below.");
   } catch (err) {
     tab?.close();
     throw err;
   }
 }
 
+// Back from the sign-in tab: the field is ready for the paste.
+let waiting = false;
+window.addEventListener("focus", () => {
+  if (!waiting || !address) return;
+  address.focus();
+  say("Now paste the address of the last page (Ctrl+V or ⌘+V, or the Paste button).");
+});
+
+const looksLikeAnswer = (v) => /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback\?/.test(v.trim()) && /[?&]state=/.test(v);
+
+async function connect() {
+  say("Connecting…");
+  const { first } = await call("finish", { address: address.value });
+  waiting = false;
+  location.assign(`/admin/settings/agent?connected=${first ? "first" : "1"}#codex`);
+}
+
 const ACTIONS = {
   start: () => start(false),
   other: () => start(true),
-  finish: async () => {
-    say("Connecting…");
-    const { first } = await call("finish", { address: address.value });
-    location.assign(`/admin/settings/agent?connected=${first ? "first" : "1"}#codex`);
+  finish: connect,
+  clip: async () => {
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      address.focus();
+      throw new Error("The browser did not allow reading the clipboard. Click into the field and press Ctrl+V or ⌘+V.");
+    }
+    address.value = text.trim();
+    if (!looksLikeAnswer(address.value)) throw new Error("The clipboard does not hold the address of the last page. It starts with http://127.0.0.1 and contains code= and state=.");
+    await connect();
   },
   test: async () => {
     say("Testing…");
@@ -75,6 +100,13 @@ box.addEventListener("click", async (e) => {
   } finally {
     btn.disabled = false;
   }
+});
+// A pasted address connects by itself.
+address?.addEventListener("paste", () => {
+  setTimeout(() => {
+    if (!looksLikeAnswer(address.value)) return;
+    box.querySelector("[data-chatgpt=finish]").click();
+  });
 });
 // Enter in the address field connects; it does not save the settings form around it.
 address?.addEventListener("keydown", (e) => {

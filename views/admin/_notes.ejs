@@ -1,0 +1,3 @@
+<%# Release notes from the signed release list: plain text, lines starting with "- " become a list. Escaped, never HTML. %>
+<div class="release-text small"><% let list = []; const flush = () => { if (list.length) { %><ul><% list.forEach(function (li) { %><li><%= li %></li><% }) %></ul><% list = []; } };
+String(notes || '').split('\n').forEach(function (line) { const t = line.trim(); if (!t) { flush(); return; } if (/^[-*] /.test(t)) { list.push(t.slice(2)); return; } flush(); %><p><%= t %></p><% }); flush(); %></div>

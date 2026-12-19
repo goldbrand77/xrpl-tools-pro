@@ -23,11 +23,11 @@ export const BUILTIN_MODULES = Object.freeze([
   Object.freeze({
     id: "website-builder",
     name: "Website Builder",
-    description: "Turn this site into your own: pages from ready-made blocks such as slider, gallery, FAQ and prices, your menu, your start page, a design template with your colors, and your logo. Works together with the Coding Agent.",
+    description: "Turn this site into your own: pages from ready-made blocks such as slider, gallery, FAQ and prices, your menu and your start page. Works together with the Coding Agent. Design template, colors and logo are under Admin → Design, also without this module.",
     pricing: Object.freeze({ type: "free" }),
     status: "available",
     builtin: true,
-    nav: Object.freeze({ section: "Website", items: Object.freeze([{ label: "Pages", href: "/admin/pages" }, { label: "Design and menu", href: "/admin/website" }]) }),
+    nav: Object.freeze({ section: "Website", items: Object.freeze([{ label: "Pages", href: "/admin/pages" }]) }),
     requires: Object.freeze(["coding-agent"])
   })
 ]);

@@ -137,6 +137,12 @@ export function pickUpdate(releases, current, { channel = "stable", now = Date.n
   };
 }
 
+/** Pure: the signed entry of the version that runs now, for "What's new" (null if the list doesn't have it). */
+export function installedRelease(releases, version) {
+  const r = releases.find((x) => x.version === version);
+  return r ? { version: r.version, notes: r.notes || "", security: r.security, published_at: r.published_at } : null;
+}
+
 /** For the admin panel: state of the release check and the update on offer. Refreshes when stale (or forced). */
 export async function updateStatus({ force = false, refresh = true } = {}) {
   let cache = await readCache();
@@ -163,6 +169,7 @@ export async function updateStatus({ force = false, refresh = true } = {}) {
     lastError: cache?.last_error || null,
     keyId: cache?.key_id || null,
     update: pickUpdate(releases, current.version, { channel }),
+    installed: installedRelease(releases, current.version),
     request: readUpdateRequest(),
     run: readUpdaterStatus(),
     updaterSeen: updaterLastSeen()

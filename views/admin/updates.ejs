@@ -40,7 +40,7 @@
         <% if (st.update.target.channel === 'beta') { %><span class="badge warn">beta</span><% } %>
       </div>
       <% st.update.notes.forEach(function (n) { %>
-      <div class="release-notes"><strong class="mono">v<%= n.version %></strong><% if (n.security) { %> <span class="badge bad">security</span><% } %><p class="small"><%= n.notes %></p></div>
+      <div class="release-notes"><strong class="mono">v<%= n.version %></strong><% if (n.security) { %> <span class="badge bad">security</span><% } %><%- include('_notes', { notes: n.notes }) %></div>
       <% }) %>
       <% if (st.update.extensionChange) { %><div class="notice warn">This release changes the interface for custom pages. Check your custom work after the update. It is never installed automatically.</div><% } %>
       <p class="muted small">A backup is made first. If the new release doesn't start, the previous one runs again automatically.</p>
@@ -64,6 +64,13 @@
       <div class="row"><h2>Last update</h2><span class="badge <%= st.run.state === 'success' ? 'ok' : 'bad' %>"><%= st.run.state.replace('_', ' ') %></span></div>
       <p class="small"><span class="mono"><%= st.run.from || '?' %> → <%= st.run.tag %></span> · <%= st.run.at ? st.run.at.replace('T', ' ').slice(0, 19) + ' UTC' : '' %></p>
       <% if (st.run.message) { %><p class="muted small"><%= st.run.message %></p><% } %>
+    </section>
+    <% } %>
+
+    <% if (st.installed && st.installed.notes) { %>
+    <section class="card">
+      <div class="row"><h2>What's new in <span class="mono"><%= st.current.tag %></span></h2><span class="muted small"><%= st.installed.published_at.slice(0, 10) %></span></div>
+      <%- include('_notes', { notes: st.installed.notes }) %>
     </section>
     <% } %>
 

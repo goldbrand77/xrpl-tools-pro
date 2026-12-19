@@ -80,8 +80,25 @@ describe("menu and logo checks", () => {
 });
 
 describe("module", () => {
+  test("design and logo without any module; the menu needs the Website Builder", async () => {
+    const page = (await admin.get("/admin/website").expect(200)).text;
+    assert.match(page, /<h1>Design<\/h1>/);
+    assert.doesNotMatch(page, /id="s-menu"/);
+    assert.match((await admin.get("/admin").expect(200)).text, /href="\/admin\/website"/);
+    await post("/menu", { menu: [{ label: "Club", href: "/" }] }, 404);
+    await post("/design", { template: "daylight" });
+    await raw(fs.readFileSync("public/assets/logo/icon-32.png"));
+    const home = (await (await newAgent()).get("/").expect(200)).text;
+    assert.match(home, /theme\.css\?v=/);
+    assert.match(home, /src="\/brand\/[0-9a-f]{16}\.png"/);
+    assert.doesNotMatch(home, /Get this App/);
+    await (await newAgent()).get(home.match(/\/brand\/[0-9a-f]{16}\.png/)[0]).expect(200);
+    await post("/logo/remove", {});
+    await post("/design", { template: "midnight" });
+    assert.doesNotMatch((await (await newAgent()).get("/").expect(200)).text, /theme\.css/, "the standard design needs no extra style sheet");
+  });
+
   test("needs the Coding Agent, and keeps it on", async () => {
-    await admin.get("/admin/website").expect(404);
     await admin.get("/get-app").expect(404);
     assert.match((await module("website-builder", "enable")).headers.location, /error=requires/);
     assert.match((await admin.get("/admin/modules/website-builder").expect(200)).text, /This module needs/);
@@ -151,7 +168,7 @@ describe("module", () => {
     assert.equal(siteConfig().menu.length, 3);
   });
 
-  test("a damaged file falls back to the standard look; switching off brings it back, settings stay", async () => {
+  test("a damaged file falls back to the standard look; switching off keeps design and logo, settings stay", async () => {
     const file = path.join(process.env.CUSTOM_DIR, "site.json");
     const good = fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, JSON.stringify({ menu: [{ label: "x", href: "javascript:1" }], design: { template: "nope" }, logo: "../../x" }));
@@ -159,7 +176,8 @@ describe("module", () => {
     fs.writeFileSync(file, good + " ");
     await module("website-builder", "disable");
     const home = (await (await newAgent()).get("/").expect(200)).text;
-    assert.doesNotMatch(home, /theme\.css|Get this App|<iframe/);
+    assert.doesNotMatch(home, /Get this App|<iframe/);
+    assert.match(home, /theme\.css/, "the design is not part of the module");
     assert.equal(siteConfig().design.template, "daylight");
     const audit = (await query("SELECT action FROM admin_audit_log")).map((a) => a.action);
     for (const a of ["SITE_DESIGN", "SITE_MENU", "SITE_LOGO", "SITE_LOGO_REMOVE"]) assert.ok(audit.includes(a), a);

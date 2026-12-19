@@ -107,6 +107,8 @@ function renderMenu() {
   );
   $("add").disabled = menu.length >= data.max;
 }
+// The menu editor is there only with the Website Builder module.
+if ($("menu")) {
 $("add").addEventListener("click", () => {
   const free = choices.find((c) => !menu.some((m) => m.href === c.href));
   menu.push(free ? { label: free.label.replace(/^Your page: /, "").slice(0, 24), href: free.href } : { label: "", href: "" });
@@ -114,3 +116,4 @@ $("add").addEventListener("click", () => {
 });
 $("menu-save").addEventListener("click", () => saveAndReload("/menu", { menu }, false, "Menu saved."));
 renderMenu();
+}

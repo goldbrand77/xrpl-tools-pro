@@ -1,18 +1,20 @@
 ---
 title: Website Builder
-description: Build pages from ready-made blocks and choose the design, logo and menu of your site.
+description: Build pages from ready-made blocks, your menu and start page; choose the design and logo of your site.
 group: For admins
 admin: true
 ---
 
-The **Website Builder** turns the stack into your own website: your pages, your colors, your logo, your menu and your start page. It is free and needs the [Coding Agent](/help/coding-agent) module.
+The **Website Builder** turns the stack into your own website: your pages, your menu and your start page. It is free and needs the [Coding Agent](/help/coding-agent) module.
+
+Design and logo need no module and no agent: **Admin → Design** is there on every install.
 
 ## Set it up
 
 1. Activate the **Coding Agent** under **Admin → Modules**.
 2. Activate the **Website Builder** there too. The section **Website** appears in the admin menu.
 
-You don't need an API key for pages from blocks, design, logo and menu. Only the agent needs one.
+You don't need an API key for pages from blocks and the menu. Only the agent needs one.
 
 ## Pages
 
@@ -60,7 +62,7 @@ A link in the preview opens that page in the editor.
 
 ## Design
 
-Choose one of the templates. You can change the colors for the background, cards, text and buttons, and the font and corners. The preview shows the result before you save. Colors that would make text hard to read are refused.
+**Admin → Design** (with the Website Builder: **Design and menu**). Choose one of the templates. You can change the colors for the background, cards, text and buttons, and the font and corners. The preview shows the result before you save. Colors that would make text hard to read are refused.
 
 The design applies to the whole site, including the login, My Account and the admin panel. Pages written by the agent use the same colors, so they change with the template.
 
@@ -82,8 +84,8 @@ Your first page under **Pages** is the start page. You can also ask the agent fo
 
 ## Switch it off
 
-**Admin → Modules → Website Builder → Deactivate** brings back the standard look and start page. Pages, design, logo and menu are kept for later.
+**Admin → Modules → Website Builder → Deactivate** brings back the standard menu and start page. Pages and menu are kept for later. Design and logo stay as they are; change them under **Admin → Design**.
 
-To delete them, tick **Delete all page data** before you click **Deactivate**. This removes the draft with all pages and images, every published version, earlier tasks of the agent, the menu, the design and the logo. It can't be undone. Server backups made earlier still contain them; see [Updates and backups](/help/updates-and-backups).
+To delete the pages, tick **Delete all page data** before you click **Deactivate**. This removes the draft with all pages and images, every published version, earlier tasks of the agent and the menu. Design and logo are kept. It can't be undone. Server backups made earlier still contain them; see [Updates and backups](/help/updates-and-backups).
 
  The Coding Agent can't be switched off while the Website Builder is active.

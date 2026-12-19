@@ -16,10 +16,16 @@
   <p class="status" data-chatgpt-status role="status"><%= status.ended ? 'The login has ended. Connect it again.' : status.refused ? 'You are signed in, but the use of your plan was not allowed. Continue with ChatGPT to allow it.' : '' %></p>
   <% if (!status.connected) { %>
   <details class="more" data-chatgpt-paste>
-    <summary>The last page does not open?</summary>
-    <p class="small">That is normal when this site runs on a server. After you allowed the access, your browser tries to open an address that starts with <span class="mono">http://127.0.0.1</span> and shows an error. The sign-in worked: copy the whole address from the address bar and paste it here. It works once and only for you; don't send it to anyone.</p>
-    <div class="field"><label for="chatgpt-address">Address of the last page</label><input type="text" id="chatgpt-address" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1455/auth/callback?code=…"></div>
-    <button class="btn small primary" type="button" data-chatgpt="finish">Connect</button>
+    <summary>Connecting on a server: how it works</summary>
+    <ol class="siwc-steps small">
+      <li><strong>Sign in</strong> on the ChatGPT page that opens in a new tab and allow the access.</li>
+      <li>That tab then shows <strong>“This site can't be reached”</strong> at <span class="mono">127.0.0.1</span>. That is expected: OpenAI sends this last step to your own computer, not to this site. <strong>Copy the address</strong> from that tab's address bar (click into it, Ctrl+C or ⌘+C) and close the tab.</li>
+      <li><strong>Paste it here.</strong> This page connects right away.</li>
+    </ol>
+    <div class="field"><label for="chatgpt-address">Address of the last page</label>
+      <div class="siwc-paste"><input type="text" id="chatgpt-address" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1455/auth/callback?code=…"><button class="btn small" type="button" data-chatgpt="clip">Paste</button><button class="btn small primary" type="button" data-chatgpt="finish">Connect</button></div>
+    </div>
+    <p class="note">The address works once, for 15 minutes and only for your admin login. Don't send it to anyone.</p>
   </details>
   <% } %>
 </div>

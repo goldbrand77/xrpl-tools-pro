@@ -3,8 +3,12 @@
 <main class="wrap admin-layout">
   <%- include('_side') %>
   <div id="website">
-    <h1>Design and menu</h1>
+    <h1><%= title %></h1>
+    <% if (menuOn) { %>
     <p class="muted">Menu, design and logo of your site. Build pages from blocks under <a href="/admin/pages">Pages</a>, or let the agent write them in the <a href="/admin/builder">Builder</a>.</p>
+    <% } else { %>
+    <p class="muted">Design template, colors and logo of your site. No module or agent needed. Your own menu and pages come with the <a href="/admin/modules/website-builder">Website Builder</a> module.</p>
+    <% } %>
     <div id="s-error" class="notice bad" role="alert" hidden></div>
     <div id="s-ok" class="notice ok" role="status" hidden></div>
 
@@ -46,6 +50,7 @@
       <p class="muted small">PNG, SVG, WebP or JPG, up to 512 KB. A square image works best. The name next to it is in <a href="/admin/settings/general">Settings → General</a>.</p>
     </section>
 
+    <% if (menuOn) { %>
     <section class="card">
       <h2>Menu</h2>
       <ol id="s-menu" class="s-menu"></ol>
@@ -54,6 +59,7 @@
       <p class="muted small">Once your start page (index.html) is published, it is shown as Home.</p>
       <button class="btn primary" type="button" id="s-menu-save">Save menu</button>
     </section>
+    <% } %>
   </div>
   <script type="application/json" id="s-data"><%- JSON.stringify(data).replace(/</g, '\\u003c') %></script>
 </main>

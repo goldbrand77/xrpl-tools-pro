@@ -13,6 +13,9 @@
 - **Modules**: a module that was left out after the app stopped while it was starting can be started again with **Try again** on its admin page. Planned restarts (updates, deploys) no longer count as a stop.
 - Settings: decimal values such as 0.25 can be typed; the arrows move in steps of 0.1. Settings → Advanced, module hub: a notice explains what changing the hub connection turns off, and **Set back to default** restores it.
 - Passkey wallet: a browser that doesn't hold the wallet's key explains where to sign. The help says that clearing a site's data in the browser also deletes the wallet vault, and that the site never asks you to type your seed.
+- **Design without a module**: Admin → Design (template, colors, font, corners, logo) is there on every install, without the Website Builder and without the Coding Agent. The menu and pages still come with the Website Builder; switching it off, even with "Delete all page data", keeps design and logo.
+- **Updates**: the Updates page shows "What's new" for the installed version, and release notes are shown as lists.
+- **Codex on a server**: connecting the ChatGPT plan explains the last step in three steps; pasting the address of the last page connects right away, and a Paste button reads it from the clipboard.
 - Notes and hints in the app are shown in one smaller size.
 - For operators: new table `swap_log`; new settings group `swap` (Swap is on by default, platform fee 0). The chart needs a module hub that serves `/api/v1/price/candles`; without it the chart says so and the rest of the swap works. New dependency `lightweight-charts` (Apache-2.0).
 

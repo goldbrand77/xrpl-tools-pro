@@ -82,10 +82,9 @@ export function siteConfig() {
   return value;
 }
 
-/** Menu, design and logo back to the standard; the files are deleted. */
-export function deleteSite() {
-  fs.rmSync(file(), { force: true });
-  fs.rmSync(path.join(dir(), "brand"), { recursive: true, force: true });
+/** The menu back to the standard. Design and logo stay: they don't belong to the Website Builder. */
+export function resetMenu() {
+  saveSite({ menu: DEFAULT.menu });
 }
 
 export function saveSite(change) {
@@ -130,10 +129,16 @@ async function onlineEntries(menu) {
   return menu.filter((_, i) => online[i]);
 }
 
-/** What the layout needs. Without the module: the stack's own look. */
+/**
+ * What the layout needs. Design and logo belong to every install (Admin -> Design); the menu, "Get this App" and the
+ * start page come with the Website Builder module (`active`).
+ */
 export async function siteLook() {
-  if (!(await isModuleEnabled(WEBSITE).catch(() => false))) return { active: false, menu: null, logo: "", css: themeCss(), version: "" };
   const c = siteConfig();
   const css = themeCss(c.design);
-  return { active: true, menu: await onlineEntries(c.menu), logo: c.logo ? `/brand/${c.logo}` : "", css, version: hash(css) };
+  // An install that never changed its design keeps the stack's own style sheet only.
+  const custom = css !== themeCss(DEFAULT_DESIGN);
+  const look = { active: false, menu: null, logo: c.logo ? `/brand/${c.logo}` : "", css, version: custom ? hash(css) : "" };
+  if (!(await isModuleEnabled(WEBSITE).catch(() => false))) return look;
+  return { ...look, active: true, menu: await onlineEntries(c.menu), version: hash(css) };
 }

@@ -220,6 +220,17 @@ describe("installation side", () => {
     assert.deepEqual(audit.map((a) => a.action), ["UPDATE_REQUEST", "UPDATE_CANCEL"]);
   });
 
+  test("What's new shows the notes of the installed version, escaped, with lists", async () => {
+    fs.writeFileSync(releasesFile, JSON.stringify([rel(current, { notes: "New cards.\n- Swap <b>XRP</b>\n- Place orders", commit: C("a") })]));
+    await useHub(hubUrl, keys.publicKey);
+    const agent = await admin();
+    await post(agent, "/admin/updates/check");
+    const page = await agent.get("/admin/updates").expect(200);
+    assert.match(page.text, /What's new in/);
+    assert.match(page.text, /<p>New cards\.<\/p><ul><li>Swap &lt;b&gt;XRP&lt;\/b&gt;<\/li><li>Place orders<\/li><\/ul>/);
+    assert.deepEqual(U.installedRelease([], "1.0.0"), null);
+  });
+
   test("the updater's result shows; non-admins can't reach the page", async () => {
     fs.writeFileSync(path.join(statusDir, "status.json"), JSON.stringify({ state: "failed", tag: "v1.0.0", from: "v0.3.0", message: "Update failed; v0.3.0 is running. <b>x</b>", at: "2026-12-14T03:10:00Z" }));
     fs.writeFileSync(path.join(statusDir, "alive"), "");

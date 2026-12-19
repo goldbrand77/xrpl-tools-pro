@@ -25,7 +25,7 @@ import { legalGaps } from "./public_pages.js";
 import { adminIndex } from "../admin/nav.js";
 import { wipeDraft } from "../agent/client.js";
 import { deleteVersions } from "../agent/site.js";
-import { deleteSite } from "../site/config.js";
+import { resetMenu } from "../site/config.js";
 import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setInstalledEnabled, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
 import { clearStartCount, installedModules, moduleSettings, saveModuleSettings } from "../modules/installed.js";
 import { moduleProgress, moduleView, requestModule } from "../modules/requests.js";
@@ -372,7 +372,7 @@ export function adminRouter() {
         return res.redirect(303, `/admin/modules/${mod.id}?error=wipe`);
       }
       deleteVersions();
-      deleteSite();
+      resetMenu();
       await recordAdminAction(req.owner.wallet_address, "PAGES_WIPE", clientIp(req), mod.id).catch(() => {});
     }
     await setModuleEnabled(mod.id, enable, req.owner.wallet_address);

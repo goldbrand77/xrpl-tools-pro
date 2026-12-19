@@ -13,7 +13,8 @@ after(teardown);
 
 test("modules bring their entries only while active; every settings group is in the menu", () => {
   const off = adminNav({ path: "/admin" });
-  assert.deepEqual(off.map((s) => s.id), ["start", "system", "settings"]);
+  assert.deepEqual(off.map((s) => s.id), ["start", "website", "system", "settings"]);
+  assert.deepEqual(off[1].items.map((i) => [i.label, i.href]), [["Design", "/admin/website"]], "design needs no module");
   assert.equal(off.at(-1).items.length, GROUPS.filter((g) => !g.module).length);
   const on = adminNav({ path: "/admin/builder", enabled: () => true });
   assert.deepEqual(on.find((s) => s.title === "Website").items.map((i) => i.href), ["/admin/builder", "/admin/pages", "/admin/website"]);
