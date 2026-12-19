@@ -1,0 +1,462 @@
+// Swap XRP <-> RLUSD (built in). Same safeguards as Send (routes/send.js):
+//  - the quote comes from the node's `simulate`, is bound to the user and wallet, lives 30 seconds and is used once;
+//  - the server builds the transaction from the stored quote, never from values the page sends;
+//  - one OfferCreate with tfSell | tfFillOrKill: all at once at the limit, or nothing (tecKILLED), never an open offer;
+//  - "success" only after the validated ledger shows exactly the approved swap, with what really moved.
+// Platform fee above 0: swap and fee payment go as ONE Batch transaction with tfAllOrNothing, one signature.
+// The ledger applies both or neither, so the fee is paid only when the swap went through.
+import { Router } from "express";
+import { getEnv } from "../config/env.js";
+import { getSetting } from "../services/settings.js";
+import { randomHex } from "../lib/crypto.js";
+import { getJson, setJson } from "../db/redis.js";
+import { rateLimit, requireSession, sendRateLimited } from "../middleware/security.js";
+import * as swaps from "../services/swaps.js";
+import * as sw from "../xrpl/swap.js";
+import { request, autofill } from "../xrpl/client.js";
+import * as pay from "../xrpl/payment.js";
+import * as xaman from "../providers/xaman.js";
+import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_LATE, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
+import { finishIntent, passkeySigner, prepareFailed, startIntent } from "../webauthn/signing.js";
+import { getCandles, CANDLE_INTERVALS } from "../services/price.js";
+import { logger } from "../lib/logger.js";
+
+const swapKey = (uid) => `swap:${uid}`;
+const intentKey = (intentUid) => `swap:intent:${intentUid}`;
+/** The fee wallet itself pays no platform fee (a payment to itself is not possible). */
+const feeFor = (settings, wallet) => (settings.fee.bps > 0 && settings.fee.account === wallet ? { bps: 0, account: null, tag: null } : settings.fee);
+const KILLED_MESSAGE = "The price moved. Nothing was swapped, only the network fee was used.";
+const NOT_APPLIED_MESSAGE = "The price moved. Nothing was swapped and no platform fee was paid, only the network fee was used.";
+const isBatch = (expected) => expected?.TransactionType === "Batch";
+
+function xrplDown(res, err, what) {
+  if (err?.code === "SWAP_TOKEN_MISSING") {
+    return res.status(503).json({ ok: false, error: "Swap is not available on this network right now: RLUSD does not exist here.", code: "SWAP_TOKEN_MISSING" });
+  }
+  logger.error({ err: err?.message }, `[SWAP] ${what} failed`);
+  return res.status(502).json({ ok: false, error: "the XRPL node did not answer, please retry", code: "XRPL_UNAVAILABLE" });
+}
+
+const blockedAnswer = (res, blocked) => (blocked.code === "RATE_LIMITED"
+  ? sendRateLimited(res, { retryAfterSec: blocked.retry_after_sec }, blocked.error)
+  : res.status(blocked.status).json({ ok: false, error: blocked.error, code: blocked.code }));
+
+async function txOrNull(hash) {
+  try {
+    return (await request({ command: "tx", transaction: String(hash).toUpperCase() })).result;
+  } catch (err) {
+    if (err?.data?.error === "txnNotFound") return null;
+    throw err;
+  }
+}
+
+/**
+ * Swap with a platform fee: the Batch is read from the ledger, then its inner swap and fee payment by their ids.
+ * All or nothing: a validated Batch without its inner swap means nothing was applied (the swap could not be filled).
+ */
+async function verifyBatch(hash, expected, row) {
+  const outer = await txOrNull(hash);
+  if (!outer?.validated) return { state: "pending" };
+  const tx = outer.tx_json || outer.tx;
+  const ledger_index = outer.ledger_index ?? null;
+  if (!sw.sameBatch(tx, expected)) return { state: "mismatch", code: "TX_MISMATCH" };
+  const code = String(outer.meta?.TransactionResult || "");
+  if (code !== "tesSUCCESS") return { state: "failed", code, ledger_index };
+  const ids = sw.innerHashes(tx);
+  const inner = await txOrNull(ids.swap);
+  if (!inner?.validated) return { state: "failed", code: "BATCH_NOT_APPLIED", ledger_index };
+  const v = sw.evaluateSwap(inner, sw.batchParts(expected).swap, { direction: row.direction, token: row.token });
+  if (v.state !== "success") return { ...v, state: v.state === "killed" ? "failed" : v.state };
+  const fee = await txOrNull(ids.fee);
+  return { ...v, ledger_index, fee_hash: fee?.validated && fee.meta?.TransactionResult === "tesSUCCESS" ? ids.fee : null };
+}
+
+/** The ledger's view of a swap transaction, as the shared request code expects it (tecKILLED counts as failed). */
+async function verifySwap(hash, expected, row) {
+  if (!/^[0-9A-F]{64}$/i.test(String(hash || ""))) return { state: "pending" };
+  if (isBatch(expected)) return verifyBatch(hash, expected, row);
+  try {
+    const res = await request({ command: "tx", transaction: String(hash).toUpperCase() });
+    const v = sw.evaluateSwap(res.result, expected, { direction: row.direction, token: row.token });
+    return v.state === "killed" ? { ...v, state: "failed" } : v;
+  } catch (err) {
+    if (err?.data?.error === "txnNotFound") return { state: "pending" };
+    throw err;
+  }
+}
+
+/** A wallet that returned no hash: look for the approved swap among the account's newest transactions. */
+async function findSwap(expected, startLedger, row) {
+  const res = await request({ command: "account_tx", account: expected.Account, ledger_index_min: startLedger ? Number(startLedger) : -1, ledger_index_max: -1, limit: 30, forward: false });
+  for (const item of res.result?.transactions || []) {
+    const tx = item.tx_json || item.tx;
+    if (isBatch(expected)) {
+      if (!tx || tx.TransactionType !== "Batch" || !sw.sameBatch(tx, expected)) continue;
+      const v = await verifyBatch(item.hash || tx.hash, expected, row);
+      if (v.state === "success" || v.state === "failed") return { ...v, hash: item.hash || tx.hash };
+      continue;
+    }
+    if (!tx || tx.TransactionType !== "OfferCreate") continue;
+    const v = sw.evaluateSwap({ ...item, tx_json: tx }, expected, { direction: row.direction, token: row.token });
+    if (v.state === "success" || v.state === "killed" || v.state === "failed") return { ...v, state: v.state === "killed" ? "failed" : v.state, hash: item.hash || tx.hash };
+  }
+  return { state: "pending" };
+}
+
+/** Final answer for a swap, kept in Redis and in the swap log. On success it records what really moved. */
+async function finish(row, status, extra = {}) {
+  let next = { ...row, status, ...extra, finished_at: Date.now() };
+  if (status === "success") {
+    try {
+      const v = await verifySwap(next.tx_hash, next.expected, next);
+      if (v.state === "success") next = { ...next, in_units: v.in_units.toString(), out_units: v.out_units.toString(), fee_hash: v.fee_hash || null };
+    } catch (err) {
+      logger.warn({ err: err?.message, swap_id: row.uid }, "[SWAP] amounts not read, the log keeps the quote");
+    }
+    if (next.out_units && BigInt(next.out_units) < BigInt(row.min_out_units)) {
+      logger.error({ swap_id: row.uid, out: next.out_units, min: row.min_out_units }, "[SWAP] got less than the approved minimum");
+    }
+  }
+  if (status === "failed" && next.code === "tecKILLED") next.message = KILLED_MESSAGE;
+  if (status === "failed" && next.code === "BATCH_NOT_APPLIED") next.message = NOT_APPLIED_MESSAGE;
+  await setJson(swapKey(row.uid), next, REQUEST_TTL_SEC);
+  const killed = status === "failed" && (next.code === "tecKILLED" || next.code === "BATCH_NOT_APPLIED");
+  const logStatus = killed ? "KILLED" : { success: "VALIDATED", failed: "FAILED", rejected: "REJECTED", expired: "EXPIRED" }[status];
+  await swaps.logSwapUpdate(row.uid, {
+    status: logStatus, txHash: next.tx_hash, ledgerIndex: next.ledger_index, errorCode: next.code,
+    inUnits: next.in_units !== undefined ? BigInt(next.in_units) : undefined, outUnits: next.out_units !== undefined ? BigInt(next.out_units) : undefined,
+    // With a fee: paid in the same Batch as the swap, or not at all.
+    ...(isBatch(row.expected) ? { feeStatus: status === "success" ? (next.fee_hash ? "PAID" : "FEE_UNCONFIRMED") : "NOT_CHARGED", feeTxHash: next.fee_hash || undefined } : {})
+  });
+  return next;
+}
+
+const advance = (row) => advanceRequest(row, {
+  save: (r) => setJson(swapKey(r.uid), r, REQUEST_TTL_SEC),
+  finish,
+  verify: (hash, expected) => verifySwap(hash, expected, row),
+  find: (expected, startLedger) => findSwap(expected, startLedger, row),
+  mismatch: "The signed transaction is not the swap you approved."
+});
+
+const names = (direction) => (direction === "XRP_RLUSD" ? ["XRP", "RLUSD"] : ["RLUSD", "XRP"]);
+
+function statusBody(row, network) {
+  const [inName, outName] = names(row.direction);
+  const messages = {
+    pending: row.late ? XAMAN_LATE : row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the swap in your wallet app…",
+    submitted: "Signed. Waiting for the ledger to validate it…",
+    success: `Swapped. Validated in ledger ${row.ledger_index ?? ""}.`,
+    failed: row.message || `The swap failed on the ledger (${row.code || "unknown"}). Nothing was swapped.`,
+    rejected: row.message || "You declined the request in your wallet. Nothing was swapped.",
+    expired: row.message || (row.code === "PAYLOAD_EXPIRED" ? "The request timed out after 60 seconds. Nothing was swapped. Please start again." : "The request expired before it was signed. Nothing was swapped.")
+  };
+  return {
+    ok: true,
+    swap_id: row.uid,
+    provider: row.provider,
+    status: row.status,
+    final: isFinal(row.status),
+    late: !!row.late,
+    message: messages[row.status] || "",
+    killed: row.code === "tecKILLED" || row.code === "BATCH_NOT_APPLIED",
+    gave: row.in_units ? { amount: sw.fromUnits(row.in_units), currency: inName } : null,
+    got: row.out_units ? { amount: sw.fromUnits(row.out_units), currency: outName } : null,
+    tx_hash: row.tx_hash || null,
+    ledger_index: row.ledger_index ?? null,
+    explorer_url: explorerTxUrl(network, row.tx_hash),
+    code: row.code || null,
+    fee: isBatch(row.expected) ? { xrp: row.fee_xrp, status: row.status === "success" ? (row.fee_hash ? "PAID" : "UNCONFIRMED") : isFinal(row.status) ? "NOT_CHARGED" : "PENDING", tx_hash: row.fee_hash || null } : null
+  };
+}
+
+/** Quote + checks for this owner. Returns { quote, check, account } or { status, body } to answer with. */
+async function quoteFor(owner, body, settings) {
+  const parsed = sw.parseSwapRequest(body, { maxXrpDrops: settings.max_xrp_drops });
+  if (parsed.error) return { status: 400, body: { ok: false, error: parsed.error, code: "INVALID_SWAP", field: parsed.field } };
+  const [acct, price] = await Promise.all([swaps.readSwapAccount(owner.wallet_address, settings.token), swaps.marketPrice()]);
+  const pre = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct });
+  if (pre.errors.length) return { status: 409, body: { ok: false, error: pre.errors[0].message, code: pre.errors[0].code, field: pre.errors[0].field, errors: pre.errors } };
+  const q = await sw.quoteSwap({ request, account: owner.wallet_address, direction: parsed.direction, amountUnits: parsed.amount_units, limitBps: parsed.limit_bps, token: settings.token, fee: feeFor(settings, owner.wallet_address), marketPrice: price });
+  if (q.error) return { status: q.code === "SIMULATE_UNSUPPORTED" || q.code === "NETWORK_BUSY" ? 503 : 409, body: { ok: false, error: q.error, code: q.code } };
+  if (parsed.direction === "RLUSD_XRP" && swaps.xrpValueDrops(q) > settings.max_xrp_drops) {
+    return { status: 400, body: { ok: false, error: `amount is above the limit of ${sw.fromUnits(settings.max_xrp_drops)} XRP per swap`, code: "INVALID_SWAP", field: "amount" } };
+  }
+  if (q.net_min_units <= 0n) return { status: 409, body: { ok: false, error: "The amount is too small: after the platform fee nothing would be left.", code: "TOO_SMALL" } };
+  const check = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed: body?.impact_confirmed === true });
+  return { quote: q, check, account: acct };
+}
+
+/** The approved transaction for a quote, with the ledger window. */
+async function approvedTx(owner, q, settings) {
+  const startLedger = await pay.validatedLedgerIndex();
+  if (!startLedger) throw new Error("no validated ledger");
+  const swap = sw.swapTx({ account: owner.wallet_address, direction: q.direction, inUnits: q.in_units, minOut: q.min_out_units, token: settings.token });
+  if (q.fee_drops <= 0n) return { tx: { ...swap, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
+  const fee = feeFor(settings, owner.wallet_address);
+  const batch = sw.batchTx({ swap, fee: sw.feeTx({ account: owner.wallet_address, feeAccount: fee.account, feeTag: fee.tag, feeDrops: q.fee_drops }) });
+  return { tx: { ...batch, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
+}
+
+/** The server fills in sequences and network fee (a Batch's inner sequences must be fixed before signing) and checks the result. */
+async function preparedTx(tx) {
+  const prepared = await autofill(tx);
+  const expected = isBatch(tx)
+    ? { ...tx, Sequence: prepared.Sequence, LastLedgerSequence: prepared.LastLedgerSequence, RawTransactions: tx.RawTransactions.map((r, i) => ({ RawTransaction: { ...r.RawTransaction, Sequence: prepared.RawTransactions[i]?.RawTransaction?.Sequence } })) }
+    : { ...tx, Sequence: prepared.Sequence, LastLedgerSequence: prepared.LastLedgerSequence };
+  const ok = (isBatch(tx) ? sw.batchInScope(prepared, expected) : sw.swapInScope(prepared, expected)) && !!prepared.LastLedgerSequence;
+  return ok ? prepared : null;
+}
+
+/** The quote was made with other fee settings than the ones in force now. */
+const feeChanged = (q, settings, wallet) => {
+  const fee = feeFor(settings, wallet);
+  return (q.fee_drops > 0n) !== (fee.bps > 0) || (q.fee_drops > 0n && Number(q.fee_bps ?? fee.bps) !== fee.bps);
+};
+
+/** Take a fresh quote and check the account again. Returns { q, settings } or answers and returns null. */
+async function claimQuote(req, res) {
+  const owner = req.owner;
+  const settings = await swaps.swapSettings();
+  const q = await swaps.takeQuote(owner, req.body?.quote_id);
+  if (!q) { res.status(409).json({ ok: false, error: "This price is no longer valid. Please get a new one.", code: "QUOTE_EXPIRED" }); return null; }
+  if (feeChanged(q, settings, owner.wallet_address)) { res.status(409).json({ ok: false, error: "The platform fee changed. Please get a new price.", code: "QUOTE_EXPIRED" }); return null; }
+  const blocked = await swaps.swapGate(owner, settings);
+  if (blocked) { blockedAnswer(res, blocked); return null; }
+  const acct = await swaps.readSwapAccount(owner.wallet_address, settings.token);
+  const check = sw.evaluateSwapCheck({ direction: q.direction, amountUnits: q.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed: req.body?.impact_confirmed === true });
+  if (check.errors.length) { res.status(409).json({ ok: false, error: check.errors[0].message, code: check.errors[0].code, field: check.errors[0].field, errors: check.errors }); return null; }
+  return { q, settings };
+}
+
+const rowFor = (owner, provider, q, tx, startLedger, settings) => ({
+  fee_xrp: q.fee_drops > 0n ? sw.fromUnits(q.fee_drops) : null,
+  uid: randomHex(16),
+  user_id: owner.user_account_id,
+  wallet: owner.wallet_address,
+  provider,
+  status: "pending",
+  direction: q.direction,
+  token: settings.token,
+  min_out_units: q.min_out_units.toString(),
+  expected: tx,
+  start_ledger: startLedger,
+  created_at: Date.now()
+});
+
+/**
+ * Prepare the approved swap for the passkey wallet and ask for the passkey. Checks the account again, then answers the
+ * request itself.
+ */
+async function passkeyIntent(req, res, signer, q, settings, { impactConfirmed = req.body?.impact_confirmed === true } = {}) {
+  if (feeChanged(q, settings, signer.wallet)) return res.status(409).json({ ok: false, error: "The platform fee changed. Please get a new price.", code: "QUOTE_EXPIRED" });
+  let prepared;
+  try {
+    const acct = await swaps.readSwapAccount(signer.wallet, settings.token);
+    const check = sw.evaluateSwapCheck({ direction: q.direction, amountUnits: q.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed });
+    if (check.errors.length) return res.status(409).json({ ok: false, error: check.errors[0].message, code: check.errors[0].code, errors: check.errors });
+    const { tx } = await approvedTx(req.owner, q, settings);
+    prepared = await preparedTx(tx);
+  } catch (err) {
+    if (err?.code === "SWAP_TOKEN_MISSING") return xrplDown(res, err, "passkey start");
+    return prepareFailed(res, err);
+  }
+  if (!prepared) {
+    return res.status(400).json({ ok: false, error: "unsupported webauthn signing scope", code: "TX_SCOPE_BLOCKED" });
+  }
+  const intent = await startIntent(signer, { prepared, scope: "SWAP", preferred: req.body?.credential_id, details: { direction: q.direction } });
+  // The swap row (what the ledger answer is checked against) and the link from the passkey intent to it.
+  const row = rowFor(req.owner, "WEBAUTHN", q, prepared, null, settings);
+  await setJson(swapKey(row.uid), row, REQUEST_TTL_SEC);
+  await setJson(intentKey(intent.intent_uid), row.uid, REQUEST_TTL_SEC);
+  await swaps.logSwapStart({ swapUid: row.uid, userId: signer.uid, wallet: signer.wallet, provider: "PASSKEY", quote: q });
+  return res.json({ ...intent, swap_id: row.uid, finish_path: "/swap/passkey/finish" });
+}
+
+export function swapRouter() {
+  const r = Router();
+
+  // What the Swap card needs: on or off and why, the choices, the fee, both balances.
+  r.get("/swap/info", requireSession, rateLimit("swap:info", 60, 60), async (req, res) => {
+    const owner = req.owner;
+    const settings = await swaps.swapSettings();
+    const maintenance = !owner.access?.isAdmin && (await getSetting("app.maintenance_mode"));
+    const m = await signMethod(owner);
+    const base = {
+      ok: true,
+      enabled: !settings.problem && !maintenance && !!m.method,
+      method: m.method,
+      reason: settings.problem?.error || (maintenance ? "Maintenance in progress: swapping is paused." : m.reason || null),
+      code: settings.problem?.code || (maintenance ? "MAINTENANCE" : m.code || null),
+      slippage_bps: { min: 0, max: sw.MAX_LIMIT_BPS, step: sw.LIMIT_STEP_BPS, default: sw.DEFAULT_LIMIT_BPS },
+      max_xrp: sw.fromUnits(settings.max_xrp_drops),
+      platform_fee_bps: feeFor(settings, owner.wallet_address).bps,
+      quote_ttl_sec: sw.QUOTE_TTL_MS / 1000
+    };
+    if (owner.access?.isAdmin && settings.problem?.admin) base.admin_reason = settings.problem.admin;
+    if (!settings.token) return res.json(base);
+    try {
+      const acct = await swaps.readSwapAccount(owner.wallet_address, settings.token);
+      const newLine = acct.line ? 0n : acct.reserveInc;
+      const xrpMax = BigInt(acct.summary.available_drops || 0) - newLine;
+      return res.json({
+        ...base,
+        activated: acct.summary.activated,
+        xrp_available: sw.fromUnits(xrpMax > 0n ? xrpMax : 0n),
+        rlusd_balance: sw.fromUnits(acct.line && acct.line.balance_units > 0n ? acct.line.balance_units : 0n),
+        rlusd_trustline: !!acct.line,
+        rlusd_frozen: !!acct.line?.frozen
+      });
+    } catch (err) {
+      return xrplDown(res, err, "info");
+    }
+  });
+
+  // Market view next to the card: order book and AMM pool of this network, price history (mainnet price, from the hub).
+  r.get("/swap/market", requireSession, rateLimit("swap:market", 60, 60), async (req, res) => {
+    const settings = await swaps.swapSettings();
+    if (!settings.token) return res.json({ ok: true, network: settings.network, asks: [], bids: [], pool: null });
+    try {
+      return res.json({ ok: true, network: settings.network, ...(await swaps.readMarket(settings.token, settings.network)) });
+    } catch (err) {
+      return xrplDown(res, err, "market");
+    }
+  });
+
+  r.get("/swap/chart", requireSession, rateLimit("swap:chart", 60, 60), async (req, res) => {
+    const interval = String(req.query.interval || "15m");
+    if (!CANDLE_INTERVALS.includes(interval)) return res.status(400).json({ ok: false, error: `interval must be one of ${CANDLE_INTERVALS.join(", ")}`, code: "INVALID_INTERVAL" });
+    const { list, reason } = await getCandles(interval);
+    return res.json({ ok: true, interval, pair: "XRP/RLUSD", network: "mainnet", candles: list, reason: reason || null });
+  });
+
+  r.post("/swap/quote", requireSession, rateLimit("swap:quote", 30, 60), async (req, res) => {
+    const owner = req.owner;
+    const settings = await swaps.swapSettings();
+    if (settings.problem) return res.status(403).json({ ok: false, error: settings.problem.error, code: settings.problem.code });
+    let out;
+    try {
+      out = await quoteFor(owner, req.body, settings);
+    } catch (err) {
+      return xrplDown(res, err, "quote");
+    }
+    if (out.status) return res.status(out.status).json(out.body);
+    const quoteId = await swaps.storeQuote(owner, out.quote);
+    return res.json({
+      ok: true,
+      quote_id: quoteId,
+      valid_for_sec: sw.QUOTE_TTL_MS / 1000,
+      quote: sw.publicQuote(out.quote),
+      can_swap: out.check.errors.length === 0,
+      errors: out.check.errors,
+      warnings: out.check.warnings,
+      memo: "Swapped with XRPL TOOLS by xrpl.army"
+    });
+  });
+
+  r.post("/swap/start", requireSession, async (req, res) => {
+    const owner = req.owner;
+    const m = await signMethod(owner);
+    if (m.method === "WEBAUTHN") return res.status(409).json({ ok: false, error: "passkey wallets sign in this browser", code: "USE_PASSKEY_SIGNER" });
+    if (!m.method) return res.status(409).json({ ok: false, error: m.reason, code: m.code || "SWAP_UNAVAILABLE" });
+    let claimed;
+    let built;
+    try {
+      claimed = await claimQuote(req, res);
+      if (!claimed) return undefined;
+      built = await approvedTx(owner, claimed.q, claimed.settings);
+      // A Batch (swap + platform fee) goes to the wallet fully prepared: its inner sequences are part of what is signed.
+      if (isBatch(built.tx)) {
+        built.tx = await preparedTx(built.tx);
+        if (!built.tx) return res.status(400).json({ ok: false, error: "unsupported signing scope", code: "TX_SCOPE_BLOCKED" });
+      }
+    } catch (err) {
+      return xrplDown(res, err, "start");
+    }
+    const { q, settings } = claimed;
+    const row = rowFor(owner, m.method, q, built.tx, built.startLedger, settings);
+    const [inName, outName] = names(q.direction);
+    const summary = { give: `${sw.fromUnits(q.amount_units)} ${inName}`, get_at_least: `${sw.fromUnits(q.min_out_units)} ${outName}`, network: settings.network };
+    if (q.fee_drops > 0n) summary.platform_fee = `${sw.fromUnits(q.fee_drops)} XRP, in the same transaction`;
+
+    if (m.method === "XAMAN") {
+      let out;
+      try {
+        out = await xaman.createTransaction(built.tx, {
+          instruction: `Swap ${summary.give} to ${outName} (at least ${summary.get_at_least})${q.fee_drops > 0n ? `, platform fee ${sw.fromUnits(q.fee_drops)} XRP (only if the swap goes through)` : ""} on ${await getSetting("app.name")}`,
+          returnUrl: `${getEnv().publicUrl}/wallet`
+        });
+      } catch (err) {
+        logger.error({ err: err.message }, "[SWAP] xaman payload create failed");
+        return res.status(502).json({ ok: false, error: "Xaman request could not be created", code: "XAMAN_START_FAILED" });
+      }
+      if (!out) return res.status(503).json({ ok: false, error: "Xaman unavailable", code: "XAMAN_UNAVAILABLE" });
+      await setJson(swapKey(row.uid), { ...row, xaman_uuid: out.uuid }, REQUEST_TTL_SEC);
+      await swaps.logSwapStart({ swapUid: row.uid, userId: owner.user_account_id, wallet: owner.wallet_address, provider: "XAMAN", quote: q });
+      return res.json({ ok: true, swap_id: row.uid, provider: "XAMAN", qr: out.qr, open_url: out.open_url, swap: summary });
+    }
+
+    await swaps.logSwapStart({ swapUid: row.uid, userId: owner.user_account_id, wallet: owner.wallet_address, provider: "WALLETCONNECT", quote: q });
+    await askWalletConnect({ owner, tx: built.tx, row, load: () => getJson(swapKey(row.uid)), save: (x) => setJson(swapKey(row.uid), x, REQUEST_TTL_SEC) });
+    return res.json({ ok: true, swap_id: row.uid, provider: "WALLETCONNECT", swap: summary });
+  });
+
+  r.get("/swap/status/:uid", requireSession, rateLimit("swap:poll", 240, 60), async (req, res) => {
+    const uid = String(req.params.uid || "").trim();
+    if (!/^[0-9a-f]{32}$/.test(uid)) return res.status(400).json({ ok: false, error: "swap id required", code: "INVALID_PAYLOAD" });
+    let row = await getJson(swapKey(uid));
+    if (!row || row.wallet !== req.owner.wallet_address || Number(row.user_id) !== Number(req.owner.user_account_id)) {
+      return res.status(404).json({ ok: false, error: "swap request not found", code: "SWAP_NOT_FOUND" });
+    }
+    try {
+      row = await advance(row);
+    } catch (err) {
+      logger.warn({ err: err?.message, swap_id: uid }, "[SWAP] status check failed, will retry");
+    }
+    return res.json(statusBody(row, await getSetting("xrpl.network")));
+  });
+
+  r.post("/swap/cancel/:uid", requireSession, async (req, res) => {
+    const uid = String(req.params.uid || "").trim();
+    const row = /^[0-9a-f]{32}$/.test(uid) ? await getJson(swapKey(uid)) : null;
+    if (!row || row.wallet !== req.owner.wallet_address) return res.status(404).json({ ok: false, error: "swap request not found", code: "SWAP_NOT_FOUND" });
+    if (row.status !== "pending") return res.status(409).json({ ok: false, error: "already signed, it can no longer be canceled", code: "SWAP_NOT_PENDING" });
+    const canceled = row.provider === "XAMAN" ? await xaman.cancelPayload(row.xaman_uuid) : false;
+    if (canceled) await finish(row, "rejected", { code: "CANCELED", message: "Canceled. Nothing was swapped." });
+    return res.json({ ok: true, canceled });
+  });
+
+  // Passkey wallet: the server prepares the exact swap, the browser signs it after the passkey check. -----------
+  r.post("/swap/passkey/start", requireSession, async (req, res) => {
+    const signer = await passkeySigner(req, res);
+    if (!signer) return undefined;
+    let claimed;
+    try {
+      claimed = await claimQuote(req, res);
+    } catch (err) {
+      return prepareFailed(res, err);
+    }
+    if (!claimed) return undefined;
+    return passkeyIntent(req, res, signer, claimed.q, claimed.settings);
+  });
+
+
+  r.post("/swap/passkey/finish", requireSession, (req, res) =>
+    finishIntent(req, res, {
+      accepts: (intent) => intent.tx_type === "OfferCreate" || intent.tx_type === "Batch",
+      onResult: async (intentUid, result) => {
+        const swapUid = await getJson(intentKey(intentUid));
+        const row = swapUid ? await getJson(swapKey(swapUid)) : null;
+        if (!row) return logger.warn({ intent_uid: intentUid }, "[SWAP] passkey result without its swap row");
+        if (result.status === "SUBMITTED") {
+          await setJson(swapKey(row.uid), { ...row, status: "submitted", tx_hash: result.txHash }, REQUEST_TTL_SEC);
+          return swaps.logSwapUpdate(row.uid, result);
+        }
+        const status = result.status === "VALIDATED" ? "success" : result.status === "EXPIRED" ? "expired" : "failed";
+        await finish({ ...row, tx_hash: result.txHash || row.tx_hash }, status, { tx_hash: result.txHash || undefined, ledger_index: result.ledgerIndex, code: result.errorCode });
+        return undefined;
+      }
+    }));
+
+  return r;
+}

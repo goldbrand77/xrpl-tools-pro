@@ -14,7 +14,7 @@
       <% if (connectError) { %><div class="notice bad" role="alert">ChatGPT was not connected. <%= connectError %></div><% } %>
       <% if (connected) { %><div class="notice ok" role="status"><% if (connected === 'first') { %><strong>You're using your ChatGPT plan.</strong> Tasks for Codex count towards your plan. You can review the usage and set a limit for this app <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener">in ChatGPT</a>. <a class="btn small" href="/admin/settings/agent">Got it</a><% } else { %><%= connected === 'no' ? 'ChatGPT is disconnected.' : 'ChatGPT is connected.' %><% } %></div><% } %>
       <% if (Object.keys(errors).length) { %><div class="notice bad">Not saved: fix the fields below.</div><% } %>
-      <form method="post" action="/admin/settings/<%= g.id %>" data-group="<%= g.id %>">
+      <form method="post" action="/admin/settings/<%= g.id %>" data-group="<%= g.id %>" novalidate>
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <% const foldable = g.fields.some((f) => !f.advanced);
            const names = [...new Set(g.fields.filter((f) => !f.advanced).map((f) => f.part))];
@@ -22,6 +22,9 @@
            parts.forEach(function (part) {
              const bad = part.fields.some((f) => errors[f.key]); %>
         <% if (part.advanced) { %><details class="more"<%= bad ? ' open' : '' %>><summary>Advanced</summary><% } %>
+        <% if (part.advanced && g.id === 'modules') { %>
+        <div class="notice warn" role="note"><strong>Attention:</strong> when you change these settings, your site loses its connection to the official module hub. Modules, updates, the price and the price chart, and other services will then not work, or only in part. Change them only if you understand what you do. <button class="btn small" type="submit" name="_defaults" value="advanced" formnovalidate>Set back to default</button></div>
+        <% } %>
         <% if (part.id) { %><%- include('_agent_' + part.id, { status: locals.chatgpt }) %><% } %>
         <div class="grid2">
         <% part.fields.forEach(function (f) {
@@ -45,6 +48,8 @@
                   placeholder="<%= f.secret.set ? ('set' + (f.secret.last4 ? ' · ends ' + f.secret.last4 : '') + ' · leave empty to keep') : 'not set' %>">
               <% } else if (f.type === 'text') { %>
                 <textarea id="f-<%= f.key %>" name="<%= f.key %>" rows="4"><%= val %></textarea>
+              <% } else if (f.type === 'decimal') { %>
+                <input type="number" inputmode="decimal" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" step="<%= f.step || 'any' %>" <% if (f.min !== undefined) { %>min="<%= f.min %>"<% } %> <% if (f.max !== undefined) { %>max="<%= f.max %>"<% } %>>
               <% } else if (f.type === 'int') { %>
                 <input type="number" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" <% if (f.min !== undefined) { %>min="<%= f.min %>"<% } %> <% if (f.max !== undefined) { %>max="<%= f.max %>"<% } %>>
               <% } else { %>

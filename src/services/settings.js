@@ -139,6 +139,7 @@ export async function describeGroup(groupId) {
       part: def.part || null,
       min: def.min,
       max: def.max,
+      step: def.step,
       env: def.env || null,
       source: c.sources.get(def.key),
       updatedAt: c.updatedAt.get(def.key) || null

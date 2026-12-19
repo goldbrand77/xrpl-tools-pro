@@ -28,11 +28,15 @@ Some devices or browsers can't unlock the vault with the passkey alone (they lac
 The encrypted seed is stored in this browser only. It is not uploaded, and it is not synced to your other devices, even if your passkey is.
 
 - **Logging in** with the passkey can work on other devices (if your passkey is synced).
-- **Signing payments** works only in the browser where you created the wallet. **Account → Wallet vault on this device** shows whether this browser holds it.
+- **Signing** works only in the browser where you created the wallet. **Account → Wallet vault on this device** shows whether this browser holds it.
+
+Your passkey can live on your phone while the wallet's key is in your computer's browser. That is the case when you created the wallet on the computer and scanned the browser's QR code with your phone. To sign on that computer, the browser shows its own QR code again, you confirm on the phone, and the computer signs.
 
 ## If you lose the device or clear the browser
 
 The vault is gone with the browser data, but the wallet is not: it lives on the XRP Ledger. Import your seed into a wallet app such as Xaman, then log in here with that app. Your balance and history are all still there.
+
+> **Note:** clearing this site's data in your browser (cookies and site data, "Forget this site", or a cleanup tool) also deletes the vault. This site does not restore a vault from your seed, and it will never ask you to type your seed here. Keep your seed backup safe: it is the only way back to your wallet.
 
 ## Good habits
 

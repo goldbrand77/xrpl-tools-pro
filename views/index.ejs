@@ -24,7 +24,7 @@
     <% modules.forEach(function (m) { %>
     <div class="card module-card">
       <div class="module-head"><%- include('partials/module_icon', { id: m.id }) %><h3><%= m.name %></h3></div>
-      <p class="muted small"><%= m.description %></p>
+      <p class="muted small text-sm"><%= m.description %></p>
       <a class="btn" href="<%= m.href %>" aria-label="<%= m.open ? 'Open' : 'Connect to open' %> <%= m.name %>"><%= m.open ? 'Open' : 'Connect to open' %></a>
     </div>
     <% }) %>
@@ -39,9 +39,9 @@
   <% if (!owner.connected) { %>
   <h2 class="section-title">Ways to connect</h2>
   <section class="cards">
-    <div class="card"><h3>Xaman</h3><p class="muted small">Sign in by scanning a QR code with the Xaman app.</p></div>
-    <div class="card"><h3>WalletConnect</h3><p class="muted small">Use any XRPL wallet that supports WalletConnect v2.</p></div>
-    <div class="card"><h3>Passkey</h3><p class="muted small">Log in with a passkey, or create a new XRPL wallet that is unlocked with your passkey on this device.</p></div>
+    <div class="card"><h3>Xaman</h3><p class="muted small text-sm">Sign in by scanning a QR code with the Xaman app.</p></div>
+    <div class="card"><h3>WalletConnect</h3><p class="muted small text-sm">Use any XRPL wallet that supports WalletConnect v2.</p></div>
+    <div class="card"><h3>Passkey</h3><p class="muted small text-sm">Log in with a passkey, or create a new XRPL wallet that is unlocked with your passkey on this device.</p></div>
   </section>
   <% } %>
 </main>

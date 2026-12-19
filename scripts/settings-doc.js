@@ -12,6 +12,7 @@ const FILE = path.join(ROOT, "docs", "SETTINGS.md");
 function type(d) {
   if (d.type === "enum") return `one of ${d.options.join(", ")}`;
   if (d.type === "int") return `int ${d.min ?? ""}–${d.max ?? ""}`;
+  if (d.type === "decimal") return `number ${d.min ?? ""}–${d.max ?? ""}, step ${d.step ?? "any"}`;
   if (d.type === "secret") return "secret 🔒";
   return d.type;
 }

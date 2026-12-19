@@ -10,6 +10,7 @@ export const GROUPS = Object.freeze([
   { id: "webauthn", title: "Passkey", description: "Login with fingerprint, face or device PIN.", help: "/help/settings#passkey" },
   { id: "vault", title: "Passkey wallet", description: "Wallets that people create in their browser. The secret key stays on their device.", help: "/help/settings#passkey-wallet" },
   { id: "payments", title: "Send and receive", description: "XRP payments under My Account. People sign them in their own wallet.", help: "/help/settings#send-and-receive" },
+  { id: "swap", title: "Swap", description: "Swap XRP and RLUSD under My Account, on the exchange of the XRP Ledger. People sign in their own wallet.", help: "/help/settings#swap" },
   { id: "support", title: "Support", description: "The form where visitors write to you.", help: "/help/settings#support" },
   { id: "legal", title: "Legal pages", description: "Your answers fill the legal pages. The texts are templates, not legal advice.", help: "/help/legal-pages" },
   { id: "agent", title: "Coding agent", module: "coding-agent", description: "Claude Code or Codex builds your pages. Choose the agent and connect it.", help: "/help/coding-agent" },
@@ -22,6 +23,7 @@ const T = {
   secret: "secret",
   bool: "bool",
   int: "int",
+  decimal: "decimal", // a number with at most `decimals` places; the form's arrows move by `step`
   url: "url",
   wsUrl: "wsUrl",
   enum: "enum",
@@ -111,6 +113,13 @@ export const DEFINITIONS = Object.freeze([
   { key: "payments.send_enabled", group: "payments", type: T.bool, label: "Sending allowed", env: "PAYMENTS_SEND_ENABLED", default: true, help: "Off: My Account shows balance, Receive and history only." },
   { key: "payments.max_xrp", group: "payments", type: T.int, label: "Maximum per payment (XRP)", env: "PAYMENTS_MAX_XRP", default: 100000, min: 1, max: 100000, help: "At most 100000." },
   { key: "payments.max_per_hour", group: "payments", type: T.int, label: "Payments per user and hour", env: "PAYMENTS_MAX_PER_HOUR", default: 30, min: 1, max: 1000, help: "Payments that were started but not signed count too." },
+  // Swap XRP <-> RLUSD. Pause: maintenance mode.
+  { key: "swap.enabled", group: "swap", type: T.bool, label: "Swap allowed", env: "SWAP_ENABLED", default: true, help: "Off: no Swap card in My Account." },
+  { key: "swap.max_xrp", group: "swap", type: T.int, label: "Maximum per swap (XRP)", env: "SWAP_MAX_XRP", default: 10000, min: 1, max: 100000, help: "RLUSD counts at the current price." },
+  { key: "swap.max_per_hour", group: "swap", type: T.int, label: "Swaps per user and hour", env: "SWAP_MAX_PER_HOUR", default: 10, min: 1, max: 1000, help: "Swaps that were started but not signed count too." },
+  { key: "swap.fee_percent", group: "swap", type: T.decimal, label: "Platform fee (%)", env: "SWAP_FEE_PERCENT", default: 0, min: 0, max: 3, step: 0.1, decimals: 2, help: "0 = no fee. For example 0.5 = 0.5 % or 0.25 = 0.25 %. At most 3 %. The arrows move 0.1 %, typing allows two decimals. Paid in XRP, only when the swap went through.", more: ["How is it paid?", "/help/settings#swap"] },
+  { key: "swap.fee_account", group: "swap", type: T.string, label: "Fee wallet", env: "SWAP_FEE_ACCOUNT", default: "", maxLength: 35, pattern: /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/, patternHelp: "an XRPL address starting with r", help: "Receives the platform fee. Needed when the fee is above 0." },
+  { key: "swap.fee_destination_tag", group: "swap", type: T.string, label: "Destination tag of the fee wallet", env: "SWAP_FEE_DESTINATION_TAG", default: "", maxLength: 10, pattern: /^\d{1,10}$/, patternHelp: "a whole number", help: "Only if the fee wallet needs one, for example at an exchange." },
   // Coding agent (Sprint 4, A-203)
   { key: "agent.provider", group: "agent", type: T.enum, label: "Agent that builds your pages", env: "AGENT_PROVIDER", default: "claude", options: ["claude", "codex"], labels: { claude: "Claude Code (Anthropic API key)", codex: "Codex (ChatGPT plan)" }, help: "With both connected you can also choose for every task in the Builder." },
   { key: "agent.max_minutes", group: "agent", type: T.int, label: "Time limit per task (minutes)", env: "AGENT_MAX_MINUTES", default: 15, min: 1, max: 60, help: "For both agents." },
@@ -159,6 +168,15 @@ export function parseValue(def, raw) {
     case T.int: {
       const s = String(v).trim();
       if (!/^-?\d+$/.test(s)) throw new Error("must be a whole number");
+      const n = Number(s);
+      if (def.min !== undefined && n < def.min) throw new Error(`must be at least ${def.min}`);
+      if (def.max !== undefined && n > def.max) throw new Error(`must be at most ${def.max}`);
+      return n;
+    }
+    case T.decimal: {
+      const s = String(v).trim().replace(",", ".");
+      const places = def.decimals ?? 2;
+      if (!(places > 0 ? new RegExp(`^\\d+(\\.\\d{1,${places}})?$`) : /^\d+$/).test(s)) throw new Error(places ? `must be a number with at most ${places} decimal${places === 1 ? "" : "s"}` : "must be a whole number");
       const n = Number(s);
       if (def.min !== undefined && n < def.min) throw new Error(`must be at least ${def.min}`);
       if (def.max !== undefined && n > def.max) throw new Error(`must be at most ${def.max}`);

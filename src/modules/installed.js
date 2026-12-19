@@ -192,6 +192,28 @@ export async function loadInstalledModules({ dir = modulesDir(), stableMs = STAB
   return loaded;
 }
 
+/**
+ * A planned stop (restart, update, deploy) is not a crash: modules that started fine get their count cleared, so a few
+ * quick restarts in a row do not leave a good module out. Called on SIGTERM / SIGINT.
+ */
+export function markCleanStop() {
+  const now = readPlainJson(bootFile())?.modules;
+  if (!now) return;
+  let changed = false;
+  for (const id of Object.keys(now)) {
+    if (loaded.get(id)?.state === "loaded" && now[id].starts) { now[id].starts = 0; changed = true; }
+  }
+  if (changed) save(bootFile(), { modules: now });
+}
+
+/** The admin's "Try again": forget how often the app stopped while this module was starting. The restart follows. */
+export function clearStartCount(id) {
+  const now = readPlainJson(bootFile())?.modules || {};
+  if (!now[id]) return;
+  now[id].starts = 0;
+  save(bootFile(), { modules: now });
+}
+
 /** Tell the updater what runs. Called when the app accepts connections. */
 export function reportLoaded() {
   save(loadedFile(), { ready_at: new Date().toISOString(), modules: Object.fromEntries([...loaded].map(([id, m]) => [id, { version: m.version, state: m.state, error: m.error }])) });

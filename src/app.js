@@ -14,6 +14,8 @@ import { getSetting, getSettings } from "./services/settings.js";
 import { connectRouter } from "./routes/connect.js";
 import { webauthnRouter } from "./routes/webauthn.js";
 import { sendRouter } from "./routes/send.js";
+import { swapRouter } from "./routes/swap.js";
+import { orderRouter } from "./routes/order.js";
 import { signRouter } from "./routes/sign.js";
 import { onboardingRouter, rejectSeedPayloads } from "./routes/onboarding.js";
 import { adminRouter } from "./routes/admin.js";
@@ -103,6 +105,10 @@ export function createApp() {
   app.get("/vendor/simplewebauthn-browser.umd.min.js", (req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"))
   );
+  // TradingView Lightweight Charts (Apache-2.0, attribution shown under the swap chart).
+  app.get("/vendor/lightweight-charts.standalone.production.js", (req, res) =>
+    res.sendFile(path.join(ROOT, "node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"))
+  );
   app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
 
   app.get(CHECK_PATH, installationFile);
@@ -175,6 +181,8 @@ export function createApp() {
   api.use(connectRouter());
   api.use(webauthnRouter());
   api.use(sendRouter());
+  api.use(swapRouter());
+  api.use(orderRouter());
   api.use(signRouter());
   api.use(onboardingRouter());
   api.use((req, res) => res.status(404).json({ ok: false, error: "endpoint not found", code: "NOT_FOUND" }));

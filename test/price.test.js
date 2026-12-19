@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { adminWallet, loginAs, newAgent, resetDatabase, teardown } from "./helpers/setup.js";
 import { generateRegistryKeyPair, signDocument } from "../src/registry/sign.js";
-import { getPrice, PRICE_FORMAT, readHubPrice, resetPrice } from "../src/services/price.js";
+import { CANDLES_FORMAT, getPrice, PRICE_FORMAT, readHubCandles, readHubPrice, resetPrice } from "../src/services/price.js";
 import { resetSettingsCache, saveGroup } from "../src/services/settings.js";
 import { cleanBlock, renderBlock } from "../src/site/blocks.js";
 
@@ -89,4 +89,13 @@ test("the page block: price and supply, or the price only", () => {
   const html = (show) => renderBlock("xrp", cleanBlock("xrp", { title: "XRP <b>", show }));
   assert.match(html("both"), /XRP &lt;b&gt;[\s\S]*data-p="rlusd"[\s\S]*data-p="supply"/);
   assert.doesNotMatch(html("price"), /data-p="supply"/);
+});
+
+test("price history: only signed candles of the asked interval, broken rows dropped", () => {
+  const doc = (over = {}) => ({ format: CANDLES_FORMAT, interval: "15m", issued_at: new Date().toISOString(), candles: [[1800, 0.7, 0.75, 0.69, 0.72], [2700, 0.72, 0.7, 0.71, 0.71], [3600, 0.72, 0.73, 0.71, -1]], ...over });
+  const good = sign(doc());
+  assert.deepEqual(readHubCandles(good, [key.publicKey], "15m"), [[1800, 0.7, 0.75, 0.69, 0.72]], "high below low and negative prices are dropped");
+  assert.throws(() => readHubCandles({ ...good, document: good.document.replace("0.75", "9.75") }, [key.publicKey], "15m"), /signature/);
+  assert.throws(() => readHubCandles(good, [key.publicKey], "1h"), /format/, "another interval than asked");
+  assert.throws(() => readHubCandles(sign(doc({ issued_at: "2020-01-01T00:00:00Z" })), [key.publicKey], "15m"), /too old/);
 });

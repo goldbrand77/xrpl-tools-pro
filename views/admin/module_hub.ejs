@@ -3,7 +3,7 @@
 <% const busy = progress.pending || (progress.running ? progress.last : null);
    const mine = busy && busy.id === mod.id;
    const last = !busy && progress.last && progress.last.id === mod.id ? progress.last : null;
-   const WORDS = { install: 'Installing', back: 'Going back', uninstall: 'Removing' };
+   const WORDS = { install: 'Installing', back: 'Going back', uninstall: 'Removing', retry: 'Starting again' };
    const stuck = onServer && (!updaterSeen || Date.now() - new Date(updaterSeen).getTime() > 5 * 60 * 1000); %>
 <main class="wrap admin-layout">
   <%- include('_side') %>
@@ -19,7 +19,11 @@
     <% if (mine) { %><div class="notice warn" role="status"><strong><%= WORDS[busy.action] || 'Working' %>.</strong> <%= progress.running ? progress.last.message : 'The server starts this within a minute.' %> The site restarts for a few seconds. This page updates by itself.</div>
     <% } else if (busy) { %><div class="notice warn" role="status">Another module is being installed or removed. This page updates by itself when that is done.</div><% } %>
     <% if (last) { %><div class="notice <%= last.state === 'success' ? 'ok' : 'bad' %>"><%= last.message %></div><% } %>
-    <% if (mod.state === 'failed' && !mine) { %><div class="notice bad">The module is installed but not running: <%= mod.error %>. The rest of the site is not affected.</div><% } %>
+    <% if (mod.state === 'failed' && !mine) { %><div class="notice bad">The module is installed but not running: <%= mod.error %>. The rest of the site is not affected.
+      <form method="post" action="/admin/modules/<%= mod.id %>/retry" class="notice-action" data-confirm="Start <%= mod.name %> again? The site restarts for a few seconds.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn small" type="submit"<%= busy ? ' disabled' : '' %>>Try again</button>
+      </form></div><% } %>
 
     <% if (mod.action) { %>
     <section class="card">

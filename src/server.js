@@ -23,7 +23,7 @@ const xrpl = await import("./xrpl/client.js");
 const { purgeExpiredSessions } = await import("./services/session.js");
 const { purgeOldData } = await import("./services/retention.js");
 const { shutdownWalletConnect } = await import("./providers/walletconnect.js");
-const { blameModule, loadInstalledModules, reportLoaded } = await import("./modules/installed.js");
+const { blameModule, loadInstalledModules, markCleanStop, reportLoaded } = await import("./modules/installed.js");
 
 // An error nobody caught ends the app (systemd starts it again), except when it comes from an installed module: then
 // only that module stops.
@@ -85,6 +85,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ signal }, "shutting down");
+  markCleanStop(); // a planned stop is not a crash of a module that was starting
   server.close();
   await Promise.allSettled([xrpl.stop(), shutdownWalletConnect()]);
   await Promise.allSettled([closePool(), closeRedis()]);

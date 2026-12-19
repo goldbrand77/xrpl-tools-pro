@@ -1,7 +1,7 @@
 // Admin panel (server-rendered pages; results via ?saved= / ?error= / ?msg=).
 // Every route requires an admin wallet (ADMIN_WALLETS, decision D9).
 import { Router } from "express";
-import { GROUPS, BY_KEY, parseValue } from "../config/settings.js";
+import { GROUPS, BY_KEY, DEFINITIONS, parseValue } from "../config/settings.js";
 import { getSettings, describeGroup, saveGroup, listAdminAudit, getSetting, recordAdminAction } from "../services/settings.js";
 import { nodeStatus, testNode } from "../xrpl/client.js";
 import { countUsers } from "../services/accounts.js";
@@ -27,7 +27,7 @@ import { wipeDraft } from "../agent/client.js";
 import { deleteVersions } from "../agent/site.js";
 import { deleteSite } from "../site/config.js";
 import { BUILTIN_MODULES, builtinModule, dependents, isModuleEnabled, moduleStates, setInstalledEnabled, setModuleEnabled, serviceStatus } from "../modules/builtin.js";
-import { installedModules, moduleSettings, saveModuleSettings } from "../modules/installed.js";
+import { clearStartCount, installedModules, moduleSettings, saveModuleSettings } from "../modules/installed.js";
 import { moduleProgress, moduleView, requestModule } from "../modules/requests.js";
 import { MODULE_ID_RE } from "../modules/package.js";
 import { PERMISSIONS } from "../xrpl/actions.js";
@@ -114,10 +114,27 @@ export function adminRouter() {
     if (group) await settingsPage(res, group, { saved: req.query.saved === "1", connected: String(req.query.connected || ""), connectError: String(req.query.connect_error || "").slice(0, 300) });
   });
 
+  /**
+   * "Set back to default" for a group's advanced fields (e.g. the module hub): the built-in value applies again. A value
+   * the server sets (env) is replaced by the built-in default; switches outside "Advanced" keep their current state.
+   */
+  async function advancedDefaults(groupId) {
+    const body = {};
+    for (const def of DEFINITIONS.filter((d) => d.group === groupId)) {
+      if (def.advanced) {
+        if (def.env && String(process.env[def.env] ?? "").trim() !== "") body[def.key] = String(def.default ?? "");
+        else body[`reset__${def.key}`] = "1";
+      } else if (def.type === "bool") {
+        body[def.key] = (await getSetting(def.key)) ? "1" : "";
+      }
+    }
+    return body;
+  }
+
   r.post("/settings/:group", async (req, res) => {
     const group = await findGroup(req, res);
     if (!group) return;
-    const result = await saveGroup(group.id, req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
+    const result = await saveGroup(group.id, req.body?._defaults === "advanced" ? await advancedDefaults(group.id) : req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
     if (result.ok) return res.redirect(303, `/admin/settings/${group.id}?saved=1`);
     // Keep the submitted (invalid) values visible; never echo secrets.
     const submitted = {};
@@ -273,7 +290,7 @@ export function adminRouter() {
   });
   r.post("/modules/:id/:action", async (req, res, next) => {
     const { action } = req.params;
-    if (!["install", "back", "uninstall", "on", "off", "settings"].includes(action)) return next();
+    if (!["install", "back", "uninstall", "on", "off", "settings", "retry"].includes(action)) return next();
     const mod = await hubModule(req.params.id);
     if (!mod) return next();
     const actor = req.owner.wallet_address;
@@ -297,6 +314,11 @@ export function adminRouter() {
     }
     if (mod.state === "none") return go();
     if (action === "back") return mod.previous ? ask("MODULE_BACK", { action: "back" }) : go();
+    if (action === "retry") {
+      if (mod.state !== "failed") return go();
+      clearStartCount(mod.id);
+      return ask("MODULE_RETRY", { action: "retry" });
+    }
     if (action === "uninstall") return ask(req.body?.wipe === "yes" ? "MODULE_DELETE_DATA" : "MODULE_UNINSTALL", { action: "uninstall", wipe: req.body?.wipe === "yes" });
     if (action === "settings") {
       if (!mod.manifest) return go();

@@ -26,7 +26,7 @@
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
   <div class="tabs" role="tablist" aria-label="My Account">
-    <% [['send', 'Send'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label, m.name]; }), [['security', 'Security']]).forEach(function (t, i) { %>
+    <% [['send', 'Send'], ['swap', 'Swap'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label, m.name]; }), [['security', 'Security']]).forEach(function (t, i) { %>
     <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %><% if (t[2]) { %> title="From the module <%= t[2] %>"<% } %>><% if (t[2]) { %><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><% } %><%= t[1] %></button>
     <% }) %>
   </div>
@@ -89,6 +89,231 @@
       </div>
       <p class="status" id="send-status" role="status" aria-live="polite"></p>
     </section>
+  </div>
+
+  <div role="tabpanel" id="panel-swap" aria-labelledby="tab-swap" hidden>
+   <div class="swap-layout">
+    <div class="swap-main">
+    <section class="card swap-chart-card" aria-labelledby="ch-title">
+      <div class="chart-head">
+        <h2 id="ch-title">XRP / RLUSD</h2>
+        <strong class="mono" id="ch-last"></strong>
+        <span class="small" id="ch-change"></span>
+        <div class="seg chart-intervals" role="group" aria-label="Chart interval">
+          <button class="btn small" type="button" data-iv="5m" aria-pressed="false">5m</button>
+          <button class="btn small" type="button" data-iv="15m" aria-pressed="true">15m</button>
+          <button class="btn small" type="button" data-iv="1h" aria-pressed="false">1h</button>
+          <button class="btn small" type="button" data-iv="4h" aria-pressed="false">4h</button>
+          <button class="btn small" type="button" data-iv="1d" aria-pressed="false">1D</button>
+        </div>
+      </div>
+      <div class="chart-box" id="swap-chart" role="img" aria-label="Price chart of XRP in RLUSD"></div>
+      <p class="muted small hidden" id="ch-note"></p>
+      <p class="muted small chart-credit">Mainnet price of XRP in RLUSD, from the module hub. Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>, Copyright (c) TradingView, Inc.</p>
+    </section>
+
+    <section class="card swap-book-card" aria-labelledby="ob-title">
+      <h2 id="ob-title" class="sr-only">Order book and your orders</h2>
+      <div class="book-title">
+        <div class="seg book-tabs" role="tablist" aria-labelledby="ob-title">
+          <button class="btn small" type="button" role="tab" id="bt-book" data-pane="book" aria-selected="true" aria-pressed="true" aria-controls="bp-book">Order book</button>
+          <button class="btn small" type="button" role="tab" id="bt-open" data-pane="open" aria-selected="false" aria-pressed="false" aria-controls="bp-open">Open</button>
+          <button class="btn small" type="button" role="tab" id="bt-filled" data-pane="filled" aria-selected="false" aria-pressed="false" aria-controls="bp-filled">Filled</button>
+        </div>
+        <span class="muted small" id="ob-midline">mid <strong class="mono" id="ob-mid">–</strong> <span id="ob-spread"></span></span>
+        <button class="btn small hidden" type="button" id="order-refresh">Refresh</button>
+      </div>
+      <div id="bp-book" role="tabpanel" aria-labelledby="bt-book">
+      <div class="book-split">
+        <div class="book-side book-bids">
+          <div class="book-row book-head muted small"><span title="Offers that buy XRP with RLUSD">Bids</span><span>XRP</span><span>RLUSD</span></div>
+          <div id="ob-bids"></div>
+        </div>
+        <div class="book-side book-asks">
+          <div class="book-row book-head muted small"><span title="Offers that sell XRP for RLUSD">Asks</span><span>XRP</span><span>RLUSD</span></div>
+          <div id="ob-asks"></div>
+        </div>
+      </div>
+      <p class="muted small" id="ob-pool"></p>
+      <p class="muted small hidden" id="ob-note"></p>
+      </div>
+      <div id="bp-open" role="tabpanel" aria-labelledby="bt-open" hidden>
+        <ul class="order-list" id="order-list"></ul>
+        <p class="muted small" id="order-none">No open orders.</p>
+      </div>
+      <div id="bp-filled" role="tabpanel" aria-labelledby="bt-filled" hidden>
+        <ul class="order-list" id="fill-list"></ul>
+        <p class="muted small" id="fill-none">No filled orders yet.</p>
+      </div>
+    </section>
+    </div>
+
+    <section class="card" id="swap-card">
+      <h2>Swap XRP and RLUSD</h2>
+      <div class="seg mode-switch" role="group" aria-label="Swap or place an order" id="swap-mode-switch">
+        <button class="btn small" type="button" data-mode="swap" aria-pressed="true">Swap</button>
+        <button class="btn small" type="button" data-mode="order" aria-pressed="false">Place order</button>
+      </div>
+      <div id="swap-mode">
+      <p class="muted small">Filled at once on the exchange of the XRP Ledger, or not at all. You sign in your own wallet; this site never holds your funds. <a href="/help/swap">How it works</a></p>
+      <p class="notice hidden" id="swap-off"></p>
+
+      <form id="swap-form" autocomplete="off" novalidate>
+        <div class="field">
+          <span class="label" id="swap-dir-label">Direction</span>
+          <div class="seg" role="group" aria-labelledby="swap-dir-label">
+            <button class="btn small" type="button" data-dir="XRP_RLUSD" aria-pressed="true">XRP → RLUSD</button>
+            <button class="btn small" type="button" data-dir="RLUSD_XRP" aria-pressed="false">RLUSD → XRP</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="swap-amount">You give (<span id="swap-in-name">XRP</span>)</label>
+          <div class="input-row">
+            <input type="text" id="swap-amount" required inputmode="decimal" placeholder="0.00">
+            <button class="btn small" type="button" id="swap-max">Max</button>
+          </div>
+          <div class="muted small" id="swap-have"></div>
+          <div class="err" data-for="amount"></div>
+        </div>
+        <div class="field">
+          <label for="swap-limit">Slippage tolerance</label>
+          <div class="slider-row">
+            <input type="range" id="swap-limit" min="0" max="1000" step="10" value="50" aria-describedby="swap-limit-help">
+            <output for="swap-limit" id="swap-limit-out">0.5 %</output>
+          </div>
+          <div class="muted small" id="swap-limit-help">How much less than the shown amount you accept. If the price moves more than this before your swap is filled, nothing is swapped.</div>
+          <div class="err" data-for="limit_bps"></div>
+        </div>
+
+        <div id="swap-quote" class="hidden" aria-live="polite">
+          <dl class="kv">
+            <dt>You get</dt><dd><strong id="q-get"></strong> <span class="muted small" id="q-age"></span></dd>
+            <dt>At least</dt><dd id="q-min"></dd>
+            <dt>Price</dt><dd id="q-price"></dd>
+            <dt>Price impact</dt><dd id="q-impact"></dd>
+            <dt>Platform fee</dt><dd id="q-fee"></dd>
+            <dt>Network fee</dt><dd class="muted">a few drops, set when signing</dd>
+          </dl>
+          <ul class="checklist" id="q-warnings"></ul>
+          <label class="check hidden" id="q-impact-box"><input type="checkbox" id="q-impact-ok"> I understand that this swap moves the price a lot.</label>
+        </div>
+        <button class="btn primary block" type="submit" id="swap-review-btn" disabled>Review swap</button>
+      </form>
+
+      <div id="swap-review" class="hidden">
+        <dl class="kv">
+          <dt>You give</dt><dd><strong id="sr-give"></strong></dd>
+          <dt>You get at least</dt><dd><strong id="sr-min"></strong> <span class="muted small">(expected <span id="sr-expected"></span>)</span></dd>
+          <dt>Platform fee</dt><dd id="sr-fee"></dd>
+          <dt>Memo</dt><dd class="muted" id="sr-memo"></dd>
+          <dt>Sign with</dt><dd id="sr-method"></dd>
+        </dl>
+        <p class="muted small">This price is valid for <span id="sr-valid">30</span> more seconds. Swaps on the XRP Ledger are final.</p>
+        <div class="field hidden" id="sr-pin-box">
+          <label for="sr-pin">Vault PIN</label>
+          <input type="password" id="sr-pin" autocomplete="current-password">
+        </div>
+        <div class="row">
+          <button class="btn primary" type="button" id="sr-confirm">Confirm and sign</button>
+          <button class="btn" type="button" id="sr-edit">Edit</button>
+        </div>
+      </div>
+
+      <div id="swap-progress" class="hidden">
+        <img class="qr hidden" id="sp-qr" alt="Xaman swap request QR code">
+        <p class="center"><a class="btn hidden" id="sp-open" href="#" target="_blank" rel="noopener noreferrer">Open in Xaman</a></p>
+        <dl class="kv hidden" id="sp-result">
+          <dt>You gave</dt><dd id="sp-gave"></dd>
+          <dt>You got</dt><dd><strong id="sp-got"></strong></dd>
+          <dt class="hidden" id="sp-fee-dt">Platform fee</dt><dd class="hidden" id="sp-fee"></dd>
+        </dl>
+        <div class="row center">
+          <button class="btn small hidden" type="button" id="sp-cancel">Cancel request</button>
+          <button class="btn small hidden" type="button" id="sp-new">New swap</button>
+        </div>
+      </div>
+      <p class="status" id="swap-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div id="order-mode" hidden>
+      <p class="muted small">Your order waits on the exchange of the XRP Ledger until somebody takes it at your price, it expires or you cancel it. While it is open, 0.2 XRP of your wallet stay locked. <a href="/help/swap#place-order">How it works</a></p>
+      <p class="notice hidden" id="order-off"></p>
+
+      <form id="order-form" autocomplete="off" novalidate>
+        <div class="field">
+          <span class="label" id="order-dir-label">Direction</span>
+          <div class="seg" role="group" aria-labelledby="order-dir-label" id="order-dir">
+            <button class="btn small" type="button" data-dir="XRP_RLUSD" aria-pressed="true">Sell XRP</button>
+            <button class="btn small" type="button" data-dir="RLUSD_XRP" aria-pressed="false">Buy XRP</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="order-amount">You give (<span id="order-in-name">XRP</span>)</label>
+          <div class="input-row">
+            <input type="text" id="order-amount" inputmode="decimal" placeholder="0.00">
+            <button class="btn small" type="button" id="order-max">Max</button>
+          </div>
+          <div class="muted small" id="order-have"></div>
+          <div class="err" data-for="amount"></div>
+        </div>
+        <div class="field">
+          <span class="label" id="order-type-label">Order type</span>
+          <div class="seg" role="group" aria-labelledby="order-type-label" id="order-type">
+            <button class="btn small" type="button" data-type="market" aria-pressed="true">Market</button>
+            <button class="btn small" type="button" data-type="limit" aria-pressed="false">Limit</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="order-price">Price (RLUSD per XRP)</label>
+          <input type="text" id="order-price" inputmode="decimal" placeholder="0.0000">
+          <div class="muted small" id="order-price-help"></div>
+          <div class="err" data-for="price"></div>
+        </div>
+        <div class="field">
+          <label for="order-expiry">Valid</label>
+          <select id="order-expiry">
+            <option value="none">Until canceled</option>
+            <option value="1d">1 day</option>
+            <option value="7d">7 days</option>
+            <option value="30d">30 days</option>
+          </select>
+          <div class="err" data-for="expiry"></div>
+        </div>
+        <dl class="kv">
+          <dt>You get at least</dt><dd><strong id="order-get">–</strong></dd>
+          <dt>Platform fee</dt><dd>none on orders</dd>
+          <dt>Network fee</dt><dd class="muted">a few drops, set when signing</dd>
+        </dl>
+        <button class="btn primary block" type="submit" id="order-review-btn" disabled>Review order</button>
+      </form>
+
+      <div id="order-review" class="hidden">
+        <h3 id="or-title"></h3>
+        <dl class="kv" id="or-lines"></dl>
+        <dl class="kv"><dt>Sign with</dt><dd id="or-method"></dd></dl>
+        <div class="field hidden" id="or-pin-box">
+          <label for="or-pin">Vault PIN</label>
+          <input type="password" id="or-pin" autocomplete="current-password">
+        </div>
+        <div class="row">
+          <button class="btn primary" type="button" id="or-confirm">Confirm and sign</button>
+          <button class="btn" type="button" id="or-edit">Back</button>
+        </div>
+      </div>
+
+      <div id="order-progress" class="hidden">
+        <img class="qr hidden" id="op-qr" alt="QR code for the order request">
+        <p class="center"><a class="btn hidden" id="op-open" href="#" target="_blank" rel="noopener noreferrer">Open in Xaman</a></p>
+        <div class="row center">
+          <button class="btn small hidden" type="button" id="op-cancel">Cancel request</button>
+          <button class="btn small hidden" type="button" id="op-new">Done</button>
+        </div>
+      </div>
+      <p class="status" id="order-status" role="status" aria-live="polite"></p>
+
+      </div>
+    </section>
+   </div>
   </div>
 
   <div role="tabpanel" id="panel-receive" aria-labelledby="tab-receive" hidden>
@@ -154,4 +379,4 @@
     </section>
   </div>
 </main>
-<%- include('partials/footer', { scripts: [{ src: '/js/tabs.js' }, { src: '/js/account.js', module: true }, { src: '/js/wallet.js', module: true }].concat(moduleTabs.length ? [{ src: '/js/account_modules.js', module: true }] : []) }) %>
+<%- include('partials/footer', { scripts: [{ src: '/js/tabs.js' }, { src: '/js/account.js', module: true }, { src: '/js/wallet.js', module: true }, { src: '/js/swap.js', module: true }, { src: '/js/swap_market.js', module: true }, { src: '/js/order.js', module: true }].concat(moduleTabs.length ? [{ src: '/js/account_modules.js', module: true }] : []) }) %>

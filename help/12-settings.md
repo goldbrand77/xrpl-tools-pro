@@ -62,6 +62,16 @@ Some devices can't protect a wallet with the passkey alone. **Allow a PIN as bac
 
 Switch sending off, or limit the amount per payment and the number of payments per hour. Receiving always works: the XRP Ledger delivers payments without this site.
 
+## Swap
+
+[Swap](/help/swap) lets people change XRP into RLUSD and back under **My Account**. Each swap is filled at once on the exchange of the XRP Ledger, or not at all.
+
+- **Swap allowed:** switch the Swap card on or off. During maintenance, swapping is paused too.
+- **Maximum per swap** and **swaps per hour** protect your users and your site.
+- **Platform fee:** 0 by default. If you set one (at most 3 %), enter your **fee wallet** too. The fee is paid in XRP. The swap and the fee payment go to the XRP Ledger as one transaction that users sign once (a Batch, all or nothing). If the swap goes through, the fee is paid with it. If nothing was swapped, nobody pays a fee. Without a valid fee wallet, Swap stays off and the admin panel says why.
+
+Swap needs an XRPL node that can calculate a transaction in advance (`simulate`). The public nodes of the default setup can.
+
 ## Support
 
 Switches the [support form](/support) on or off and limits how many messages one visitor can send per hour. You read them under **Admin → Messages**.

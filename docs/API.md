@@ -50,6 +50,30 @@ Every payment carries one memo, `MemoType` `text/plain`, `MemoData` "Sent with X
 
 Limits (admin settings, group *Send and receive*): sending on/off, maximum per payment (≤ 100 000 XRP), payments per wallet and hour. Maintenance mode pauses sending for non-admins. Every payment is written to `payment_log` and shown in the admin audit log.
 
+## Swap and orders (XRP / RLUSD)
+
+All under `/api/v1`, session required. RLUSD issuers are fixed in code per network; a network without RLUSD answers `503 SWAP_TOKEN_MISSING`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/swap/info` | `enabled`, `reason`, `method`, `slippage_bps {min, max, step, default}` (0–1000, default 50), `max_xrp`, `platform_fee_bps`, balances (`xrp_available`, `rlusd_balance`, `rlusd_trustline`, `rlusd_frozen`). |
+| GET | `/swap/market` | Order book (`asks`, `bids`: up to 15 levels `[price, xrp, rlusd]`, best first) and AMM pool (`xrp`, `rlusd`, `price`, `fee_pct`), cached 5 s. |
+| GET | `/swap/chart?interval=` | Candles of XRP in RLUSD (mainnet) from the module hub, signed (`xrpl-tools-candles/1`), interval `5m` `15m` `1h` `4h` `1d`. Needs the price and the hub check-in switched on. |
+| POST | `/swap/quote` | `{direction: XRP_RLUSD|RLUSD_XRP, amount, limit_bps}` → quote from the node's `simulate` (expected amount, minimum after slippage, price impact, platform fee), valid 30 s, used once. |
+| POST | `/swap/start` | `{quote_id, impact_confirmed?}`. The server builds one OfferCreate `tfSell | tfFillOrKill` from the stored quote. With a platform fee above 0: one `Batch` (`tfAllOrNothing`) with the swap and the fee payment, one signature. Xaman payload or WalletConnect request, as for Send. |
+| GET | `/swap/status/:id` | As `/send/status`, plus `gave`, `got` (what really moved) and `fee {xrp, status: PAID | UNCONFIRMED | NOT_CHARGED}`. `killed: true` when the price moved and nothing was swapped. |
+| POST | `/swap/cancel/:id` | Withdraws a Xaman request that was not opened yet. |
+| POST | `/swap/passkey/start`, `/swap/passkey/finish` | Passkey wallet: the same transaction, signed in the browser. |
+| GET | `/order/open` | The wallet's open XRP / RLUSD offers: `sequence`, `direction`, `give`, `get`, `price`, `expires_at`. |
+| GET | `/order/filled` | Fills of the wallet's orders from its last 200 transactions (taken by others, or filled when placed), at most 50. Swaps are left out. |
+| POST | `/order/check` | `{direction, amount, price, expiry: none|1d|7d|30d}` or `{cancel: sequence}` → the review lines. |
+| POST | `/order/start` | Same body. An order is an OfferCreate `tfSell` (no fill-or-kill) with optional `Expiration`; a cancel is an OfferCancel of an own open order. No platform fee on orders. |
+| GET | `/order/status/:id` | As `/send/status`, plus `open` (rest of the order on the book) and the message of what filled at once. |
+| POST | `/order/withdraw/:id` | Withdraws a Xaman request that was not opened yet. |
+| POST | `/order/passkey/start`, `/order/passkey/finish` | Passkey wallet. |
+
+Memos: "Swapped", "Paid swap fee", "Placed order", "Canceled order", each followed by "with XRPL TOOLS by xrpl.army". Admin settings, group *Swap*: on/off, maximum per swap, swaps per user and hour, platform fee in percent (default 0) and fee wallet. Every swap is written to `swap_log`.
+
 ## Passkey wallet onboarding
 
 | Method | Path | Notes |

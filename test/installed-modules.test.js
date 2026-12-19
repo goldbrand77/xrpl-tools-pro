@@ -23,7 +23,7 @@ const { openPackage, buildPackage, validPath, normaliseManifest, MODULE_ID_RE } 
 const { TRUSTED_PACKAGE_KEYS, packageKeys } = await import("../src/registry/package_keys.js");
 const { runModuleRequest } = await import("../src/modules/updater.js");
 const { readState } = await import("../src/modules/store.js");
-const { blameModule, installedModule, loadInstalledModules, loadedFile, reportLoaded } = await import("../src/modules/installed.js");
+const { blameModule, installedModule, loadInstalledModules, loadedFile, markCleanStop, reportLoaded } = await import("../src/modules/installed.js");
 const { moduleView, requestModule, moduleProgress } = await import("../src/modules/requests.js");
 const { migrate, wipeModuleData } = await import("../src/db/migrate.js");
 const { resetModuleCache } = await import("../src/modules/builtin.js");
@@ -204,7 +204,7 @@ describe("install, update, step back, remove", () => {
     assert.equal((await asTab(user.get("/m/test-tab/"))).status, 401, "not without login");
     await loginAs(user, xrpl.Wallet.generate().classicAddress);
     const page = (await user.get("/account").expect(200)).text;
-    assert.deepEqual([...page.matchAll(/id="tab-([\w-]+)"/g)].map((x) => x[1]), ["send", "receive", "history", "m-test-tab", "security"]);
+    assert.deepEqual([...page.matchAll(/id="tab-([\w-]+)"/g)].map((x) => x[1]), ["send", "swap", "receive", "history", "m-test-tab", "security"]);
     assert.ok(page.includes("&lt;b&gt;Tab&lt;/b&gt;</button>"), "the label is text, not HTML");
     assert.ok(page.includes('data-base="/m/test-tab" data-js="/m/test-tab/assets/tab.js?v=5.0.0" data-css=""'));
     assert.equal(page.split('class="tab-icon"').length, 2, "only the module's tab has the module icon");
@@ -306,6 +306,27 @@ describe("install, update, step back, remove", () => {
     assert.match((await admin.get("/admin/modules/test-notes")).text, /not running: the app stopped 3 times/);
     fs.rmSync(boot);
     await hooks.restart();
+    assert.equal(installedModule("test-notes").state, "loaded");
+  });
+
+  test("Try again starts a left-out module; planned restarts are not crashes", async () => {
+    const boot = path.join(updates, "modules-boot.json");
+    // Three planned restarts in a row (deploy, dev reload): the count stays at 0.
+    for (let i = 0; i < 3; i++) { await loadInstalledModules({ stableMs: 1e6 }); markCleanStop(); }
+    await loadInstalledModules({ stableMs: 1e6 });
+    assert.equal(installedModule("test-notes").state, "loaded");
+    assert.equal(JSON.parse(fs.readFileSync(boot, "utf8")).modules["test-notes"].starts, 1);
+    // Left out (three real crashes): the admin starts it again.
+    fs.writeFileSync(boot, JSON.stringify({ modules: { "test-notes": { version: "1.0.0", starts: 3 } } }));
+    await loadInstalledModules({ stableMs: 1e6 });
+    assert.equal(installedModule("test-notes").state, "failed");
+    const admin = await newAgent();
+    await loginAs(admin, adminWallet.classicAddress);
+    assert.match((await admin.get("/admin/modules/test-notes")).text, /\/admin\/modules\/test-notes\/retry/);
+    await admin.post("/admin/modules/test-notes/retry").type("form").send({ _csrf: admin.csrf }).expect(303);
+    assert.equal(JSON.parse(fs.readFileSync(boot, "utf8")).modules["test-notes"].starts, 0);
+    const out = await runModuleRequest({ paths, keys: [key.publicKey], hooks, waitMs: 1500, pollMs: 20 });
+    assert.deepEqual([out.state, out.message], ["success", "Version 1.0.0 runs again."]);
     assert.equal(installedModule("test-notes").state, "loaded");
   });
 

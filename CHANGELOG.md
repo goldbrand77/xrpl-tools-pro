@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.6.0 (2026-12-19)
+
+- **Swap XRP and RLUSD** in My Account, tab "Swap". The price comes from the XRP Ledger itself: the server asks the node to try the swap before you sign, so you see what you will get, the lowest amount you accept and the price impact. The swap is filled at once on the ledger's exchange (order book or AMM pool, whichever is better) or not at all, and the result shows what really moved. Sign with Xaman, WalletConnect or your passkey wallet.
+- **Slippage tolerance**: a slider from 0 to 10 %, 0.5 % by default. If the price moves more than that before your swap is filled, nothing is swapped and only the network fee is used. Large price impact is shown in yellow (above 1 %) and red (above 5 %, you confirm it first).
+- **Place order**: the switch at the top of the swap card. Choose **Market** (the price now) or **Limit** (your own price), how much you give and how long the order stays (until canceled, 1, 7 or 30 days). The order waits on the ledger's exchange until it is filled, expires or you cancel it; while it is open, 0.2 XRP stay locked. No platform fee on orders.
+- **Market view** next to the card: a price chart of XRP in RLUSD (candles from 5 minutes to 1 day, from the module hub; chart by TradingView Lightweight Charts), and a card with three tabs: **Order book** (15 levels per side and the AMM pool), **Open** (your open orders, with Cancel) and **Filled** (what your orders bought or sold).
+- **Platform fee for admins** (Settings → Swap): a percentage, 0 by default, at most 3 %, with a fee wallet. The fee travels in the **same transaction** as the swap (an XRPL Batch, all or nothing): one signature, and it is paid only when the swap went through.
+- Settings → Swap also sets the maximum per swap and the swaps per user and hour, and switches Swap off.
+- Every swap and order carries a public memo, for example "Swapped with XRPL TOOLS by xrpl.army" or "Placed order with XRPL TOOLS by xrpl.army".
+- **Modules**: a module that was left out after the app stopped while it was starting can be started again with **Try again** on its admin page. Planned restarts (updates, deploys) no longer count as a stop.
+- Settings: decimal values such as 0.25 can be typed; the arrows move in steps of 0.1. Settings → Advanced, module hub: a notice explains what changing the hub connection turns off, and **Set back to default** restores it.
+- Passkey wallet: a browser that doesn't hold the wallet's key explains where to sign. The help says that clearing a site's data in the browser also deletes the wallet vault, and that the site never asks you to type your seed.
+- Notes and hints in the app are shown in one smaller size.
+- For operators: new table `swap_log`; new settings group `swap` (Swap is on by default, platform fee 0). The chart needs a module hub that serves `/api/v1/price/candles`; without it the chart says so and the rest of the swap works. New dependency `lightweight-charts` (Apache-2.0).
+
 ## v0.5.2 (2026-12-18)
 
 - **Xaman**: the server follows each sign request on Xaman's WebSocket instead of asking Xaman's API again and again. A request now costs two calls to Xaman: one to create it and one to read the signed result. Only if the WebSocket can't be reached does the app ask the API, at most every 10 seconds and only within the request's minute. The app keeps to 10 calls to Xaman per minute.

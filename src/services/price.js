@@ -94,8 +94,48 @@ export async function getPrice() {
   return { ...last, at: new Date(last.at).toISOString(), supply_at: last.supply_at ? new Date(last.supply_at).toISOString() : null, age_s: Math.max(0, Math.round((Date.now() - last.at) / 1000)) };
 }
 
+// Price history for the swap chart: signed candles from the module hub (one request per interval and minute, only while
+// somebody looks). Without the hub there is no history: this server does not collect prices itself.
+export const CANDLES_FORMAT = "xrpl-tools-candles/1";
+export const CANDLE_INTERVALS = Object.freeze(["5m", "15m", "1h", "4h", "1d"]);
+const CANDLES_FRESH_MS = 60_000;
+const candleCache = new Map(); // interval -> { at, list }
+
+/** Checks the hub's candles: signature, format, interval, sensible numbers. Returns [[t, o, h, l, c], ...] or throws. */
+export function readHubCandles(body, keys, interval, now = Date.now()) {
+  if (typeof body?.document !== "string" || !keys.some((k) => verifyDocument(body.document, body.signature, k))) throw new Error("the signature of the price history is not valid");
+  const d = JSON.parse(body.document);
+  if (d.format !== CANDLES_FORMAT || d.interval !== interval) throw new Error("unknown price history format");
+  if (Math.abs(now - time(d.issued_at)) > 10 * 60_000) throw new Error("the price history is too old");
+  if (!Array.isArray(d.candles) || d.candles.length > 500) throw new Error("no price history");
+  return d.candles.filter((c) => Array.isArray(c) && c.length === 5 && Number.isInteger(c[0]) && c.slice(1).every(positive) && c[2] >= c[3]);
+}
+
+/** Candles for the chart, or { list: [], reason } when there is no history. */
+export async function getCandles(interval) {
+  if (!CANDLE_INTERVALS.includes(interval)) throw new Error("unknown interval");
+  const s = await getSettings();
+  if (!priceShown(s)) return { list: [], reason: "The price is switched off on this site." };
+  if (!s["hub.checkin"]) return { list: [], reason: "The price history comes from the module hub, and the connection to it is switched off on this site." };
+  const hit = candleCache.get(interval);
+  if (hit && Date.now() - hit.at < CANDLES_FRESH_MS) return { list: hit.list };
+  try {
+    const u = new URL(s["registry.url"]);
+    if (u.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(u.hostname)) throw new Error("the address of the module hub must use https");
+    const res = await fetch(`${u.origin}/api/v1/price/candles?interval=${interval}`, { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(HUB_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`the hub answered with ${res.status}`);
+    const list = readHubCandles(JSON.parse(await readText(res, 200_000, "the hub's answer is too long")), await trustedKeys(), interval);
+    candleCache.set(interval, { at: Date.now(), list });
+    return { list };
+  } catch (err) {
+    logger.info({ err: err.message, interval }, "[PRICE] no price history from the hub");
+    if (hit) return { list: hit.list }; // the last one we had, better than nothing
+    return { list: [], reason: "The price history is not available right now." };
+  }
+}
+
 /** Tests only: forget everything; optionally replace the ledger. */
 export function resetPrice(fake) {
-  last = null; checkedAt = 0; hubPause = 0; inFlight = null; ledgerSupply = null;
+  last = null; checkedAt = 0; hubPause = 0; inFlight = null; ledgerSupply = null; candleCache.clear();
   if (fake) ledger = fake;
 }

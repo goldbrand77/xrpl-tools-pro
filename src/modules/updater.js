@@ -7,7 +7,7 @@ import path from "node:path";
 import { MODULE_ID_RE, MODULE_VERSION_RE, MAX_PACKAGE_BYTES, compareModuleVersions, openPackage } from "./package.js";
 import { activate, cleanup, readPlainJson, readState, remove, stepBack, unpack, writeJson } from "./store.js";
 
-const ACTIONS = ["install", "back", "uninstall"];
+const ACTIONS = ["install", "back", "uninstall", "retry"];
 const oneLine = (v) => String(v || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 300);
 
 export function readRequest(file) {
@@ -106,6 +106,13 @@ export async function runModuleRequest({ paths, keys, hooks, waitMs = 90_000, po
       const r = await started(back);
       cleanup(dir, req.id);
       return report(r.ok ? "success" : "failed", back ? (r.ok ? `Version ${back} runs again.` : `Version ${back} did not start: ${r.error}.`) : "The earlier version is gone; the module was removed.");
+    }
+
+    if (req.action === "retry") {
+      // The app cleared the module's start count; a restart starts it again (same version, nothing on disk changes).
+      report("running", `Starting version ${now.version} again.`);
+      const r = await started(now.version);
+      return report(r.ok ? "success" : "failed", r.ok ? `Version ${now.version} runs again.` : `Version ${now.version} did not start: ${r.error}.`);
     }
 
     report("running", "Removing the module.");

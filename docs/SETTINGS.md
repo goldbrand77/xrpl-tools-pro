@@ -108,6 +108,19 @@ XRP payments under My Account. People sign them in their own wallet.
 | `payments.max_xrp` | int 1–100000 | `100000` | `PAYMENTS_MAX_XRP` | Maximum per payment (XRP). At most 100000. |
 | `payments.max_per_hour` | int 1–1000 | `30` | `PAYMENTS_MAX_PER_HOUR` | Payments per user and hour. Payments that were started but not signed count too. |
 
+## Swap
+
+Swap XRP and RLUSD under My Account, on the exchange of the XRP Ledger. People sign in their own wallet.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `swap.enabled` | bool | `true` | `SWAP_ENABLED` | Swap allowed. Off: no Swap card in My Account. |
+| `swap.max_xrp` | int 1–100000 | `10000` | `SWAP_MAX_XRP` | Maximum per swap (XRP). RLUSD counts at the current price. |
+| `swap.max_per_hour` | int 1–1000 | `10` | `SWAP_MAX_PER_HOUR` | Swaps per user and hour. Swaps that were started but not signed count too. |
+| `swap.fee_percent` | number 0–3, step 0.1 | `0` | `SWAP_FEE_PERCENT` | Platform fee (%). 0 = no fee. For example 0.5 = 0.5 % or 0.25 = 0.25 %. At most 3 %. The arrows move 0.1 %, typing allows two decimals. Paid in XRP, only when the swap went through. |
+| `swap.fee_account` | string | `(empty)` | `SWAP_FEE_ACCOUNT` | Fee wallet. Receives the platform fee. Needed when the fee is above 0. |
+| `swap.fee_destination_tag` | string | `(empty)` | `SWAP_FEE_DESTINATION_TAG` | Destination tag of the fee wallet. Only if the fee wallet needs one, for example at an exchange. |
+
 ## Support
 
 The form where visitors write to you.

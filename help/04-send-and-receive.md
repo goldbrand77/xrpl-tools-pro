@@ -23,9 +23,9 @@ The page shows the live reserve values of the network.
 3. Add a **destination tag** if the receiver asked for one. Exchanges and custodial services need it to credit your account. *Sending to an exchange without its tag can lose the payment.*
 4. Click **Review payment**. The site checks the payment on the ledger first (see below) and shows a summary.
 5. Click **Confirm and sign** and sign in your wallet:
-   - **Xaman:** a QR code appears. Scan it, or tap **Open in Xaman** on your phone. The request expires after 10 minutes.
+   - **Xaman:** a QR code appears. Scan it, or tap **Open in Xaman** on your phone. The request expires after 60 seconds.
    - **WalletConnect:** the request appears in your connected wallet. Approve it there.
-   - **Passkey wallet:** confirm with your passkey (and PIN, if your vault uses one). Signing happens in this browser.
+   - **Passkey wallet:** confirm with your passkey (and PIN, if your vault uses one). Signing happens in the browser where you created the wallet: see [Passkey wallet and seed backup](/help/passkey-wallet).
 6. The page follows the payment until the ledger has **validated** it and shows the result, with a link to the transaction in the XRPL explorer.
 
 You can click **Cancel request** while the request waits in your wallet. Once you have signed, the payment can't be stopped.

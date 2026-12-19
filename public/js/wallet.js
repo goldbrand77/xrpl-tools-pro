@@ -64,7 +64,7 @@ async function applySendAvailability() {
       vaultMeta = null;
     }
     if (!vaultMeta?.found || !vaultMeta.vault_ready) {
-      reason = "This passkey wallet signs only on the device where it was created. Open this page on that device to send.";
+      reason = "The key of this passkey wallet is stored in the browser where you created it. Open this site in that browser to send.";
     }
   }
   if (!reason && !summary.activated) reason = "Activate the wallet first: receive at least the base reserve.";

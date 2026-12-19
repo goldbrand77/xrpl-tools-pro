@@ -1,6 +1,6 @@
 {
   "name": "xrpl-tools",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "license": "MIT",
   "private": true,
   "description": "XRPL TOOLS root stack: admin panel, wallet connect (Xaman, WalletConnect, passkey login, passkey wallet)",
@@ -32,6 +32,7 @@
     "express": "^5.3.0",
     "helmet": "^8.3.1",
     "ioredis": "^5.11.1",
+    "lightweight-charts": "^5.4.0",
     "markdown-it": "^14.3.3",
     "mysql2": "^3.26.6",
     "pino": "^9.14.0",

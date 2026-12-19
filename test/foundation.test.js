@@ -183,6 +183,23 @@ describe("admin panel access", () => {
     assert.equal(audit[0].account, adminWallet.classicAddress);
   });
 
+  test("module hub: a warning, and 'Set back to default' restores the official hub but keeps the check-in switch", async () => {
+    const admin = await newAgent();
+    await loginAs(admin, adminWallet.classicAddress);
+    const page = await admin.get("/admin/settings/modules").expect(200);
+    assert.match(page.text, /loses its connection to the official module hub/);
+    assert.match(page.text, /name="_defaults" value="advanced"/);
+    const keepEnv = process.env.REGISTRY_URL;
+    process.env.REGISTRY_URL = "http://example.invalid/api/v1/registry/modules"; // as if the server set another hub
+    await saveGroup("modules", { "registry.url": "https://other.example/api/v1/registry/modules", "registry.public_key": "", "hub.checkin": "" }, { actor: "t" });
+    const r = await admin.post("/admin/settings/modules").type("form").send({ _csrf: admin.csrf, _defaults: "advanced", "registry.url": "https://ignored.example" });
+    assert.equal(r.status, 303);
+    assert.equal(await getSetting("registry.url"), BY_KEY.get("registry.url").default, "the official hub again, even over the server's value");
+    assert.equal(await getSetting("hub.checkin"), false, "the switch outside Advanced is unchanged");
+    if (keepEnv === undefined) delete process.env.REGISTRY_URL; else process.env.REGISTRY_URL = keepEnv;
+    await saveGroup("modules", { "reset__registry.url": "1", "reset__registry.public_key": "1", "hub.checkin": "1" }, { actor: "t" });
+  });
+
   test("maintenance mode blocks non-admin logins only", async () => {
     await saveGroup("general", { "app.name": "My Tools", "app.description": "x", "app.maintenance_mode": "1" }, { actor: "t" });
     const { establishSession } = await import("../src/routes/connect.js");
