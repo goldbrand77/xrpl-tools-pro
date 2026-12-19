@@ -84,7 +84,7 @@ async function accountInfo(account) {
 export async function accountSummary(account) {
   const [data, fig] = await Promise.all([accountInfo(account), ledgerFigures()]);
   if (!data) {
-    return { activated: false, balance_drops: "0", reserve_drops: fig.reserveBase.toString(), available_drops: "0", owner_count: 0, reserve_base_drops: fig.reserveBase.toString() };
+    return { activated: false, balance_drops: "0", reserve_drops: fig.reserveBase.toString(), available_drops: "0", owner_count: 0, reserve_base_drops: fig.reserveBase.toString(), reserve_inc_drops: fig.reserveInc.toString() };
   }
   const balance = BigInt(data.Balance);
   const ownerCount = Number(data.OwnerCount || 0);
@@ -98,6 +98,7 @@ export async function accountSummary(account) {
     available_drops: available.toString(),
     owner_count: ownerCount,
     reserve_base_drops: fig.reserveBase.toString(),
+    reserve_inc_drops: fig.reserveInc.toString(),
     flags: Number(data.Flags || 0)
   };
 }

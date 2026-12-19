@@ -119,7 +119,7 @@ function setType(type, { fill = true } = {}) {
 }
 
 async function loadBest() {
-  const res = await api("/swap/market");
+  const res = await api("/swap/market?group=0.0001"); // the finest step: the price now, exactly
   if (!res.ok) return;
   best = { bid: res.bids?.[0]?.[0] ?? null, ask: res.asks?.[0]?.[0] ?? null, pool: res.pool?.price ?? null };
   if (orderType === "market") setType("market"); // the price follows the market
@@ -349,6 +349,7 @@ function setPane(next) {
   }
   for (const p of ["book", "open", "filled"]) $(`bp-${p}`).hidden = p !== next;
   show("ob-midline", next === "book");
+  show("ob-group", next === "book");
   show("order-refresh", next !== "book");
   refreshPane();
 }
@@ -376,6 +377,7 @@ $("op-cancel").addEventListener("click", cancelPending);
 $("op-new").addEventListener("click", () => { setStatus(""); backToForm(); });
 $("order-refresh").addEventListener("click", refreshPane);
 for (const b of document.querySelectorAll(".book-tabs .btn")) b.addEventListener("click", () => setPane(b.dataset.pane));
+document.addEventListener("orders:show-open", () => setPane("open")); // from the "Open offers" link on top of the page
 
 // The order form loads when Place order is shown; the Open and Filled tabs refresh while the Swap tab is visible.
 let loaded = false;

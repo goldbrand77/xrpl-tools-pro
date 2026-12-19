@@ -69,30 +69,34 @@ async function loadChart(fit = false) {
 
 function setInterval_(iv) {
   interval = iv;
-  for (const b of document.querySelectorAll(".chart-intervals .btn")) b.setAttribute("aria-pressed", String(b.dataset.iv === iv));
+  $("ob-group").addEventListener("change", () => loadBook());
+for (const b of document.querySelectorAll(".chart-intervals .btn")) b.setAttribute("aria-pressed", String(b.dataset.iv === iv));
   loadChart(true);
 }
 
 // Order book -------------------------------------------------------------------------------
-function rows(levels, side, maxXrp) {
+function rows(levels, side, maxXrp, places) {
   return levels.map(([price, xrp, rlusd]) => {
     const depth = el("i", { class: "depth" });
     depth.style.width = `${Math.max(2, Math.round((xrp / maxXrp) * 100))}%`;
     return el("div", { class: "book-row", title: `${side === "ask" ? "XRP offered" : "XRP asked for"} at ${price} RLUSD` },
-      depth, el("span", { text: fmt(price, 4) }), el("span", { text: compact(xrp) }), el("span", { text: compact(rlusd) }));
+      depth, el("span", { text: fmt(price, places) }), el("span", { text: compact(xrp) }), el("span", { text: compact(rlusd) }));
   });
 }
 
 async function loadBook() {
   clearTimeout(bookTimer);
   if (!visible()) return;
-  const res = await api("/swap/market");
+  const res = await api(`/swap/market?group=${encodeURIComponent($("ob-group").value)}`);
   if (res.ok) {
     const asks = res.asks || [];
     const bids = res.bids || [];
+    const places = (String(res.group || "0.0001").split(".")[1] || "").length;
+    $("ob-group").options[0].textContent = res.group_auto ? `Auto (${res.group_auto})` : "Auto";
     const maxXrp = Math.max(1, ...asks.map((l) => l[1]), ...bids.map((l) => l[1]));
-    $("ob-asks").replaceChildren(...rows(asks, "ask", maxXrp)); // best price on top, like the bids next to it
-    $("ob-bids").replaceChildren(...rows(bids, "bid", maxXrp));
+    $("ob-asks").replaceChildren(...rows(asks, "ask", maxXrp, places)); // best price on top, like the bids next to it
+    $("ob-bids").replaceChildren(...rows(bids, "bid", maxXrp, places));
+    showRatio(bids, asks);
     const bestAsk = asks[0]?.[0];
     const bestBid = bids[0]?.[0];
     const mid = bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid || res.pool?.price || null;
@@ -108,6 +112,20 @@ async function loadBook() {
   bookTimer = setTimeout(loadBook, BOOK_EVERY_MS);
 }
 
+// Bids against asks: the share of the XRP in the levels shown.
+function showRatio(bids, asks) {
+  const b = bids.reduce((t, l) => t + l[1], 0);
+  const a = asks.reduce((t, l) => t + l[1], 0);
+  const on = b + a > 0;
+  $("ob-ratio").classList.toggle("hidden", !on);
+  if (!on) return;
+  const bp = Math.round((b / (a + b)) * 100);
+  $("ob-ratio-bids").textContent = `Bids ${bp}%`;
+  $("ob-ratio-asks").textContent = `${100 - bp}% Asks`;
+  $("ob-ratio-fill").style.width = `${bp}%`;
+  $("ob-ratio-bar").setAttribute("aria-label", `Bids ${bp} %, asks ${100 - bp} %`);
+}
+
 // Wiring -----------------------------------------------------------------------------------
 function onShown() {
   if (!visible()) { clearTimeout(chartTimer); clearTimeout(bookTimer); return; }
@@ -116,6 +134,7 @@ function onShown() {
   started = true;
 }
 
+$("ob-group").addEventListener("change", () => loadBook());
 for (const b of document.querySelectorAll(".chart-intervals .btn")) b.addEventListener("click", () => setInterval_(b.dataset.iv));
 new MutationObserver(onShown).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
 document.addEventListener("visibilitychange", onShown);

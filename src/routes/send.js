@@ -17,6 +17,8 @@ import { rateLimit, requireSession, sendRateLimited } from "../middleware/securi
 import { sendGate, maxPaymentDrops, logPaymentStart, logPaymentUpdate } from "../services/payments.js";
 import { memoText } from "../xrpl/memo.js";
 import * as pay from "../xrpl/payment.js";
+import { request } from "../xrpl/client.js";
+import * as sw from "../xrpl/swap.js";
 import { watchAccount } from "../xrpl/watch.js";
 import * as xaman from "../providers/xaman.js";
 import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_LATE, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
@@ -32,6 +34,7 @@ function publicSummary(s) {
     reserve_xrp: xrp(s.reserve_drops),
     available_xrp: xrp(s.available_drops),
     reserve_base_xrp: xrp(s.reserve_base_drops),
+    reserve_inc_xrp: s.reserve_inc_drops == null ? null : xrp(s.reserve_inc_drops),
     owner_count: s.owner_count
   };
 }
@@ -95,6 +98,31 @@ const advance = (row) => advanceRequest(row, {
   mismatch: "The signed transaction is not the payment you approved."
 });
 
+/**
+ * What the account holds next to XRP, for the cards on top of My Account: RLUSD (if the network has it) and how many
+ * trust lines and open offers it has. null when the node can't tell right now: the cards then leave it out.
+ */
+async function holdings(account, network) {
+  try {
+    const at = { account, ledger_index: "validated", limit: 400 };
+    const [lines, offers] = await Promise.all([
+      request({ command: "account_lines", ...at }).then((r) => r.result?.lines || []),
+      request({ command: "account_offers", ...at }).then((r) => r.result?.offers || [])
+    ]);
+    const token = sw.rlusdFor(network);
+    const line = token ? sw.tokenLine(lines, token) : null;
+    return {
+      rlusd: token ? { balance: line ? sw.fromUnits(line.balance_units > 0n ? line.balance_units : 0n) : "0", trustline: !!line, frozen: !!line?.frozen } : null,
+      trust_lines: lines.length,
+      offers: offers.length
+    };
+  } catch (err) {
+    if (err?.data?.error === "actNotFound") return { rlusd: null, trust_lines: 0, offers: 0 };
+    logger.warn({ err: err?.message }, "[WALLET] holdings not read");
+    return null;
+  }
+}
+
 export function sendRouter() {
   const r = Router();
   const pollLimiter = rateLimit("send:poll", 240, 60);
@@ -118,6 +146,7 @@ export function sendRouter() {
       network,
       explorer: pay.EXPLORERS[network] || pay.EXPLORERS.mainnet,
       ...publicSummary(summary),
+      holdings: summary.activated ? await holdings(owner.wallet_address, network) : { rlusd: null, trust_lines: 0, offers: 0 },
       send: {
         enabled: enabled && !maintenance && !!m.method,
         method: m.method,

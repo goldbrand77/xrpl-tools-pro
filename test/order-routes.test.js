@@ -170,6 +170,14 @@ describe("open orders and cancel", () => {
   });
 });
 
+describe("cards on top of My Account", () => {
+  test("the summary carries RLUSD, open offers and trust lines", async () => {
+    const r = await agent.get("/api/v1/wallet/summary");
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.holdings, { rlusd: { balance: "30", trustline: true, frozen: false }, trust_lines: 1, offers: 3 });
+  });
+});
+
 describe("filled orders", () => {
   test("offers taken by others count, swaps and cancels do not", async () => {
     const offerNode = (kind, final, prev) => ({ [kind]: { LedgerEntryType: "Offer", FinalFields: { Account: me, Sequence: 9, ...final }, ...(prev ? { PreviousFields: prev } : {}) } });

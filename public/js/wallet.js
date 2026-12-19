@@ -9,6 +9,8 @@ const wallet = page.dataset.wallet;
 const METHOD_LABEL = { XAMAN: "Xaman (on your phone)", WALLETCONNECT: "Your WalletConnect wallet", WEBAUTHN: "Passkey wallet on this device" };
 
 let summary = null;
+let candles = null; // hourly candles for the price desk
+let deskAt = 0;
 let price = null;
 let vaultMeta = null;
 let pending = null; // { send_id } while a Xaman / WalletConnect request is open
@@ -27,11 +29,73 @@ function fieldErrors(errors = {}) {
 }
 
 // Balance -------------------------------------------------------------------------------
+const money = (n, d = 2) => n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
 function showValue() {
-  const n = price && summary?.network === "mainnet" ? Number(summary.balance_xrp) * price.rlusd : 0;
-  $("w-value").textContent = n ? ` · about ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} RLUSD` : "";
+  const mainnet = summary?.network === "mainnet";
+  const n = price && mainnet ? Number(summary.balance_xrp) * price.rlusd : 0;
+  $("w-value").textContent = n ? `≈ ${money(n)} RLUSD` : "";
+  const r = summary?.holdings?.rlusd;
+  $("w-rlusd-xrp").textContent = r && price && mainnet && Number(r.balance) > 0 ? `≈ ${money(Number(r.balance) / price.rlusd, 4)} XRP` : "–";
 }
-onPrice((p) => { price = p; showValue(); });
+
+/** RLUSD, open offers and trust lines (null when the node could not tell). */
+function showHoldings(h) {
+  const r = h?.rlusd;
+  $("w-rlusd").textContent = r ? money(Number(r.balance), Number(r.balance) && Number(r.balance) < 1 ? 6 : 2) : "–";
+  show("w-rlusd-frozen", !!r?.frozen);
+  $("w-rlusd-help").textContent = !h ? "Holdings are not available right now."
+    : !r ? `RLUSD does not exist on ${summary.network}.`
+    : !r.trustline ? "No RLUSD yet. Your first swap to RLUSD opens the trust line (0.2 XRP reserve)."
+    : r.frozen ? "Your RLUSD is frozen by its issuer." : "";
+  $("w-offers").textContent = h ? String(h.offers) : "–";
+  $("w-lines").textContent = h ? String(h.trust_lines) : "–";
+}
+onPrice((p) => { price = p; showValue(); showDeskPrice(); });
+
+// Price desk: changes over 1 h and 7 d, the last 24 h as a line and its low / high, from the hub's hourly candles.
+const pct = (now, then) => (then > 0 ? ((now - then) / then) * 100 : null);
+function chip(id, v) {
+  const node = $(id);
+  node.textContent = v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(2)} %`;
+  node.className = v > 0 ? "up" : v < 0 ? "down" : "";
+}
+function showDeskPrice() {
+  if (!$("dk-changes") || !candles?.length) return;
+  const closes = candles.map((c) => c[4]);
+  const now = price?.rlusd || closes.at(-1);
+  const at = (hoursAgo) => closes[closes.length - 1 - hoursAgo] ?? null;
+  chip("dk-1h", pct(now, at(1)));
+  chip("dk-7d", pct(now, at(168) ?? null));
+  $("dk-changes").hidden = false;
+  const day = candles.slice(-24);
+  const low = Math.min(...day.map((c) => c[3]), now);
+  const high = Math.max(...day.map((c) => c[2]), now);
+  $("dk-low").textContent = low.toFixed(4);
+  $("dk-high").textContent = high.toFixed(4);
+  $("dk-pos").style.left = `${high > low ? ((now - low) / (high - low)) * 100 : 50}%`;
+  $("dk-range").hidden = false;
+  const pts = day.map((c) => c[4]).concat(now);
+  const span = high - low || 1;
+  $("dk-spark-line").setAttribute("points", pts.map((v, i) => `${((i / (pts.length - 1)) * 200).toFixed(1)},${(38 - ((v - low) / span) * 36).toFixed(1)}`).join(" "));
+  $("dk-spark").classList.toggle("down", pts.at(-1) < pts[0]);
+  $("dk-spark").hidden = false;
+}
+async function loadDesk() {
+  if (!$("dk-changes") || document.hidden || Date.now() - deskAt < 5 * 60_000) return;
+  deskAt = Date.now();
+  const res = await api("/swap/chart?interval=1h");
+  if (res.ok && res.candles?.length) { candles = res.candles; showDeskPrice(); }
+}
+document.addEventListener("visibilitychange", loadDesk);
+setInterval(loadDesk, 60_000);
+loadDesk();
+
+// "Open offers" opens Swap → Place order → Open.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-open-orders]")) return;
+  setTimeout(() => document.dispatchEvent(new CustomEvent("orders:show-open")), 0);
+});
 
 async function loadSummary() {
   const res = await api("/wallet/summary");
@@ -46,8 +110,9 @@ async function loadSummary() {
   $("w-available").textContent = res.available_xrp;
   $("w-reserve").textContent = res.reserve_xrp;
   $("w-reserve-help").textContent = res.owner_count
-    ? `${res.reserve_base_xrp} XRP for the account itself, the rest for ${res.owner_count} ${res.owner_count === 1 ? "thing" : "things"} it stores, such as trust lines and offers.`
+    ? `Locked by the XRP Ledger: ${res.reserve_base_xrp} XRP for the account, plus ${res.reserve_inc_xrp ?? 0.2} XRP ${res.owner_count === 1 ? "for the 1 item" : `for each of the ${res.owner_count} items`} it holds (trust lines, offers).`
     : "Locked by the XRP Ledger while the account exists.";
+  showHoldings(res.holdings);
   $("w-base-reserve").textContent = res.reserve_base_xrp;
   show("w-unfunded", !res.activated);
   $("w-network").textContent = res.network;

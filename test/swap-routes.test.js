@@ -340,6 +340,13 @@ describe("market view: order book, pool and chart", () => {
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.asks, [[0.792, 150, 118.8], [0.8, 5, 4]]);
     assert.deepEqual(r.body.bids, [[0.79, 100, 79]]);
+    assert.deepEqual([r.body.group, r.body.group_auto, r.body.groups], ["0.001", "0.001", ["0.0001", "0.001", "0.01", "0.1"]], "Auto: 0.79 groups by 0.001");
+    // Coarser steps: asks round up, bids round down, so a level never looks better than its offers.
+    const g = await agent.get("/api/v1/swap/market?group=0.01");
+    assert.deepEqual(g.body.asks, [[0.8, 155, 122.8]]);
+    assert.deepEqual(g.body.bids, [[0.79, 100, 79]]);
+    assert.equal(g.body.group, "0.01");
+    assert.equal((await agent.get("/api/v1/swap/market?group=7")).body.group, "0.001", "an unknown step means Auto");
     assert.deepEqual(r.body.pool, { xrp: 4000000, rlusd: 3200000, price: 0.8, fee_pct: 0.32 });
   });
 

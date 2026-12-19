@@ -38,7 +38,7 @@ Set it with the slider, from 0 % to 10 % in steps of 0.1 %. It starts at 0.5 %. 
 Next to the card you see the market:
 
 - **Chart:** the price of XRP in RLUSD on mainnet, as candles of 5 minutes up to one day. The history comes from the module hub; if your site's admin has switched the hub connection off, there is no chart.
-- **Order book:** the open offers on the XRP Ledger's exchange, buyers (**bids**) on the left and sellers (**asks**) on the right, best price on top. Below it, the **AMM pool** with its size and fee.
+- **Order book:** the open offers on the XRP Ledger's exchange, buyers (**bids**) on the left and sellers (**asks**) on the right, best price on top. The selector at the top groups the prices in steps of 0.0001 to 0.1; **Auto** picks a step that fits the price. Grouped bids round down and asks round up, so a level never looks better than its offers. Below the book, a bar shows the share of bids and asks in the levels shown, and the **AMM pool** with its size and fee.
 
 Your swap uses whatever is better at that moment: the offers in the book or the pool. The card's quote already includes this.
 

@@ -317,7 +317,7 @@ export function swapRouter() {
     const settings = await swaps.swapSettings();
     if (!settings.token) return res.json({ ok: true, network: settings.network, asks: [], bids: [], pool: null });
     try {
-      return res.json({ ok: true, network: settings.network, ...(await swaps.readMarket(settings.token, settings.network)) });
+      return res.json({ ok: true, network: settings.network, ...(await swaps.readMarket(settings.token, settings.network, String(req.query.group || "auto"))) });
     } catch (err) {
       return xrplDown(res, err, "market");
     }

@@ -145,13 +145,26 @@ export async function logSwapUpdate(swapUid, { status, txHash, ledgerIndex, erro
 // ---------- market view for the Swap tab: order book and AMM pool of XRP / RLUSD ----------
 const BOOK_LEVELS = 15;
 const BOOK_FRESH_MS = 5_000;
-let bookCache = null; // { key, at, body }
+const BOOK_OFFERS = 200; // offers read per side: enough to fill 15 levels when the grouping is coarse
+/** Price steps the order book can be grouped by (RLUSD per XRP). */
+export const BOOK_GROUPS = Object.freeze(["0.0001", "0.001", "0.01", "0.1"]);
+const bookCache = new Map(); // `${network}:${issuer}` -> { at, asks, bids, pool } (raw offers, grouped per request)
+
+/** "Auto": two decimals below the price's first digit (0.79 -> 0.001, 1.85 -> 0.01), within the steps offered. */
+export function autoGroup(price) {
+  if (!(price > 0)) return "0.001";
+  const step = 10 ** (Math.floor(Math.log10(price)) - 2);
+  return BOOK_GROUPS.find((g) => Number(g) >= step - 1e-12) || BOOK_GROUPS.at(-1);
+}
 
 /**
- * Offers grouped by price (4 decimals, RLUSD per XRP), best first. side "ask": XRP for sale (taker gets XRP),
- * "bid": RLUSD for sale. Each level: [price, xrp, rlusd]. Unfunded parts of an offer do not count.
+ * Offers grouped by price (RLUSD per XRP) in steps of `group`, best first. side "ask": XRP for sale (taker gets XRP),
+ * "bid": RLUSD for sale. Bids round down and asks round up to the step, as exchanges do, so a level never shows a better
+ * price than its offers. Each level: [price, xrp, rlusd]. Unfunded parts of an offer do not count.
  */
-export function bookLevels(offers, side, levels = BOOK_LEVELS) {
+export function bookLevels(offers, side, levels = BOOK_LEVELS, group = "0.0001") {
+  const step = Number(group);
+  const places = (String(group).split(".")[1] || "").length;
   const out = [];
   for (const o of offers || []) {
     const [gets, pays] = [o.taker_gets_funded ?? o.TakerGets, o.taker_pays_funded ?? o.TakerPays];
@@ -163,7 +176,9 @@ export function bookLevels(offers, side, levels = BOOK_LEVELS) {
     const fullRlusd = side === "ask" ? Number(o.TakerPays?.value) : Number(o.TakerGets?.value);
     const price = fullRlusd / fullXrp;
     if (!Number.isFinite(price) || price <= 0) continue;
-    const key = Number(price.toFixed(4));
+    const n = side === "ask" ? Math.ceil(price / step - 1e-9) : Math.floor(price / step + 1e-9);
+    const key = Number((n * step).toFixed(places));
+    if (!(key > 0)) continue;
     const amountXrp = side === "ask" ? xrp : rlusd / price;
     const last = out[out.length - 1];
     if (last && last[0] === key) { last[1] += amountXrp; last[2] += amountXrp * price; continue; }
@@ -173,26 +188,43 @@ export function bookLevels(offers, side, levels = BOOK_LEVELS) {
   return out.map(([p, x, r]) => [p, Number(x.toFixed(2)), Number(r.toFixed(2))]);
 }
 
-/** Order book and pool for the network's RLUSD, cached a few seconds. */
-export async function readMarket(token, network) {
+/**
+ * Order book and pool for the network's RLUSD. The offers are cached a few seconds; `group` ("auto" or one of
+ * BOOK_GROUPS) only changes how they are put together.
+ */
+export async function readMarket(token, network, group = "auto") {
   const key = `${network}:${token.issuer}`;
-  if (bookCache?.key === key && Date.now() - bookCache.at < BOOK_FRESH_MS) return bookCache.body;
-  const XRP = { currency: "XRP" };
-  const at = { ledger_index: "validated" };
-  const [asks, bids, amm] = await Promise.all([
-    request({ command: "book_offers", taker_gets: XRP, taker_pays: token, limit: 60, ...at }),
-    request({ command: "book_offers", taker_gets: token, taker_pays: XRP, limit: 60, ...at }),
-    request({ command: "amm_info", asset: XRP, asset2: token, ...at }).catch(() => null)
-  ]);
-  const a = amm?.result?.amm;
-  const poolXrp = a ? Number(a.amount) / 1e6 : 0;
-  const poolRlusd = a ? Number(a.amount2?.value) : 0;
-  const body = {
-    asks: bookLevels(asks.result?.offers, "ask"),
-    bids: bookLevels(bids.result?.offers, "bid"),
-    pool: poolXrp > 0 && poolRlusd > 0 ? { xrp: Math.round(poolXrp), rlusd: Math.round(poolRlusd), price: Number((poolRlusd / poolXrp).toFixed(4)), fee_pct: a.trading_fee !== undefined ? Number(a.trading_fee) / 1000 : null } : null,
-    at: new Date().toISOString()
+  let raw = bookCache.get(key);
+  if (!raw || Date.now() - raw.at >= BOOK_FRESH_MS) {
+    const XRP = { currency: "XRP" };
+    const at = { ledger_index: "validated" };
+    const [asks, bids, amm] = await Promise.all([
+      request({ command: "book_offers", taker_gets: XRP, taker_pays: token, limit: BOOK_OFFERS, ...at }),
+      request({ command: "book_offers", taker_gets: token, taker_pays: XRP, limit: BOOK_OFFERS, ...at }),
+      request({ command: "amm_info", asset: XRP, asset2: token, ...at }).catch(() => null)
+    ]);
+    const a = amm?.result?.amm;
+    const poolXrp = a ? Number(a.amount) / 1e6 : 0;
+    const poolRlusd = a ? Number(a.amount2?.value) : 0;
+    raw = {
+      at: Date.now(),
+      asks: asks.result?.offers || [],
+      bids: bids.result?.offers || [],
+      pool: poolXrp > 0 && poolRlusd > 0 ? { xrp: Math.round(poolXrp), rlusd: Math.round(poolRlusd), price: Number((poolRlusd / poolXrp).toFixed(4)), fee_pct: a.trading_fee !== undefined ? Number(a.trading_fee) / 1000 : null } : null
+    };
+    bookCache.set(key, raw);
+  }
+  // The price "Auto" goes by: the best offers, else the pool.
+  const best = bookLevels(raw.asks, "ask", 1)[0]?.[0] || bookLevels(raw.bids, "bid", 1)[0]?.[0] || raw.pool?.price || 0;
+  const auto = autoGroup(best);
+  const used = BOOK_GROUPS.includes(group) ? group : auto;
+  return {
+    asks: bookLevels(raw.asks, "ask", BOOK_LEVELS, used),
+    bids: bookLevels(raw.bids, "bid", BOOK_LEVELS, used),
+    pool: raw.pool,
+    group: used,
+    group_auto: auto,
+    groups: BOOK_GROUPS,
+    at: new Date(raw.at).toISOString()
   };
-  bookCache = { key, at: Date.now(), body };
-  return body;
 }

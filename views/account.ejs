@@ -4,24 +4,44 @@
   <div class="row"><h1>My Account</h1><span class="badge" id="w-live" hidden>live</span></div>
   <p class="notice ok hidden" id="welcome">Welcome! Your passkey wallet is ready.</p>
 
-  <div class="cards">
-    <div class="card" id="balance-card">
-      <h3>Balance</h3>
-      <div class="stat" id="w-balance">…</div>
-      <span class="muted small">XRP<span id="w-value"></span><br>Without tokens (IOUs) and NFTs</span>
-    </div>
-    <div class="card">
-      <h3>Available to send</h3>
-      <div class="stat" id="w-available">…</div>
-      <span class="muted small">XRP</span>
-    </div>
-    <div class="card">
-      <h3>Reserve</h3>
-      <div class="stat" id="w-reserve">…</div>
-      <span class="muted small" id="w-reserve-help">Locked by the XRP Ledger while the account exists.</span>
-    </div>
+<% const ctl = moduleTabs.find(function (m) { return m.base === '/m/account-controller'; }); %>
+  <div class="acct-top">
+    <section class="card desk-card" id="balance-card" aria-labelledby="dk-xrp">
+      <div class="desk-head"><img src="/assets/tokens/xrp.svg" alt="" width="28" height="28"><h3 id="dk-xrp">XRP</h3><span class="muted small text-sm" id="w-value"></span></div>
+      <div class="muted small text-sm">Available to send</div>
+      <div class="stat stat-lg mono" id="w-available">…</div>
+      <dl class="desk-lines">
+        <dt>Reserve</dt><dd><span class="mono" id="w-reserve">…</span> XRP</dd>
+        <dt>Account balance</dt><dd class="hl"><strong class="mono" id="w-balance">…</strong> XRP</dd>
+      </dl>
+      <p class="muted small" id="w-reserve-help">Locked by the XRP Ledger while the account exists.</p>
+    </section>
+    <section class="card desk-card" id="rlusd-card" aria-labelledby="dk-rlusd">
+      <div class="desk-head"><img src="/assets/tokens/rlusd.png" alt="" width="28" height="28"><h3 id="dk-rlusd">RLUSD</h3><span class="badge bad hidden" id="w-rlusd-frozen">frozen</span></div>
+      <div class="muted small text-sm">You hold</div>
+      <div class="stat stat-lg mono" id="w-rlusd">…</div>
+      <dl class="desk-lines">
+        <dt>Value</dt><dd><span class="mono" id="w-rlusd-xrp">–</span></dd>
+        <dt>Open offers</dt><dd><a href="#swap" data-open-orders id="w-offers">–</a></dd>
+        <dt>Trust lines</dt><dd><% if (ctl) { %><a href="#<%= ctl.tab %>" id="w-lines">–</a><% } else { %><span id="w-lines">–</span><% } %></dd>
+      </dl>
+      <p class="muted small" id="w-rlusd-help"></p>
+    </section>
+    <% if (app.price) { %>
+    <section class="card desk-card desk-price" data-price aria-labelledby="dk-price">
+      <div class="desk-head"><h3 id="dk-price">XRP / RLUSD</h3><span class="badge" data-p="change" hidden></span><a class="btn small desk-trade" href="#swap">Trade</a></div>
+      <div class="stat stat-lg mono"><span data-p="rlusd">…</span> <span class="unit">RLUSD</span></div>
+      <div class="desk-changes" id="dk-changes" hidden>
+        <span>1 h <b id="dk-1h">–</b></span><span>7 d <b id="dk-7d">–</b></span>
+      </div>
+      <svg class="desk-spark" id="dk-spark" viewBox="0 0 200 40" preserveAspectRatio="none" role="img" aria-label="Price in the last 24 hours" hidden><polyline id="dk-spark-line" fill="none" stroke-width="1.6" points=""/></svg>
+      <div class="desk-range" id="dk-range" hidden title="Low and high of the last 24 hours">
+        <span class="mono" id="dk-low">–</span><div class="range-bar"><i id="dk-pos"></i></div><span class="mono" id="dk-high">–</span>
+      </div>
+      <p class="muted small price-foot"><span><span data-p="age">Loading…</span> · RLUSD on XRPL <span data-p="supply">…</span><%= app.mainnet ? '' : ' · mainnet price' %></span><a href="https://xrpl.army/market" target="_blank" rel="noopener noreferrer">Market on xrpl.army</a></p>
+    </section>
+    <% } %>
   </div>
-  <% if (app.price) { %><%- include('partials/price') %><% } %>
   <p class="notice ok hidden" id="w-received" role="status" aria-live="polite"></p>
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
@@ -121,6 +141,14 @@
           <button class="btn small" type="button" role="tab" id="bt-filled" data-pane="filled" aria-selected="false" aria-pressed="false" aria-controls="bp-filled">Filled</button>
         </div>
         <span class="muted small" id="ob-midline">mid <strong class="mono" id="ob-mid">–</strong> <span id="ob-spread"></span></span>
+        <label class="sr-only" for="ob-group">Group prices by</label>
+        <select id="ob-group" class="book-group" title="Group prices by">
+          <option value="auto">Auto</option>
+          <option value="0.0001">0.0001</option>
+          <option value="0.001">0.001</option>
+          <option value="0.01">0.01</option>
+          <option value="0.1">0.1</option>
+        </select>
         <button class="btn small hidden" type="button" id="order-refresh">Refresh</button>
       </div>
       <div id="bp-book" role="tabpanel" aria-labelledby="bt-book">
@@ -133,6 +161,11 @@
           <div class="book-row book-head muted small"><span title="Offers that sell XRP for RLUSD">Asks</span><span>XRP</span><span>RLUSD</span></div>
           <div id="ob-asks"></div>
         </div>
+      </div>
+      <div class="book-ratio hidden" id="ob-ratio" title="Share of the XRP in the levels shown">
+        <span class="bid-share" id="ob-ratio-bids">Bids –</span>
+        <div class="ratio-bar" role="img" id="ob-ratio-bar" aria-label="Bids and asks"><i class="bids" id="ob-ratio-fill"></i></div>
+        <span class="ask-share" id="ob-ratio-asks">– Asks</span>
       </div>
       <p class="muted small" id="ob-pool"></p>
       <p class="muted small hidden" id="ob-note"></p>
