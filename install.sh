@@ -4,6 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.5.2/install.sh -o install.sh
 #   sha256sum install.sh        # compare with install.sh.sha256 of the release
 #   sudo bash install.sh --domain tools.example.com --email you@example.com
+#   sudo bash install.sh --local                # this computer only: http://localhost:5890, no domain
 #
 # Safe to run again: it keeps secrets and data, repairs what is missing and switches releases with a
 # health check (automatic rollback). It only adds its own pieces and never changes other apps:
@@ -11,8 +12,8 @@
 # own nginx site, firewall rules only added. Docs: docs/INSTALL.md.
 set -Eeuo pipefail
 
-XT_INSTALLER_VERSION="0.5.2"
-DEFAULT_VERSION="v0.6.1"
+XT_INSTALLER_VERSION="0.7.0"
+DEFAULT_VERSION="v0.7.0"
 DEFAULT_REPO="https://github.com/goldbrand77/xrpl-tools-pro.git"
 NODE_VERSION="24.24.0"
 NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
@@ -21,18 +22,30 @@ LIB="/var/lib/xrpl-tools"   # for --help; the real paths are set after the optio
 
 DOMAIN=""; EMAIL=""; VERSION=""; REPO=""; SOURCE=""; COMMIT=""; XRPL_NODE=""; EXTRA_DOMAINS=""; PORT=""; INSTANCE=""
 TLS="letsencrypt"; STAGING=0; SKIP_DNS=0; FIREWALL=1; ASSUME_YES=0; HUB=0; PUBLIC_PORT=""; CHECKIN=1
+LOCAL=0; PROGRESS_FILE=""; STEP_NO=0
 
 # --- output ---------------------------------------------------------------------------------------
 if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
-step() { printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
+# --progress-file: one JSON line per event, for the guided installers (Mac Terminal, Windows app).
+json_str() {
+  local s="$1"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/}"; s="${s//$'\t'/ }"
+  printf '"%s"' "$s"
+}
+progress() { # progress EVENT [,"key":value…]
+  [[ -n "$PROGRESS_FILE" ]] || return 0
+  printf '{"at":"%s","event":%s%s}\n' "$(date -u +%FT%TZ)" "$(json_str "$1")" "${2:-}" >> "$PROGRESS_FILE" 2>/dev/null || true
+}
+step() { STEP_NO=$((STEP_NO + 1)); progress step ",\"n\":$STEP_NO,\"title\":$(json_str "$*")"; printf '\n%s==> %s%s\n' "$B" "$*" "$N"; }
 info() { printf '    %s\n' "$*"; }
 ok()   { printf '    %s✔%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '    %s!%s %s\n' "$Y" "$N" "$*" >&2; }
-die()  { printf '\n%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
+die()  { progress failed ",\"message\":$(json_str "$*")"; printf '\n%s✘ %s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 on_err() { # once, and only for the main shell (not for failures inside $(...) that are handled)
   local rc=$? line=$1
   [[ $BASH_SUBSHELL -eq 0 && -z "${ERR_SHOWN:-}" ]] || return 0
   ERR_SHOWN=1
+  progress failed ",\"message\":$(json_str "install.sh failed at line $line (exit $rc)")"
   printf '\n%s✘ install.sh failed at line %s (exit %s). Fix the cause and run it again: it is safe to re-run.%s\n' "$R" "$line" "$rc" "$N" >&2
 }
 trap 'on_err $LINENO' ERR
@@ -42,8 +55,11 @@ usage() {
 XRPL TOOLS installer $XT_INSTALLER_VERSION
 
 Usage: sudo bash install.sh --domain <name> --email <address> [options]
+       sudo bash install.sh --local [options]
 
   --domain NAME          Domain for the site (DNS A/AAAA record must point to this server)
+  --local                This computer only, no domain: http://localhost:PORT, nothing reachable from
+                         the network (no nginx, no certificate, firewall unchanged)
   --email ADDRESS        Contact for Let's Encrypt expiry notices
   --version TAG          Release to install (default $DEFAULT_VERSION)
   --repo URL             Git repository (default $DEFAULT_REPO)
@@ -62,6 +78,7 @@ Usage: sudo bash install.sh --domain <name> --email <address> [options]
                          folders, database, services and command (xrpl-tools-NAME). Needs --port.
   --no-checkin           No daily check-in with the module hub (see Help: "Daily check-in"; change it later
                          in the admin panel)
+  --progress-file FILE   Also write the progress as JSON lines to FILE (for the guided installers)
   --yes                  No questions; fail if something is missing
 EOF
 }
@@ -85,11 +102,19 @@ while [[ $# -gt 0 ]]; do
     --no-firewall) FIREWALL=0; shift ;;
     --port) PORT="${2:-}"; shift 2 ;;
     --instance) INSTANCE="${2:-}"; shift 2 ;;
+    --local) LOCAL=1; shift ;;
+    --progress-file) PROGRESS_FILE="${2:-}"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; die "Unknown option: $1" ;;
   esac
 done
+
+if [[ -n "$PROGRESS_FILE" ]]; then
+  [[ "$PROGRESS_FILE" == /* ]] || { PROGRESS_FILE=""; die "--progress-file needs an absolute path"; }
+  (umask 077; : > "$PROGRESS_FILE") || { PROGRESS_FILE=""; die "Can't write the progress file"; }
+  progress started ",\"installer\":$(json_str "$XT_INSTALLER_VERSION")"
+fi
 
 # Names of this install. The default install keeps the plain names; --instance NAME gets its own set.
 [[ -z "$INSTANCE" || "$INSTANCE" =~ ^[a-z][a-z0-9]{0,15}$ ]] || die "--instance: 1-16 lower case letters or digits, starting with a letter"
@@ -117,19 +142,27 @@ CLI="/usr/local/bin/$SLUG"
 PREV_RELEASE=""; CURRENT_RELEASE=""
 if [[ -f "$CONF_FILE" ]]; then
   # shellcheck disable=SC1090
-  source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE" | sed 's/^/CONF_/')
+  source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE" | sed 's/^/CONF_/')
   DOMAIN="${DOMAIN:-${CONF_DOMAIN:-}}"; EMAIL="${EMAIL:-${CONF_EMAIL:-}}"; REPO="${REPO:-${CONF_REPO:-}}"
   EXTRA_DOMAINS="${EXTRA_DOMAINS:-${CONF_EXTRA_DOMAINS:-}}"; PUBLIC_PORT="${PUBLIC_PORT:-${CONF_PUBLIC_PORT:-}}"
   [[ "$HUB" == 1 ]] || HUB="${CONF_HUB:-0}"
   [[ "$TLS" == "none" ]] || TLS="${CONF_TLS:-$TLS}"
   CURRENT_RELEASE="${CONF_CURRENT_RELEASE:-}"; PREV_RELEASE="${CONF_PREV_RELEASE:-}"
   PORT="${PORT:-${CONF_PORT:-}}"
+  # An install keeps its kind: a server site does not turn into a personal one, or back.
+  if [[ "$LOCAL" == 1 && "${CONF_LOCAL:-0}" != 1 ]]; then die "This install serves ${CONF_DOMAIN:-a domain}. --local is only for a new install."; fi
+  LOCAL="${CONF_LOCAL:-0}"
 fi
 if [[ -z "$PORT" ]]; then
   [[ -z "$INSTANCE" ]] || die "--instance needs its own --port (the default install uses 5890)"
   PORT=5890
 fi
 REPO="${REPO:-$DEFAULT_REPO}"
+if [[ "$LOCAL" == 1 ]]; then
+  [[ -z "$DOMAIN" || "$DOMAIN" == "localhost" ]] || die "--local and --domain don't go together: a personal install has no domain."
+  [[ "$HUB" == 0 && -z "$EXTRA_DOMAINS" && -z "$PUBLIC_PORT" ]] || die "--local can't be combined with --hub, --extra-domain or --public-port."
+  DOMAIN="localhost"; TLS="none"; FIREWALL=0; SKIP_DNS=1
+fi
 # Never downgrade by accident: without --version a rerun keeps a newer installed release.
 INSTALLED_VERSION="$(basename "${CURRENT_RELEASE:-}")"
 [[ "$INSTALLED_VERSION" =~ ^v[0-9] ]] || INSTALLED_VERSION=""
@@ -167,6 +200,7 @@ OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-unknown}")"
 [[ "$(uname -m)" == "x86_64" ]] || die "Supported: x86_64. This is $(uname -m)."
 ok "$OS_NAME, $(uname -m)"
 
+[[ "$LOCAL" == 1 ]] && ok "Personal install: this computer only (http://localhost:$PORT), nothing reachable from the network"
 ask DOMAIN "Domain (e.g. tools.example.com)"
 DOMAIN="${DOMAIN,,}"
 NAME_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
@@ -199,10 +233,12 @@ else
 fi
 
 port_owner() { { ss -Hltnp "sport = :$1" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2; } || true; }
-for p in 80 443; do
-  o="$(port_owner "$p")"
-  [[ -z "$o" || "$o" == "nginx" ]] || die "Port $p is used by '$o'. This installer needs nginx on 80/443."
-done
+if [[ "$LOCAL" == 0 ]]; then
+  for p in 80 443; do
+    o="$(port_owner "$p")"
+    [[ -z "$o" || "$o" == "nginx" ]] || die "Port $p is used by '$o'. This installer needs nginx on 80/443."
+  done
+fi
 o="$(port_owner "$PORT")"
 [[ -z "$o" || "$FRESH" == 0 ]] || die "Port $PORT is already in use by '$o'. Pick another with --port."
 
@@ -210,7 +246,7 @@ o="$(port_owner "$PORT")"
 step "Installing missing system packages"
 export DEBIAN_FRONTEND=noninteractive
 need=()
-command -v nginx >/dev/null || need+=(nginx)
+[[ "$LOCAL" == 1 ]] || command -v nginx >/dev/null || need+=(nginx)
 command -v curl >/dev/null || need+=(curl)
 command -v git >/dev/null || need+=(git)
 command -v xz >/dev/null || need+=(xz-utils)
@@ -245,8 +281,10 @@ mysql -uroot -N -e "SELECT 1" >/dev/null 2>&1 \
 ok "MySQL $(mysql -uroot -N -e 'SELECT VERSION()')"
 MYSQL_SOCK="$(mysql -uroot -N -e 'SELECT @@socket')"
 [[ -S "$MYSQL_SOCK" ]] || die "MySQL socket $MYSQL_SOCK not found."
-systemctl is-active --quiet nginx || systemctl enable --now nginx >/dev/null 2>&1
-ok "nginx $(nginx -v 2>&1 | sed -n 's#.*nginx/\([0-9.]*\).*#\1#p')"
+if [[ "$LOCAL" == 0 ]]; then
+  systemctl is-active --quiet nginx || systemctl enable --now nginx >/dev/null 2>&1
+  ok "nginx $(nginx -v 2>&1 | sed -n 's#.*nginx/\([0-9.]*\).*#\1#p')"
+fi
 
 # --- user, directories, Node runtime ---------------------------------------------------------------
 step "Preparing user, directories and Node.js $NODE_VERSION"
@@ -336,7 +374,9 @@ env_set() { # env_set KEY VALUE (keeps the file, replaces or appends one line)
   { [[ -f "$ENV_FILE" ]] && grep -vE "^$1=" "$ENV_FILE" || true; printf '%s=%s\n' "$1" "$2"; } > "$tmpf"
   chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv "$tmpf" "$ENV_FILE"
 }
-if [[ "$TLS" == "none" ]]; then
+if [[ "$LOCAL" == 1 ]]; then
+  PUBLIC_URL="http://localhost:$PORT"
+elif [[ "$TLS" == "none" ]]; then
   PUBLIC_URL="http://$DOMAIN${PUBLIC_PORT:+:$PUBLIC_PORT}"
 else
   PUBLIC_URL="https://$DOMAIN"
@@ -352,7 +392,7 @@ env_set NODE_ENV production
 env_set PORT "$PORT"
 env_set BIND_HOST 127.0.0.1
 env_set PUBLIC_URL "$PUBLIC_URL"
-env_set TRUST_PROXY loopback
+if [[ "$LOCAL" == 1 ]]; then env_set TRUST_PROXY false; env_set XT_LOCAL 1; else env_set TRUST_PROXY loopback; env_set XT_LOCAL 0; fi
 env_set MYSQL_SOCKET "$MYSQL_SOCK"
 env_set MYSQL_HOST localhost
 env_set MYSQL_PORT 3306
@@ -390,6 +430,7 @@ TLS=$TLS
 HUB=$HUB
 PORT=$PORT
 PUBLIC_PORT=$PUBLIC_PORT
+LOCAL=$LOCAL
 CURRENT_RELEASE=$CURRENT_RELEASE
 PREV_RELEASE=$PREV_RELEASE
 EOF
@@ -471,6 +512,10 @@ else
 fi
 
 # --- nginx + TLS -----------------------------------------------------------------------------------
+if [[ "$LOCAL" == 1 ]]; then
+  step "Web address"
+  ok "No web server needed: the app answers on 127.0.0.1:$PORT only, open it as $PUBLIC_URL"
+else
 step "Configuring nginx for $DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS}"
 SITE="/etc/nginx/sites-available/$SLUG-$DOMAIN.conf"
 ENABLED="/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf"
@@ -523,6 +568,7 @@ else
   certbot "${cert_args[@]}" >/dev/null || die "Let's Encrypt failed (see /var/log/letsencrypt/letsencrypt.log)."
   render_site https.conf
   ok "HTTPS with Let's Encrypt$([[ $STAGING == 1 ]] && echo ' (staging)'), renews automatically"
+fi
 fi
 
 # --- firewall --------------------------------------------------------------------------------------
@@ -583,6 +629,8 @@ info "Manage:   $SLUG status | logs | update | backup | doctor | setup-code"
 # Inside an if condition a non-zero exit does not fire the ERR trap (exit 2 = setup closed).
 if code_out="$(cd "$BASE/current" && as_app "$NODE" scripts/setup-code.js --plain 2>&1)"; then rc=0; else rc=$?; fi
 if [[ $rc -eq 0 ]]; then
+  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"setup_code\":$(json_str "$code_out")"
+  [[ "$LOCAL" == 1 ]] && info "Open it in a browser on this computer. Other devices can't reach it (personal install)."
   if [[ "$FRESH" == 1 ]]; then
     printf '\n    %sOpen %s/setup and enter this one-time setup code:%s\n\n        %s%s%s\n\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
     info "It is valid for 7 days and works once. Lost it? Run: sudo $SLUG setup-code"
@@ -595,8 +643,10 @@ if [[ $rc -eq 0 ]]; then
     printf '\n    %sSetup is still open. New one-time code for %s/setup:%s %s%s%s\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
   fi
 elif [[ $rc -eq 2 ]]; then
+  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"admin_exists\":true"
   ok "An admin exists: log in at $PUBLIC_URL/admin"
 else
+  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false)"
   warn "Could not create a setup code: $code_out"
 fi
 if [[ "$HUB" == 1 ]]; then

@@ -31,8 +31,13 @@ FAILED=0
 need_root() { [[ $EUID -eq 0 ]] || die "Run with sudo: sudo $SLUG $*"; }
 [[ -f "$CONF_FILE" ]] || die "No XRPL TOOLS install found ($CONF_FILE missing). Run install.sh first."
 # shellcheck disable=SC1090
-source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE")
-PORT="${PORT:-5890}"
+source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE")
+PORT="${PORT:-5890}"; LOCAL="${LOCAL:-0}"
+# Address of the site; a personal install (install.sh --local) has no domain and no nginx.
+site_url() {
+  if [[ "$LOCAL" == 1 ]]; then echo "http://localhost:$PORT"; elif [[ "$TLS" == none ]]; then echo "http://$DOMAIN"; else echo "https://$DOMAIN"; fi
+}
+web_services() { if [[ "$LOCAL" == 1 ]]; then echo "$SVC $RSVC mysql"; else echo "$SVC $RSVC nginx mysql"; fi; }
 as_app() { runuser -u "$APP_USER" -- env ENV_FILE="$ENV_FILE" NODE_ENV=production "$@"; }
 current() { readlink -f "$BASE/current"; }
 
@@ -85,8 +90,8 @@ cert_days() {
 }
 
 cmd_status() {
-  printf '%sXRPL TOOLS%s  %s  (release %s)\n' "$B" "$N" "$( [[ $TLS == none ]] && echo "http://$DOMAIN" || echo "https://$DOMAIN")" "$(basename "$(current)")"
-  for s in "$SVC" "$RSVC" nginx mysql; do
+  printf '%sXRPL TOOLS%s  %s  (release %s)%s\n' "$B" "$N" "$(site_url)" "$(basename "$(current)")" "$([[ $LOCAL == 1 ]] && echo '  personal: this computer only')"
+  for s in $(web_services); do
     if systemctl is-active --quiet "$s"; then ok "$s active"; else bad "$s not active"; fi
   done
   health_line
@@ -104,7 +109,7 @@ cmd_setup_code() {
   local out rc
   set +e; out="$(cd "$BASE/current" && as_app "$NODE" scripts/setup-code.js 2>&1)"; rc=$?; set -e
   echo "$out"
-  [[ $rc -eq 0 ]] && echo "Open $( [[ $TLS == none ]] && echo "http" || echo "https")://$DOMAIN/setup (the previous code no longer works)."
+  [[ $rc -eq 0 ]] && echo "Open $(site_url)/setup (the previous code no longer works)."
   return $rc
 }
 
@@ -443,15 +448,20 @@ cmd_rollback() {
 }
 
 cmd_doctor() {
-  echo "Checking $DOMAIN …"
-  for s in "$SVC" "$RSVC" nginx mysql; do
+  echo "Checking $(site_url) …"
+  for s in $(web_services); do
     systemctl is-active --quiet "$s" && ok "$s active" || bad "$s not active: journalctl -u $s -n 50"
   done
   local r; r="$(curl -s -m 8 "http://127.0.0.1:$PORT/readyz" || true)"
   [[ "$r" == *'"ok":true'* ]] && ok "app ready" || bad "app not ready: $r"
   [[ "$r" == *'"xrpl":{"ok":true'* ]] || warn "XRPL node not reachable: check Admin → Settings → XRPL node"
-  nginx -t >/dev/null 2>&1 && ok "nginx config valid" || bad "nginx config invalid: nginx -t"
-  [[ -L "/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf" ]] && ok "nginx site enabled" || bad "nginx site missing: re-run install.sh"
+  if [[ "$LOCAL" == 1 ]]; then
+    local open; open="$(ss -Hltn "sport = :$PORT" 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\]):' || true)"
+    [[ -z "$open" ]] && ok "listens on this computer only (127.0.0.1:$PORT)" || bad "port $PORT is open to the network ($open): re-run install.sh"
+  else
+    nginx -t >/dev/null 2>&1 && ok "nginx config valid" || bad "nginx config invalid: nginx -t"
+    [[ -L "/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf" ]] && ok "nginx site enabled" || bad "nginx site missing: re-run install.sh"
+  fi
   local perm; perm="$(stat -c '%a %U:%G' "$ENV_FILE")"
   [[ "$perm" == "640 root:$APP_USER" ]] && ok "config permissions $perm" || bad "config permissions are $perm (want 640 root:$APP_USER)"
   if [[ "$TLS" != none ]]; then
@@ -462,7 +472,7 @@ cmd_doctor() {
   fi
   local free; free="$(df -Pm / | awk 'NR==2 {print $4}')"
   (( free > 1000 )) && ok "disk: ${free} MB free" || bad "disk almost full: ${free} MB free"
-  if ufw status 2>/dev/null | grep -q "Status: active"; then ok "firewall active"; else warn "firewall (ufw) not active"; fi
+  if [[ "$LOCAL" == 1 ]]; then :; elif ufw status 2>/dev/null | grep -q "Status: active"; then ok "firewall active"; else warn "firewall (ufw) not active"; fi
   [[ $FAILED -eq 0 ]] && ok "all good" || { echo "Some checks failed (see above)."; return 1; }
 }
 

@@ -70,6 +70,7 @@ export async function checkinMessage(installation, now = new Date()) {
     installation,
     sent_at: now.toISOString(),
     url: getEnv().publicOrigin,
+    ...(getEnv().localOnly ? { mode: "personal" } : {}), // this computer only: the hub never lists it as a site
     version: APP_VERSION,
     os: osName(),
     node: process.versions.node,

@@ -10,12 +10,37 @@ One command installs XRPL TOOLS on a fresh Ubuntu server with your own domain. T
 - An email address for Let's Encrypt (certificate expiry notices).
 - Ports 80 and 443 free. If nginx already runs other sites, that's fine: XRPL TOOLS adds its own site and leaves the others alone.
 
+## Guided installer (Mac or Ubuntu)
+
+No SSH skills needed: open **Terminal** on your Mac (Spotlight, type *Terminal*) or Ubuntu computer and paste:
+
+```bash
+curl -fsSL https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v0.7.0/xrpl-tools-installer.sh | bash
+```
+
+It asks where XRPL TOOLS should run, your server's address, user and password (typed into `ssh` itself, never stored), your domain and e-mail. It checks the server and that the domain points to it (and tells you which DNS record to create if not), installs, follows the progress, and opens the setup page with the code filled in. If the connection drops, the install goes on on the server: run the line again to follow it. Run it again later to repair an install.
+
+The guided installer belongs to one release: it downloads that release's `install.sh` and checks its SHA-256 before anything runs. Check the guided installer itself with `xrpl-tools-installer.sh.sha256` from the same release.
+
+## Only for yourself: on your Ubuntu computer, no domain
+
+XRPL TOOLS can also run on an Ubuntu 22.04 / 24.04 computer just for you: the site is `http://localhost:5890`, opens only in a browser on that computer, and nothing is reachable from the network (no nginx, no certificate, the firewall is not changed). Choose **On this computer only** in the guided installer, or run:
+
+```bash
+sudo bash install.sh --local
+```
+
+- The module hub works as on a server: the check-in, modules, updates and the price all go out from the computer.
+- Log in with a **passkey** (Xaman and WalletConnect need your own API keys).
+- Passkeys and the passkey wallet belong to `http://localhost:5890`. Moving to a server with a domain later moves your data (backup and restore), but a passkey wallet only moves with its **seed backup**.
+- XRPL TOOLS runs while the computer runs (`sudo xrpl-tools status`, `doctor`, `backup`, `update` as on a server).
+
 ## Install
 
 Log in to your server and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.5.2/install.sh | sudo bash -s -- --domain tools.example.com --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.7.0/install.sh | sudo bash -s -- --domain tools.example.com --email you@example.com
 ```
 
 It takes a few minutes. At the end it prints a **setup code** like `ABCD-EFGH-JKLM-NPQR`.
@@ -23,8 +48,8 @@ It takes a few minutes. At the end it prints a **setup code** like `ABCD-EFGH-JK
 ### Prefer to read the script first?
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.5.2/install.sh
-curl -fsSLO https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v0.5.2/install.sh.sha256
+curl -fsSLO https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v0.7.0/install.sh
+curl -fsSLO https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v0.7.0/install.sh.sha256
 sha256sum -c install.sh.sha256     # must print: install.sh: OK
 less install.sh
 sudo bash install.sh --domain tools.example.com --email you@example.com
@@ -55,7 +80,7 @@ Next, in **Admin → Settings**:
 | `sudo xrpl-tools logs` / `logs -f` | App log (`-f` follows it live) |
 | `sudo xrpl-tools backup` | Database + config to `/var/backups/xrpl-tools/` (keeps the newest 10) |
 | `sudo xrpl-tools update` | Installs the newest release: checks it against the hub's signed release list, backup first, then health check, and automatic rollback if it fails. The same as **Admin → Updates → Update**. |
-| `sudo xrpl-tools update v0.5.2` | Installs a specific release |
+| `sudo xrpl-tools update v0.7.0` | Installs a specific release |
 | `sudo xrpl-tools rollback` | Back to the previous release |
 | `sudo xrpl-tools restart` | Restarts the app |
 | `sudo xrpl-tools setup-code` | New setup code (only before an admin exists) |
@@ -97,6 +122,8 @@ The app listens only on `127.0.0.1`; nginx is the only way in.
 | `--port N` | Internal app port (default 5890) |
 | `--staging` | Let's Encrypt test certificate (for trying the installer) |
 | `--skip-dns-check` | Don't check that the domain reaches this server before asking for a certificate |
+| `--local` | Only this computer, no domain: `http://localhost:PORT`, nothing reachable from the network |
+| `--progress-file FILE` | Also write the progress as JSON lines to FILE (used by the guided installer) |
 | `--yes` | Don't ask, use the defaults |
 
 ## Troubleshooting

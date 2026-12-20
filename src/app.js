@@ -59,12 +59,30 @@ export function assetVersion(root = ROOT) {
   return h.digest("hex").slice(0, 10);
 }
 
+/** Personal mode: answer only requests for this computer's own address. A web page that points another name at
+ *  127.0.0.1 ("DNS rebinding") gets nothing. 127.0.0.1 and [::1] are sent to localhost, where passkeys work. */
+export function localHostOnly(env) {
+  const canonical = new URL(env.publicOrigin).host; // localhost:PORT
+  const port = canonical.split(":")[1] || "80";
+  const loopback = new Set([`127.0.0.1:${port}`, `[::1]:${port}`]);
+  return (req, res, next) => {
+    const host = String(req.headers.host || "").toLowerCase();
+    if (host === canonical) return next();
+    if (loopback.has(host)) {
+      if (req.path === "/healthz" || req.path === "/readyz") return next(); // install.sh and the CLI ask 127.0.0.1
+      if (req.method === "GET" || req.method === "HEAD") return res.redirect(302, env.publicOrigin + req.originalUrl);
+    }
+    res.status(421).type("text/plain").send(`This XRPL TOOLS runs for this computer only. Open ${env.publicOrigin}`);
+  };
+}
+
 export function createApp() {
   const ASSET_V = assetVersion();
   const env = getEnv();
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.trustProxy);
+  if (env.localOnly) app.use(localHostOnly(env));
   app.set("view engine", "ejs");
   app.set("views", [path.join(ROOT, "views")]); // a list: views of installed modules find our partials through it
 

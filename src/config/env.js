@@ -73,6 +73,14 @@ export function loadEnv() {
   if (!Number.isInteger(mysql.port)) problems.push("MYSQL_PORT must be an integer");
   if (!/^[A-Za-z0-9_]+$/.test(mysql.database)) problems.push("MYSQL_DB must be letters, digits or _");
 
+  // Personal mode (install.sh --local): this computer only, no domain, no proxy. The app must be opened as
+  // http://localhost:PORT (passkeys need a name, not an IP address) and listens on the loopback address only.
+  const localOnly = /^(1|true|yes)$/i.test(str("XT_LOCAL", ""));
+  if (localOnly) {
+    if (publicHost !== "localhost") problems.push("XT_LOCAL needs PUBLIC_URL http://localhost:PORT");
+    if (!["127.0.0.1", "::1", "localhost"].includes(bindHost)) problems.push("XT_LOCAL needs BIND_HOST 127.0.0.1");
+  }
+
   const redisUrl = str("REDIS_URL", "redis://127.0.0.1:6379/0");
   if (!/^(rediss?:\/\/|unix:\/\/\/)/.test(redisUrl)) problems.push("REDIS_URL must start with redis://, rediss:// or unix:///");
   const redisPrefix = str("REDIS_PREFIX", "xt:");
@@ -117,7 +125,8 @@ export function loadEnv() {
       repositoriesDir,
       version: APP_VERSION,
       logLevel: str("LOG_LEVEL", isTest ? "silent" : "info"),
-      trustProxy: str("TRUST_PROXY", "loopback")
+      localOnly,
+      trustProxy: /^(0|false|no|off)$/i.test(str("TRUST_PROXY", "loopback")) ? false : str("TRUST_PROXY", "loopback")
     })
   };
 }

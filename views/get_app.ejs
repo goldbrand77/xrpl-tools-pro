@@ -3,13 +3,36 @@
 <main class="wrap narrow">
   <h1>Get this App</h1>
   <p class="lead">This site runs on XRPL TOOLS, a free platform for XRP Ledger communities. You can run your own, with your name, your pages and your domain.</p>
-  <section class="card">
-    <h2>Run it on your own server</h2>
-    <p>You need a server with Ubuntu 24.04 or 22.04, root access, and a domain that points to the server. One command installs everything:</p>
-    <pre class="code-block">curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v<%= appVersion %>/install.sh \
+  <% var rel = 'https://github.com/goldbrand77/xrpl-tools-pro/releases/download/v' + appVersion; var guided = 'curl -fsSL ' + rel + '/xrpl-tools-installer.sh | bash'; %>
+  <section class="card get-install">
+    <h2>Install it with the guided installer</h2>
+    <p>The installer sets up XRPL TOOLS on your own server in about 15 minutes. No server skills needed: it asks a few questions and does the rest.</p>
+    <ol class="get-steps">
+      <li><strong>Start the installer</strong><span>Paste one line into Terminal.</span></li>
+      <li><strong>Enter server and domain</strong><span>The installer checks both and tells you what is missing.</span></li>
+      <li><strong>Open your site</strong><span>Connect your wallet. You are the admin.</span></li>
+    </ol>
+    <h3>Mac and Ubuntu</h3>
+    <p>Open <strong>Terminal</strong> (on a Mac: Spotlight, type <em>Terminal</em>) and paste this line:</p>
+    <div class="copy-box">
+      <pre class="code-block" id="get-guided"><%= guided %></pre>
+      <button class="btn small" type="button" data-copy="get-guided">Copy</button>
+    </div>
+    <p class="muted small">You need a server with Ubuntu 24.04 or 22.04 (2 GB RAM is enough), its address and root password, and a domain. Your password goes only to your server. The installer belongs to version <%= appVersion %> and checks every file it downloads. <a href="<%= rel %>/xrpl-tools-installer.sh.sha256" target="_blank" rel="noopener noreferrer">SHA-256</a></p>
+    <h3>Windows</h3>
+    <p class="muted">An installer for Windows is on its way. Until then, use a Mac or Ubuntu computer, or the command on your server below.</p>
+    <details class="more">
+      <summary>Prefer the terminal on your server?</summary>
+      <p>Log in to your server (Ubuntu 24.04 or 22.04, root access, a domain that points to the server) and run:</p>
+      <pre class="code-block">curl -fsSL https://raw.githubusercontent.com/goldbrand77/xrpl-tools-pro/v<%= appVersion %>/install.sh \
   | sudo bash -s -- --domain tools.example.com --email you@example.com</pre>
-    <p>Then open your domain in the browser, enter the setup code the installer printed, and connect your wallet. You are the admin.</p>
+      <p>Then open your domain in the browser, enter the setup code the installer printed, and connect your wallet.</p>
+    </details>
     <p class="row"><a class="btn primary" href="https://github.com/goldbrand77/xrpl-tools-pro/blob/main/docs/INSTALL.md" target="_blank" rel="noopener noreferrer">Install guide</a><a class="btn" href="https://github.com/goldbrand77/xrpl-tools-pro" target="_blank" rel="noopener noreferrer">Source code</a></p>
+  </section>
+  <section class="card">
+    <h2>Only for yourself</h2>
+    <p>No domain and no server? On an <strong>Ubuntu</strong> computer XRPL TOOLS can run just for you: paste the same line and choose <strong>On this computer only</strong>. Your site is <code>http://localhost:5890</code>. It opens only on that computer and nobody else can reach it. Modules and updates still come from the module hub.</p>
   </section>
   <section class="card">
     <h2>What you get</h2>
@@ -22,4 +45,4 @@
     <p class="muted small">The software is free under the MIT license. You pay for your server, your domain and, if you use the Coding Agent, for your usage at the AI provider. You are the operator of your site and responsible for its content and legal pages.</p>
   </section>
 </main>
-<%- include('partials/footer') %>
+<%- include('partials/footer', { scripts: [{ src: '/js/get_app.js' }] }) %>
