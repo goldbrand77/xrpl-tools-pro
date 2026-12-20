@@ -46,12 +46,13 @@
   <p class="notice warn hidden" id="w-unfunded">This wallet is not activated yet. Receive at least <span id="w-base-reserve">1</span> XRP to activate it.</p>
 
   <div class="tabs" role="tablist" aria-label="My Account">
-    <% [['send', 'Send'], ['swap', 'Swap'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label, m.name]; }), [['security', 'Security']]).forEach(function (t, i) { %>
+    <% [['swap', 'Swap'], ['send', 'Send'], ['receive', 'Receive'], ['history', 'History']].concat(moduleTabs.map(function (m) { return [m.tab, m.label, m.name]; }), [['security', 'Security']]).forEach(function (t, i) { %>
     <button type="button" role="tab" id="tab-<%= t[0] %>" data-tab="<%= t[0] %>" aria-controls="panel-<%= t[0] %>" aria-selected="<%= i === 0 %>"<%- i === 0 ? '' : ' tabindex="-1"' %><% if (t[2]) { %> title="From the module <%= t[2] %>"<% } %>><% if (t[2]) { %><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><% } %><%= t[1] %></button>
     <% }) %>
   </div>
 
-  <div role="tabpanel" id="panel-send" aria-labelledby="tab-send">
+  <div role="tabpanel" id="panel-send" aria-labelledby="tab-send" hidden>
+   <div class="send-layout">
     <section class="card" id="send-card">
       <h2>Send XRP</h2>
       <p class="muted small">XRP on <span id="w-network"><%= app.network || 'mainnet' %></span>. You sign in your own wallet; this site never holds your keys.</p>
@@ -61,6 +62,7 @@
         <div class="field">
           <label for="send-dest">To (XRPL address)</label>
           <input type="text" id="send-dest" required placeholder="r…" spellcheck="false">
+          <p class="muted small book-match hidden" id="send-dest-name"></p>
           <div class="err" data-for="destination"></div>
         </div>
         <div class="field">
@@ -77,11 +79,12 @@
           <div class="err" data-for="destination_tag"></div>
         </div>
         <button class="btn primary block" type="submit" id="send-review-btn">Review payment</button>
+        <p class="center"><button class="btn link small" type="button" id="send-save">Save this recipient in the address book</button></p>
       </form>
 
       <div id="send-review" class="hidden">
         <dl class="kv">
-          <dt>To</dt><dd class="mono" id="r-dest"></dd>
+          <dt>To</dt><dd><span class="mono" id="r-dest"></span><span class="book-match" id="r-dest-name"></span></dd>
           <dt>Amount</dt><dd><strong id="r-amount"></strong> XRP</dd>
           <dt>Destination tag</dt><dd id="r-tag"></dd>
           <dt>Memo</dt><dd id="r-memo" class="muted"></dd>
@@ -109,9 +112,56 @@
       </div>
       <p class="status" id="send-status" role="status" aria-live="polite"></p>
     </section>
+
+    <section class="card" id="book-card" aria-labelledby="book-title">
+      <div class="row book-head-row"><h2 id="book-title">Address book</h2><button class="btn small" type="button" id="book-add">Add</button></div>
+      <p class="muted small">Only you see your address book. Click a name to fill in the payment.</p>
+      <div id="book-browse">
+        <input type="search" id="book-search" placeholder="Search name, address, tag, group or note" aria-label="Search the address book" autocomplete="off" spellcheck="false">
+        <div class="book-list" id="book-list" aria-live="polite"></div>
+        <p class="muted small hidden" id="book-empty">No saved recipients yet. Add one with <strong>Add</strong>.</p>
+        <p class="muted small hidden" id="book-none">Nothing found.</p>
+      </div>
+      <form id="book-form" class="hidden" autocomplete="off" novalidate>
+        <h3 id="book-form-title">New recipient</h3>
+        <div class="field">
+          <label for="book-name">Name</label>
+          <input type="text" id="book-name" maxlength="80" required>
+          <div class="err" data-for="book-name"></div>
+        </div>
+        <div class="field">
+          <label for="book-address">Address</label>
+          <input type="text" id="book-address" placeholder="r…" spellcheck="false" required>
+          <div class="err" data-for="book-address"></div>
+        </div>
+        <div class="field">
+          <label for="book-tag">Destination tag <span class="muted">(optional)</span></label>
+          <input type="text" id="book-tag" inputmode="numeric">
+          <div class="err" data-for="book-destination_tag"></div>
+        </div>
+        <div class="field">
+          <label for="book-group">Group <span class="muted">(optional)</span></label>
+          <input type="text" id="book-group" maxlength="40" list="book-groups">
+          <datalist id="book-groups"></datalist>
+          <div class="err" data-for="book-group"></div>
+        </div>
+        <div class="field">
+          <label for="book-note">Note <span class="muted">(optional)</span></label>
+          <textarea id="book-note" rows="2" maxlength="500"></textarea>
+          <div class="err" data-for="book-note"></div>
+        </div>
+        <div class="row">
+          <button class="btn primary" type="submit" id="book-save">Save</button>
+          <button class="btn" type="button" id="book-cancel">Cancel</button>
+          <button class="btn danger hidden" type="button" id="book-delete">Delete</button>
+        </div>
+      </form>
+      <p class="status" id="book-status" role="status" aria-live="polite"></p>
+    </section>
+   </div>
   </div>
 
-  <div role="tabpanel" id="panel-swap" aria-labelledby="tab-swap" hidden>
+  <div role="tabpanel" id="panel-swap" aria-labelledby="tab-swap">
    <div class="swap-layout">
     <div class="swap-main">
     <section class="card swap-chart-card" aria-labelledby="ch-title">

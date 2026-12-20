@@ -2,6 +2,8 @@
 
 ## v0.6.1 (2026-12-20)
 
+- **My Account**: the tabs are now **Swap**, **Send**, **Receive**, **History**. **Swap** opens first.
+- **Address book** on the **Send** tab: save recipients with name, address, destination tag, group and note. They are sorted by name under their first letter, with a search. Click a name to fill in the payment. A saved address shows its name in the form and in the review, and a new one can be saved straight from the form. Only you see your address book.
 - **History**: swaps appear in **My Account → History** with the label **Swap**: what left your account and what came in, or **not filled** if the price moved. With a platform fee, the fee is its own payment. The tab is now called "Payments and swaps".
 - **Orders**: a price more than 5 % worse than the market (below the best buyer when you sell XRP, above the best seller when you buy) is shown in the review and must be confirmed with a tick. This catches typos such as 0.079 instead of 0.79.
 - **Module hub settings**: the daily check-in is part of **Admin → Settings → Module hub**: **What is sent?** opens the whole message there. The separate Check-in page and the notice on the admin overview are gone. The warning about changing the hub is at the top, **Set back to default** sits next to **Save** and also switches the daily check-in back on. An empty hub key shows that the built-in key is used.

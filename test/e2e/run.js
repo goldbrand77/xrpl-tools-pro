@@ -237,7 +237,7 @@ async function main() {
     log("4. passkey wallet payment on testnet");
     check(await waitFunded(testnet, admin.classicAddress), "admin wallet funded on testnet");
     const dest = xrpl.Wallet.generate();
-    await A.page.goto(`${BASE}/account`, { waitUntil: "networkidle2" });
+    await A.page.goto(`${BASE}/account#send`, { waitUntil: "networkidle2" });
     await A.page.waitForFunction(() => /^\d/.test(document.getElementById("w-balance").textContent) && !document.getElementById("send-review-btn").disabled, { timeout: 30000 });
     check(await A.page.$eval("#rcv-qr", (e) => e.src.startsWith("data:image/png")), "receive QR shown");
     // Over the available balance: refused before anything is signed.

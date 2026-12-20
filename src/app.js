@@ -15,6 +15,7 @@ import { connectRouter } from "./routes/connect.js";
 import { webauthnRouter } from "./routes/webauthn.js";
 import { sendRouter } from "./routes/send.js";
 import { swapRouter } from "./routes/swap.js";
+import { addressBookRouter } from "./routes/address_book.js";
 import { orderRouter } from "./routes/order.js";
 import { signRouter } from "./routes/sign.js";
 import { onboardingRouter, rejectSeedPayloads } from "./routes/onboarding.js";
@@ -181,6 +182,7 @@ export function createApp() {
   api.use(connectRouter());
   api.use(webauthnRouter());
   api.use(sendRouter());
+  api.use(addressBookRouter());
   api.use(swapRouter());
   api.use(orderRouter());
   api.use(signRouter());

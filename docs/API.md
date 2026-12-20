@@ -45,6 +45,10 @@ Logged-in wallet only. Every payment is signed in the user's own wallet; success
 | POST | `/send/start` | Same body. Runs the checks again, then: Xaman payload (`{send_id, qr, open_url}`, expires after 1 min) or WalletConnect `xrpl_signTransaction` (`{send_id}`). `LastLedgerSequence` = validated + 300. Passkey sessions get `409 USE_PASSKEY_SIGNER` and use `/webauthn/sign/payment/*`. |
 | GET | `/send/status/:send_id` | `pending` → `submitted` → `success` / `failed` / `rejected` / `expired`, with `tx_hash`, `ledger_index`, `explorer_url`. Bound to the wallet that started it. WalletConnect wallets that return no hash are found in the sender's validated transactions. |
 | POST | `/send/cancel/:send_id` | Withdraws a Xaman request that was not opened yet. |
+| GET | `/address-book` | The user's saved recipients, sorted by name: `entries[] {id, name, address, destination_tag, group, note}`, `max` (500). Private to the logged-in user. |
+| POST | `/address-book` | `{name, address, destination_tag?, group?, note?}` → `201 {entry}`. Name 1–80 characters, valid classic address (not your own), tag 0–4294967295, group up to 40, note up to 500. `409 DUPLICATE_ENTRY` when the address and tag are already saved, `409 BOOK_FULL` at 500 entries. |
+| POST | `/address-book/:id` | Same body: changes the entry. `404` for another user's entry. |
+| POST | `/address-book/:id/delete` | Deletes the entry. |
 
 Every payment carries one memo, `MemoType` `text/plain`, `MemoData` "Sent with XRPL TOOLS by xrpl.army" (hex), the same for all three signing paths; `/send/check` returns it as `payment.memo`, history rows as `memo` (first readable text memo).
 

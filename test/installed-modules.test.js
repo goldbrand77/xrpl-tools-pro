@@ -204,7 +204,7 @@ describe("install, update, step back, remove", () => {
     assert.equal((await asTab(user.get("/m/test-tab/"))).status, 401, "not without login");
     await loginAs(user, xrpl.Wallet.generate().classicAddress);
     const page = (await user.get("/account").expect(200)).text;
-    assert.deepEqual([...page.matchAll(/id="tab-([\w-]+)"/g)].map((x) => x[1]), ["send", "swap", "receive", "history", "m-test-tab", "security"]);
+    assert.deepEqual([...page.matchAll(/id="tab-([\w-]+)"/g)].map((x) => x[1]), ["swap", "send", "receive", "history", "m-test-tab", "security"]);
     assert.ok(page.includes("&lt;b&gt;Tab&lt;/b&gt;</button>"), "the label is text, not HTML");
     assert.ok(page.includes('data-base="/m/test-tab" data-js="/m/test-tab/assets/tab.js?v=5.0.0" data-css=""'));
     assert.equal(page.split('class="tab-icon"').length, 2, "only the module's tab has the module icon");

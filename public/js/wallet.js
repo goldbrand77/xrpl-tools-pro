@@ -2,6 +2,7 @@
 import { api, apiOk, el, sleep, shortAddr, loadSeedVault, passkeyErrorMessage } from "./api.js";
 import { signPayment } from "./signer.js";
 import { onPrice } from "./price.js";
+import { bookEntryFor } from "./address_book.js";
 
 const $ = (id) => document.getElementById(id);
 const page = $("account-page");
@@ -170,6 +171,7 @@ async function review(e) {
     }
     setStatus("send-status", "");
     $("r-dest").textContent = res.payment.destination;
+    $("r-dest-name").textContent = bookEntryFor(res.payment.destination, res.payment.destination_tag)?.name || "";
     $("r-amount").textContent = res.payment.amount_xrp;
     $("r-tag").textContent = res.payment.destination_tag ?? "none";
     $("r-memo").textContent = res.payment.memo || "";
@@ -303,6 +305,7 @@ function done(res) {
     $("send-dest").value = "";
     $("send-amount").value = "";
     $("send-tag").value = "";
+    $("send-dest").dispatchEvent(new Event("input"));
   }
   loadSummary();
   loadHistory(true);

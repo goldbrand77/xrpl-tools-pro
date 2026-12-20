@@ -4,7 +4,7 @@ description: Send XRP, check a payment before you sign, and show your receive QR
 group: Using the app
 ---
 
-Everything about your funds is under **My Account**: balance, sending, receiving and your payment history. The balance and the history update by themselves when a payment is confirmed; you don't need to reload the page.
+Everything about your funds is under **My Account**: balance, swapping, sending, receiving and your payment history. The tabs are **Swap** (opens first), **Send**, **Receive** and **History**. The balance and the history update by themselves when a payment is confirmed; you don't need to reload the page.
 
 ## Balance, reserve and available
 
@@ -31,6 +31,18 @@ The page shows the live reserve values of the network.
 You can click **Cancel request** while the request waits in your wallet. Once you have signed, the payment can't be stopped.
 
 Every payment carries a short public memo, *Sent with XRPL TOOLS by xrpl.army*. The review shows it before you sign.
+
+## Address book
+
+The **Address book** sits next to the payment form on the **Send** tab. Only you see it; it belongs to your login.
+
+- **Add** saves a recipient: **Name**, **Address**, **Destination tag** (optional), **Group** (optional, for example *Exchanges* or *Friends*) and **Note** (optional).
+- Recipients are sorted by name under their first letter. **Search** finds a name, address, tag, group or note.
+- Click a name to fill in the address and the tag of the payment. Then enter the amount and review as usual.
+- When the address in the form is saved, its name shows under the field and in the review. A new address can be saved with **Save this recipient in the address book** under the form.
+- **Edit** changes or deletes an entry. The same address can be saved more than once with different tags, for example two accounts at one exchange.
+
+The address book only fills in the form. Every payment is still checked on the ledger and signed in your own wallet.
 
 ## Checks before you sign
 
