@@ -344,7 +344,7 @@ if [[ -f "$REL/.install-complete" && -z "$SOURCE" ]]; then
 else
   rm -rf "$REL.tmp"; mkdir -p "$REL.tmp"
   if [[ -n "$SOURCE" ]]; then
-    tar -C "$SOURCE" --exclude=./node_modules --exclude=./.git --exclude=./.env --exclude=./.dev \
+    tar -C "$SOURCE" --exclude=./node_modules --exclude=./desktop --exclude=./.git --exclude=./.env --exclude=./.dev \
         --exclude=./repositories --exclude=./releases.json --exclude=./coverage -cf - . | tar -C "$REL.tmp" -xf -
     echo "source $SOURCE $(date -u +%FT%TZ)" > "$REL.tmp/RELEASE"
   else
