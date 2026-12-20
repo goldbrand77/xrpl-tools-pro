@@ -22,6 +22,9 @@ describe("input", () => {
     assert.equal(ins.q("it's; rm -rf /"), `'it'\\''s; rm -rf /'`);
     assert.deepEqual(ins.installArgs({ domain: "x.example.com", email: "a@b.co", checkin: false }), ["--domain", "x.example.com", "--email", "a@b.co", "--yes", "--no-checkin"]);
     assert.deepEqual(ins.installArgs({ repair: true }), ["--yes"]);
+    assert.deepEqual(ins.installArgs({ domain: "x.example.com", email: "a@b.co", checkin: true, version: "v0.7.0-rc.1" }), ["--domain", "x.example.com", "--email", "a@b.co", "--yes", "--version", "v0.7.0-rc.1"]);
+    assert.deepEqual(ins.installArgs({ repair: true, version: "v0.7.0-rc.1" }), ["--yes"]);
+    assert.throws(() => ins.installArgs({ domain: "x.example.com", email: "a@b.co", version: "v1; rm -rf /" }));
   });
 });
 

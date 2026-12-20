@@ -7,6 +7,9 @@
 - **Get this App** shows the guided installer with a Copy button, the three steps, and the server command folded below.
 - The setup page takes the code from the link (`/setup#code=…`), so the installers can open it filled in. The code stays in the browser.
 - `install.sh --progress-file FILE` writes the progress as JSON lines for the guided installers.
+- **Windows installer** (test build, not signed yet): the same steps as the guided installer in a window, for Windows 10 and 11 (x64 and Arm).
+- Fixed: the installers install exactly their own release (a release candidate fetched the final tag, which doesn't exist yet). A repair never downgrades a newer install.
+- Fixed: the guided installer on Ubuntu stopped without a word when the domain didn't resolve yet, and on a real terminal its error messages were hidden.
 
 ## v0.6.1 (2026-12-20)
 

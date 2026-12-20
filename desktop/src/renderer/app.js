@@ -25,7 +25,9 @@ function status(text, kind = "") { const n = $("server-status"); n.textContent =
 function li(text, kind) { const n = document.createElement("li"); n.className = kind; n.textContent = text; return n; }
 
 // --- 1. welcome --------------------------------------------------------------------------------------
+let devBuild = false; // only an unpacked dev run (XT_DEV=1) may use localhost; the main process checks this again
 window.xt.info().then((info) => {
+  devBuild = !!info.dev;
   $("version").textContent = info.release ? `XRPL TOOLS ${info.release}` : `${info.version} (not a release build)`;
   hide("not-pinned", info.pinned);
 });
@@ -134,7 +136,7 @@ $("site-form").addEventListener("submit", (e) => {
   const form = $("site-form");
   const d = $("domain").value.trim();
   const m = {};
-  if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(d.replace(/^https?:\/\//, "").replace(/\/.*$/, "")) && d !== "localhost") m.domain = "Enter a domain such as tools.example.com.";
+  if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(d.replace(/^https?:\/\//, "").replace(/\/.*$/, "")) && !(devBuild && d === "localhost")) m.domain = "Enter a domain such as tools.example.com.";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("email").value.trim())) m.email = "Enter an e-mail address for the HTTPS certificate.";
   errors(form, m);
   if (Object.keys(m).length) return;

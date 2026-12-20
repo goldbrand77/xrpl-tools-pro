@@ -42,9 +42,11 @@
       "target": [
         "nsis"
       ],
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "nsis": {
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,

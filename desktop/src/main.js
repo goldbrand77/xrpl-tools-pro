@@ -42,6 +42,7 @@ function handlers() {
     version: app.getVersion(),
     release: release.version || null,
     pinned: !!release.install_sha256,
+    dev: devMode,
     servers: Object.values(knownServers()).map((s) => ({ host: s.host, port: s.port, username: s.username, domain: s.domain || "" }))
   }));
 
@@ -123,9 +124,11 @@ async function run({ repair, follow, judged, input }) {
   try {
     if (!follow) {
       send("xt:event", { event: "phase", text: "Downloading XRPL TOOLS" });
-      const script = devMode && process.env.XT_INSTALL_SH ? fs.readFileSync(process.env.XT_INSTALL_SH) : await ins.fetchInstallScript(release);
+      const localScript = devMode && process.env.XT_INSTALL_SH;
+      const script = localScript ? fs.readFileSync(process.env.XT_INSTALL_SH) : await ins.fetchInstallScript(release);
       const extra = devMode && process.env.XT_INSTALL_ARGS ? process.env.XT_INSTALL_ARGS.split(" ").filter(Boolean) : [];
-      const args = ins.installArgs({ domain: input.domain, email: input.email, checkin: input.checkin !== false, repair, extra });
+      const version = localScript ? undefined : release.version;
+      const args = ins.installArgs({ domain: input.domain, email: input.email, checkin: input.checkin !== false, repair, version, extra });
       send("xt:event", { event: "phase", text: "Starting the install on your server" });
       await ins.startInstall(ssh, { script, sudo: judged.sudo, args });
     }

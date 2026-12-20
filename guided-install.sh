@@ -38,7 +38,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-exec 3</dev/tty 2>/dev/null || exec 3<&0
+# Braces: a bare `exec 3</dev/tty 2>/dev/null` would send all later stderr (every error message) to /dev/null.
+{ exec 3</dev/tty; } 2>/dev/null || exec 3<&0
 ask() { # ask VAR "Question" [default]
   local var="$1" q="$2" def="${3:-}" ans=""
   eval "ans=\"\${$var:-}\""
@@ -148,6 +149,8 @@ if [[ "$XT_MODE" == local ]]; then
   sudo -v || die "Installing needs administrator rights (sudo)."
   args=(--local --port "$XT_PORT" --progress-file "$WORK/progress.jsonl" --yes)
   [[ "$XT_CHECKIN" == yes ]] || args+=(--no-checkin)
+  # A new install gets exactly this release; a rerun over an existing install keeps its (maybe newer) version.
+  [[ -n "${XT_INSTALL_SH:-}" || -f /etc/xrpl-tools/install.conf ]] || args+=(--version "$XT_VERSION")
   # shellcheck disable=SC2086
   sudo bash "$INSTALL_SH" "${args[@]}" ${XT_INSTALL_ARGS:-} || die "The install stopped (see above). It is safe to run this again."
   last="$(sudo tail -n 1 "$WORK/progress.jsonl")"
@@ -226,7 +229,8 @@ else
     [[ "$XT_EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "That is not an e-mail address."
 
     # DNS: the domain must point to the server, or the certificate can't be issued.
-    resolve() { if [[ "$OS" == Darwin ]]; then dscacheutil -q host -a name "$1" 2>/dev/null | awk '/^ip_address:/ {print $2; exit}'; else getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1 {print $1}'; fi; }
+    # A name that doesn't resolve yet is normal here (getent exits 2): never let that end the script.
+    resolve() { { if [[ "$OS" == Darwin ]]; then dscacheutil -q host -a name "$1" 2>/dev/null | awk '/^ip_address:/ {print $2; exit}'; else getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1 {print $1}'; fi; } || true; }
     if [[ "$XT_HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then server_ip="$XT_HOST"; else server_ip="$(resolve "$XT_HOST")"; fi
     while :; do
       got="$(resolve "$XT_DOMAIN")"
@@ -242,6 +246,9 @@ else
     checkin_question
     args=(--domain "$XT_DOMAIN" --email "$XT_EMAIL" --yes)
     [[ "$XT_CHECKIN" == yes ]] || args+=(--no-checkin)
+    # Exactly this release (install.sh alone takes its built-in default, for a release candidate the final tag).
+    # A repair passes no version, so it never downgrades a newer install.
+    [[ -n "${XT_INSTALL_SH:-}" ]] || args+=(--version "$XT_VERSION")
   fi
 
   title "Installing on $XT_HOST"

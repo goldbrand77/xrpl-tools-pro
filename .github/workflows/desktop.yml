@@ -47,6 +47,9 @@ jobs:
           node desktop/scripts/pin.js "$TAG" "$sha"
       - name: Build
         working-directory: desktop
+        # No certificate yet: electron-builder still writes the icon and version info into the exe, but signs nothing.
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --win nsis --x64 --arm64 --publish never
       - name: Checksums
         working-directory: desktop/dist

@@ -135,9 +135,15 @@ async function checkDns(domain, host, resolver = dns) {
 
 // --- install ----------------------------------------------------------------------------------------
 
-function installArgs({ domain, email, checkin, repair, extra = [] }) {
+function installArgs({ domain, email, checkin, repair, version, extra = [] }) {
   const args = repair ? ["--yes"] : ["--domain", cleanDomain(domain), "--email", String(email).trim(), "--yes"];
   if (!repair && checkin === false) args.push("--no-checkin");
+  // A fresh install gets exactly the pinned release (install.sh alone would take its built-in default, which for a
+  // release candidate is the final tag). A repair passes no version, so it never downgrades a newer install.
+  if (!repair && version) {
+    if (!/^v\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version)) throw new Error("Bad release version.");
+    args.push("--version", version);
+  }
   return args.concat(extra);
 }
 
