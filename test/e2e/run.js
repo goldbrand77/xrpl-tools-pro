@@ -294,7 +294,7 @@ async function main() {
     check(!(await B.page.content()).includes('href="/admin"'), "admin link hidden for users");
     log("   funding user wallet for PIN-vault payment");
     if ((await fund(createdB.address)) && (await waitFunded(testnet, createdB.address))) {
-      await B.page.goto(`${BASE}/account`, { waitUntil: "networkidle2" });
+      await B.page.goto(`${BASE}/account#send`, { waitUntil: "networkidle2" });
       await B.page.waitForFunction(() => !document.getElementById("send-review-btn").disabled, { timeout: 30000 });
       await B.page.type("#send-dest", admin.classicAddress);
       await B.page.type("#send-amount", "1.5");
