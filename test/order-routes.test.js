@@ -214,4 +214,36 @@ describe("passkey wallet", () => {
     assert.equal(s.body.finish_path, "/order/passkey/finish");
     assert.deepEqual([s.body.tx_json.TransactionType, s.body.tx_json.TakerGets, s.body.tx_json.Flags, s.body.tx_json.Sequence], ["OfferCreate", "10000000", sw.TF_SELL, 5]);
   });
+
+  test("an order's passkey signature can't be finished as a swap", async () => {
+    const s = await desktop.postJson("/api/v1/order/passkey/start", ORDER);
+    assert.equal(s.status, 200, JSON.stringify(s.body));
+    const r = await desktop.postJson("/api/v1/swap/passkey/finish", { intent_uid: s.body.intent_uid, challenge_uid: s.body.challenge_uid, response: { id: "cred-order-1" }, signed_tx_blob: "AB".repeat(20) });
+    assert.deepEqual([r.status, r.body.code], [404, "INTENT_NOT_FOUND"]);
+  });
+});
+
+describe("a price far from the market", () => {
+  before(() => {
+    // Best bid 2.4 and best ask 2.6 RLUSD per XRP.
+    node.set("book_offers", (req) => ({ offers: req.taker_gets.currency === "XRP"
+      ? [{ TakerGets: "10000000", TakerPays: rl("26") }]
+      : [{ TakerGets: rl("24"), TakerPays: "10000000" }] }));
+  });
+
+  test("selling far below the best bid, or buying far above the best ask, must be confirmed", async () => {
+    let r = await agent.postJson("/api/v1/order/check", { ...ORDER, price: "2.3" });
+    assert.equal(r.body.price_warning, null, "4.2 % below the bid: no question");
+    r = await agent.postJson("/api/v1/order/check", { ...ORDER, price: "0.24" });
+    assert.match(r.body.price_warning, /90\.0 % below the market \(2\.4 RLUSD per XRP\)/);
+    created = [];
+    r = await agent.postJson("/api/v1/order/start", { ...ORDER, price: "0.24" });
+    assert.deepEqual([r.status, r.body.code, created.length], [409, "PRICE_CONFIRM", 0], "nothing goes to the wallet without the tick");
+    r = await agent.postJson("/api/v1/order/start", { ...ORDER, price: "0.24", price_confirmed: "yes" });
+    assert.equal(r.body.code, "PRICE_CONFIRM", "only true counts");
+    r = await agent.postJson("/api/v1/order/start", { ...ORDER, price: "0.24", price_confirmed: true });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await agent.postJson("/api/v1/order/check", { direction: "RLUSD_XRP", amount: "10", price: "3", expiry: "none" });
+    assert.match(r.body.price_warning, /15\.4 % above the market \(2\.6 RLUSD per XRP\)/);
+  });
 });

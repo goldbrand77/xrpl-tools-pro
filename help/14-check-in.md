@@ -21,7 +21,7 @@ You can switch it off at any time. Your site keeps working.
 
 The hub also sees the IP address of your server, as with every connection on the internet.
 
-Admins see the exact message under **Admin → Check-in**.
+Admins see the exact message under **Admin → Settings → Module hub**: open **What is sent?** below **Daily check-in**.
 
 ## What is never sent
 
@@ -42,8 +42,8 @@ While the check-in is on, your server also gets the XRP price from the hub, at m
 
 ## Switch it off
 
-1. Open **Admin → Check-in**.
-2. Choose **Switch off**.
+1. Open **Admin → Settings → Module hub**.
+2. Untick **Daily check-in** and choose **Save**.
 
 From then on nothing is sent. You can also decide it during the installation, with the option `--no-checkin`, or in the setup wizard.
 
@@ -51,7 +51,7 @@ From then on nothing is sent. You can also decide it during the installation, wi
 
 ## Servers that were installed before
 
-If your server ran before this function existed, you first see a notice in the admin panel. The first message is sent seven days later at the earliest, and only if you leave it switched on.
+If your server ran before this function existed, the first message is sent seven days after the update at the earliest, and only if you leave it switched on. You can switch it off under **Admin → Settings → Module hub** before then.
 
 ## Is it safe?
 

@@ -154,6 +154,11 @@ async function review(req) {
   $("or-title").textContent = res.title;
   $("or-lines").replaceChildren(...res.lines.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })]));
   $("or-method").textContent = METHOD_LABEL[info?.method] || "–";
+  // A price far worse than the market: sign only after the tick (the server checks it too).
+  $("or-far-text").textContent = res.price_warning || "";
+  $("or-far-ok").checked = false;
+  show("or-far", !!res.price_warning);
+  $("or-confirm").disabled = !!res.price_warning;
   show("or-pin-box", info?.method === "WEBAUTHN" && vaultMeta?.vault_strategy === "PIN_VAULT");
   show("order-form", false);
   show("order-progress", false);
@@ -183,7 +188,7 @@ async function confirm() {
   if (!request) return;
   const btn = $("or-confirm");
   btn.disabled = true;
-  const req = request;
+  const req = { ...request, price_confirmed: $("or-far-ok").checked };
   try {
     if (info.method === "WEBAUTHN") await withPasskey(req);
     else await withWallet(req);
@@ -373,6 +378,7 @@ $("order-max").addEventListener("click", () => {
 $("order-form").addEventListener("submit", (e) => { e.preventDefault(); review(formRequest()); });
 $("or-edit").addEventListener("click", () => { setStatus(""); backToForm(); });
 $("or-confirm").addEventListener("click", confirm);
+$("or-far-ok").addEventListener("change", () => { $("or-confirm").disabled = !$("or-far-ok").checked; });
 $("op-cancel").addEventListener("click", cancelPending);
 $("op-new").addEventListener("click", () => { setStatus(""); backToForm(); });
 $("order-refresh").addEventListener("click", refreshPane);

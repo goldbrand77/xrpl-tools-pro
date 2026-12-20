@@ -132,6 +132,7 @@ export async function describeGroup(groupId) {
       type: def.type,
       label: def.label,
       help: def.help || "",
+      placeholder: def.placeholder || "",
       more: def.more || null,
       advanced: Boolean(def.advanced),
       options: def.options || null,

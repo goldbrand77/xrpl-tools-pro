@@ -324,6 +324,10 @@
         <h3 id="or-title"></h3>
         <dl class="kv" id="or-lines"></dl>
         <dl class="kv"><dt>Sign with</dt><dd id="or-method"></dd></dl>
+        <div class="notice warn hidden" id="or-far" role="alert">
+          <p id="or-far-text"></p>
+          <label class="check"><input type="checkbox" id="or-far-ok"> I checked the price and want to place this order.</label>
+        </div>
         <div class="field hidden" id="or-pin-box">
           <label for="or-pin">Vault PIN</label>
           <input type="password" id="or-pin" autocomplete="current-password">
@@ -368,14 +372,14 @@
 
   <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden>
     <section class="card">
-      <div class="row"><h2>Payments</h2><button class="btn small" type="button" id="h-refresh">Refresh</button></div>
+      <div class="row"><h2>Payments and swaps</h2><button class="btn small" type="button" id="h-refresh">Refresh</button></div>
       <div class="table-scroll">
         <table>
           <thead><tr><th>Date</th><th></th><th>From / to</th><th class="num">Amount</th><th>Tag</th><th>Result</th></tr></thead>
           <tbody id="h-rows"></tbody>
         </table>
       </div>
-      <p class="muted small" id="h-empty">No payments yet.</p>
+      <p class="muted small" id="h-empty">No payments or swaps yet.</p>
       <p class="center"><button class="btn small hidden" type="button" id="h-more">Load more</button></p>
       <p class="status" id="h-status"></p>
     </section>

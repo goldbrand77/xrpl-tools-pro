@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.1 (2026-12-20)
+
+- **History**: swaps appear in **My Account → History** with the label **Swap**: what left your account and what came in, or **not filled** if the price moved. With a platform fee, the fee is its own payment. The tab is now called "Payments and swaps".
+- **Orders**: a price more than 5 % worse than the market (below the best buyer when you sell XRP, above the best seller when you buy) is shown in the review and must be confirmed with a tick. This catches typos such as 0.079 instead of 0.79.
+- **Module hub settings**: the daily check-in is part of **Admin → Settings → Module hub**: **What is sent?** opens the whole message there. The separate Check-in page and the notice on the admin overview are gone. The warning about changing the hub is at the top, **Set back to default** sits next to **Save** and also switches the daily check-in back on. An empty hub key shows that the built-in key is used.
+- **Passkey wallet**: when the wallet's key is stored, the site asks the browser to keep this storage, so the browser doesn't delete it on its own.
+- Security: each passkey signature can only be finished by the feature that started it; limits for withdrawing a wallet request (it calls Xaman, whose limit all users share) and for the account summary; cancel of a swap request checks the user as well as the wallet.
+
 ## v0.6.0 (2026-12-19)
 
 - **Swap XRP and RLUSD** in My Account, tab "Swap". The price comes from the XRP Ledger itself: the server asks the node to try the swap before you sign, so you see what you will get, the lowest amount you accept and the price impact. The swap is filled at once on the ledger's exchange (order book or AMM pool, whichever is better) or not at all, and the result shows what really moved. Sign with Xaman, WalletConnect or your passkey wallet.

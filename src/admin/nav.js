@@ -22,7 +22,7 @@ export function adminNav({ path = "", enabled = () => false } = {}) {
   if (!web) sections.push((web = { id: "website", title: "Website", items: [] }));
   web.items.push({ label: enabled("website-builder") ? "Design and menu" : "Design", href: "/admin/website" });
   sections.push(
-    { id: "system", title: "System", items: [{ label: "Modules", href: "/admin/modules" }, { label: "Updates", href: "/admin/updates" }, { label: "Check-in", href: "/admin/checkin" }, { label: "Admins", href: "/admin/admins" }, { label: "Audit log", href: "/admin/audit" }] },
+    { id: "system", title: "System", items: [{ label: "Modules", href: "/admin/modules" }, { label: "Updates", href: "/admin/updates" }, { label: "Admins", href: "/admin/admins" }, { label: "Audit log", href: "/admin/audit" }] },
     { id: "settings", title: "Settings", items: GROUPS.filter((g) => !g.module || enabled(g.module)).map((g) => ({ label: g.title, href: `/admin/settings/${g.id}` })) }
   );
   const here = path.replace(/\/+$/, "");

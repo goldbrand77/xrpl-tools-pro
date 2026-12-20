@@ -51,7 +51,7 @@ A swap is filled at once or not at all. With **Place order** (the switch at the 
 1. Choose **Sell XRP** or **Buy XRP** and enter how much you give.
 2. Choose the order type. **Market** takes the price now: the best offer on the order book, or the AMM pool if the book has none. **Limit** is your own price: as soon as you type a price, the order becomes a limit order. It fills only at your price or better and waits on the book until the market gets there.
 3. Choose how long the order stays: until canceled, 1 day, 7 days or 30 days.
-4. **Review order**, then sign in your wallet, as with a swap.
+4. **Review order**, then sign in your wallet, as with a swap. If your price is more than 5 % worse than the market (below the best buyer when you sell XRP, above the best seller when you buy it), the review says so, and you sign only after you tick that you want this price. This catches typos such as 0.079 instead of 0.79.
 
 Good to know:
 
@@ -105,7 +105,7 @@ The swap is blocked if:
 | *The swap failed on the ledger* | The network refused it, and the message says why. Nothing was swapped. |
 | *You declined the request* or *The request expired* | Nothing was sent. |
 
-Every swap carries a short public memo, *Swapped with XRPL TOOLS by xrpl.army*. Swaps appear in your **Payments** history with the label **Swap**.
+Every swap carries a short public memo, *Swapped with XRPL TOOLS by xrpl.army*. Swaps appear in your history (**My Account → History**) with the label **Swap**: what you gave and what you got, or **not filled**.
 
 ## Good to know
 

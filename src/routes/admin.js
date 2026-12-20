@@ -91,14 +91,13 @@ export function adminRouter() {
       audit,
       maintenance: await getSetting("app.maintenance_mode"),
       updates: await updateStatus({ refresh: false }).catch(() => null),
-      checkin: await checkinStatus().catch(() => null),
       welcome: req.query.welcome === "1"
     });
   });
 
   // One page per group, so the menu and the page always match. /settings itself is the list of them.
   const settingsPage = async (res, group, extra = {}) =>
-    res.render("admin/settings", { title: `${group.title} · Settings`, g: { ...group, fields: await describeGroup(group.id) }, legalGaps: legalGaps(await getSettings()), chatgpt: group.id === "agent" ? await loginStatus() : null, connected: "", connectError: "", saved: false, errors: {}, submitted: {}, ...extra });
+    res.render("admin/settings", { title: `${group.title} · Settings`, g: { ...group, fields: await describeGroup(group.id) }, legalGaps: legalGaps(await getSettings()), chatgpt: group.id === "agent" ? await loginStatus() : null, checkin: group.id === "modules" ? await checkinStatus().catch(() => null) : null, connected: "", connectError: "", saved: false, errors: {}, submitted: {}, ...extra });
   const findGroup = async (req, res) => {
     const group = (await visibleGroups()).find((g) => g.id === req.params.group);
     if (!group) res.status(404).render("error", { title: "Not found", message: "Unknown settings group." });
@@ -115,18 +114,16 @@ export function adminRouter() {
   });
 
   /**
-   * "Set back to default" for a group's advanced fields (e.g. the module hub): the built-in value applies again. A value
-   * the server sets (env) is replaced by the built-in default; switches outside "Advanced" keep their current state.
+   * "Set back to default" (e.g. the module hub, with its daily check-in): every field of the group gets its built-in
+   * value again. A value the server sets (env) is replaced by the built-in default.
    */
-  async function advancedDefaults(groupId) {
+  function groupDefaults(groupId) {
     const body = {};
     for (const def of DEFINITIONS.filter((d) => d.group === groupId)) {
-      if (def.advanced) {
-        if (def.env && String(process.env[def.env] ?? "").trim() !== "") body[def.key] = String(def.default ?? "");
-        else body[`reset__${def.key}`] = "1";
-      } else if (def.type === "bool") {
-        body[def.key] = (await getSetting(def.key)) ? "1" : "";
-      }
+      const fromEnv = def.env && String(process.env[def.env] ?? "").trim() !== "";
+      if (def.type === "bool") body[def.key] = def.default ? "1" : "";
+      else if (fromEnv) body[def.key] = String(def.default ?? "");
+      else body[`reset__${def.key}`] = "1";
     }
     return body;
   }
@@ -134,7 +131,7 @@ export function adminRouter() {
   r.post("/settings/:group", async (req, res) => {
     const group = await findGroup(req, res);
     if (!group) return;
-    const result = await saveGroup(group.id, req.body?._defaults === "advanced" ? await advancedDefaults(group.id) : req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
+    const result = await saveGroup(group.id, req.body?._defaults === "advanced" ? groupDefaults(group.id) : req.body || {}, { actor: req.owner.wallet_address, ip: clientIp(req) });
     if (result.ok) return res.redirect(303, `/admin/settings/${group.id}?saved=1`);
     // Keep the submitted (invalid) values visible; never echo secrets.
     const submitted = {};

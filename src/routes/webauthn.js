@@ -223,7 +223,7 @@ export function webauthnRouter() {
   });
 
   r.post("/webauthn/sign/payment/finish", (req, res) =>
-    finishIntent(req, res, { accepts: (intent) => intent.tx_type === "Payment", onResult: (intentUid, result) => logPaymentUpdate(intentUid, result) }));
+    finishIntent(req, res, { accepts: (intent) => intent.tx_type === "Payment", scopes: ["SEND_PAYMENT"], onResult: (intentUid, result) => logPaymentUpdate(intentUid, result) }));
 
   return r;
 }

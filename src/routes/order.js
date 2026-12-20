@@ -44,6 +44,29 @@ async function accountOffers(account) {
   }
 }
 
+/** A price this much worse than the market must be confirmed (a typo such as 0.079 for 0.79 would sell far too cheap). */
+const PRICE_CONFIRM_BPS = 500;
+
+/**
+ * How much worse than the market a new order's price is, from this network's own order book (best bid when selling
+ * XRP, best ask when buying it; the AMM pool when that side is empty). null when it is not worse by more than 5 %,
+ * or when the market can't be read (the order is still checked by the ledger).
+ */
+async function priceGap(parsed, settings) {
+  let m;
+  try {
+    m = await swaps.readMarket(settings.token, settings.network, "0.0001");
+  } catch {
+    return null;
+  }
+  const sell = parsed.direction === "XRP_RLUSD";
+  const ref = Number((sell ? m.bids?.[0]?.[0] : m.asks?.[0]?.[0]) ?? m.pool?.price);
+  if (!(ref > 0)) return null;
+  const price = Number(parsed.price);
+  const worse = sell ? (ref - price) / ref : (price - ref) / ref;
+  return worse * 10_000 > PRICE_CONFIRM_BPS ? { pct: (worse * 100).toFixed(1), market: String(ref), sell } : null;
+}
+
 /**
  * What the user asks for, checked and built: a new order ({ direction, amount, price, expiry }) or the cancel of one
  * of their open orders ({ cancel: sequence }). Returns { action } or { status, body } to answer with.
@@ -62,8 +85,10 @@ async function buildAction(account, body, settings) {
   const check = sw.evaluateOrderCheck({ direction: parsed.direction, inUnits: parsed.in_units, ...acct });
   if (check.errors.length) return { status: 409, body: { ok: false, error: check.errors[0].message, code: check.errors[0].code, field: check.errors[0].field, errors: check.errors } };
   const tx = sw.orderTx({ account, direction: parsed.direction, inUnits: parsed.in_units, outUnits: parsed.out_units, token: settings.token, expiration: sw.orderExpiration(parsed.expiry) });
-  return { action: { kind: "place", tx, direction: parsed.direction, parsed } };
+  return { action: { kind: "place", tx, direction: parsed.direction, parsed, far: await priceGap(parsed, settings) } };
 }
+
+const farText = (f) => `Your price is ${f.pct} % ${f.sell ? "below" : "above"} the market (${f.market} RLUSD per XRP). Check it, and confirm that you want this price.`;
 
 /** Lines that describe the action, for Xaman's instruction, the review and the phone. */
 function describe(action) {
@@ -169,6 +194,10 @@ async function prepare(req, res, account, body) {
   if (blocked) { blockedAnswer(res, blocked); return null; }
   const built = await buildAction(account, body, settings);
   if (built.status) { res.status(built.status).json(built.body); return null; }
+  if (built.action.far && body?.price_confirmed !== true) {
+    res.status(409).json({ ok: false, error: farText(built.action.far), code: "PRICE_CONFIRM", field: "price" });
+    return null;
+  }
   return { settings, action: built.action };
 }
 
@@ -195,7 +224,7 @@ async function orderIntent(req, res, signer, body) {
 }
 
 /** The part of a request body that describes the order (kept for the phone of a QR request). */
-const orderFields = (b) => ({ direction: b?.direction, amount: b?.amount, price: b?.price, expiry: b?.expiry, cancel: b?.cancel });
+const orderFields = (b) => ({ direction: b?.direction, amount: b?.amount, price: b?.price, expiry: b?.expiry, cancel: b?.cancel, price_confirmed: b?.price_confirmed === true });
 
 export function orderRouter() {
   const r = Router();
@@ -233,7 +262,8 @@ export function orderRouter() {
       const built = await buildAction(req.owner.wallet_address, orderFields(req.body), settings);
       if (built.status) return res.status(built.status).json(built.body);
       const d = describe(built.action);
-      return res.json({ ok: true, kind: built.action.kind, title: d.title, lines: d.lines });
+      const far = built.action.far;
+      return res.json({ ok: true, kind: built.action.kind, title: d.title, lines: d.lines, price_warning: far ? farText(far) : null });
     } catch (err) {
       return xrplDown(res, err, "check");
     }
@@ -289,7 +319,7 @@ export function orderRouter() {
   });
 
   // Withdraw a request that still waits in Xaman (not the order on the ledger: that is { cancel } on start).
-  r.post("/order/withdraw/:uid", requireSession, async (req, res) => {
+  r.post("/order/withdraw/:uid", requireSession, rateLimit("order:withdraw", 20, 60), async (req, res) => {
     const uid = String(req.params.uid || "").trim();
     const row = /^[0-9a-f]{32}$/.test(uid) ? await getJson(orderKey(uid)) : null;
     if (!row || row.wallet !== req.owner.wallet_address || Number(row.user_id) !== Number(req.owner.user_account_id)) return res.status(404).json({ ok: false, error: "order request not found", code: "ORDER_NOT_FOUND" });
@@ -309,6 +339,7 @@ export function orderRouter() {
   r.post("/order/passkey/finish", requireSession, (req, res) =>
     finishIntent(req, res, {
       accepts: (intent) => intent.tx_type === "OfferCreate" || intent.tx_type === "OfferCancel",
+      scopes: ["ORDER", "ORDER_CANCEL"],
       onResult: async (intentUid, result) => {
         const uid = await getJson(intentKey(intentUid));
         const row = uid ? await getJson(orderKey(uid)) : null;

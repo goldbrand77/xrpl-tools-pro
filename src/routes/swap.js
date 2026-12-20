@@ -416,10 +416,10 @@ export function swapRouter() {
     return res.json(statusBody(row, await getSetting("xrpl.network")));
   });
 
-  r.post("/swap/cancel/:uid", requireSession, async (req, res) => {
+  r.post("/swap/cancel/:uid", requireSession, rateLimit("swap:cancel", 20, 60), async (req, res) => {
     const uid = String(req.params.uid || "").trim();
     const row = /^[0-9a-f]{32}$/.test(uid) ? await getJson(swapKey(uid)) : null;
-    if (!row || row.wallet !== req.owner.wallet_address) return res.status(404).json({ ok: false, error: "swap request not found", code: "SWAP_NOT_FOUND" });
+    if (!row || row.wallet !== req.owner.wallet_address || Number(row.user_id) !== Number(req.owner.user_account_id)) return res.status(404).json({ ok: false, error: "swap request not found", code: "SWAP_NOT_FOUND" });
     if (row.status !== "pending") return res.status(409).json({ ok: false, error: "already signed, it can no longer be canceled", code: "SWAP_NOT_PENDING" });
     const canceled = row.provider === "XAMAN" ? await xaman.cancelPayload(row.xaman_uuid) : false;
     if (canceled) await finish(row, "rejected", { code: "CANCELED", message: "Canceled. Nothing was swapped." });
@@ -444,6 +444,7 @@ export function swapRouter() {
   r.post("/swap/passkey/finish", requireSession, (req, res) =>
     finishIntent(req, res, {
       accepts: (intent) => intent.tx_type === "OfferCreate" || intent.tx_type === "Batch",
+      scopes: ["SWAP"],
       onResult: async (intentUid, result) => {
         const swapUid = await getJson(intentKey(intentUid));
         const row = swapUid ? await getJson(swapKey(swapUid)) : null;

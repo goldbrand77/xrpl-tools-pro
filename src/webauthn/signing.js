@@ -89,7 +89,7 @@ export const UNKNOWN_MESSAGE = "The result is not known yet: the XRP Ledger node
  * onResult(intentUid, { status, txHash, ledgerIndex, errorCode }) runs when the outcome is known; status "SUBMITTED" means
  * not yet: the browser got its answer, the server keeps looking and calls again.
  */
-export async function finishIntent(req, res, { accepts, onResult, submit = submitAndWait, answerAfterMs = ANSWER_AFTER_MS }) {
+export async function finishIntent(req, res, { accepts, scopes = null, onResult, submit = submitAndWait, answerAfterMs = ANSWER_AFTER_MS }) {
   const cfg = await getWebAuthnConfig();
   const runtime = await getWebAuthnServerRuntime();
   if (!guard(cfg, runtime, res)) return undefined;
@@ -124,6 +124,8 @@ export async function finishIntent(req, res, { accepts, onResult, submit = submi
   mine = consumed.ok || consumed.code === "CHALLENGE_EXPIRED";
   if (!consumed.ok) return failIntent(consumed.code, "security challenge expired or already used");
   if (consumed.context.intent_uid !== intentUid) return failIntent("CHALLENGE_MISMATCH", "challenge mismatch");
+  // Each feature finishes only what it started: a swap is not finished as an order, and so on.
+  if (scopes && !scopes.includes(consumed.context.tx_scope)) return failIntent("INTENT_NOT_FOUND", "sign intent not found", 404);
   const credentialId = store.normalizeBase64Url(response.id || response.rawId);
   const cred = credentialId ? await store.getActiveCredentialById(credentialId) : null;
   if (!cred || Number(cred.user_id) !== Number(uid) || cred.wallet_address !== wallet) return failIntent("CREDENTIAL_NOT_FOUND", "passkey credential not found");

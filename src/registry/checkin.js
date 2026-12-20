@@ -96,6 +96,8 @@ export async function sendCheckin() {
   try {
     const message = await checkinMessage(me.installation);
     document = JSON.stringify(message);
+    // Tests talk to a hub on this machine only: a test must never reach a real hub.
+    if (process.env.NODE_ENV === "test" && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(message.hub)) throw new Error("tests send check-ins to a local hub only");
     const res = await fetch(`${message.hub}/api/v1/installations/checkin`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },

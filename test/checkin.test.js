@@ -67,15 +67,14 @@ test("switched off: nothing is sent, not by the timer, not by the button, and th
   const agent = await newAgent();
   assert.equal((await agent.get(CHECK_PATH)).body.installation, (await identity()).installation);
   await loginAs(agent, adminWallet.classicAddress);
-  const off = await agent.post("/admin/checkin/switch").type("form").send({ _csrf: agent.csrf, on: "" });
-  assert.equal(off.headers.location, "/admin/checkin?done=off");
+  const off = await agent.post("/admin/settings/modules").type("form").send({ _csrf: agent.csrf, "registry.url": `${HUB}/api/v1/registry/modules` });
+  assert.equal(off.headers.location, "/admin/settings/modules?saved=1", "unticked: off");
   await query("UPDATE hub_checkin SET not_before = NULL, last_ok_at = NULL, last_try_at = NULL");
   assert.equal(await checkinTick(), false);
   assert.equal((await sendCheckin()).ok, false);
-  await agent.post("/admin/checkin/send").type("form").send({ _csrf: agent.csrf });
   assert.equal(got.length, 0);
   assert.equal((await agent.get(CHECK_PATH)).status, 404);
-  assert.ok(!(await agent.get("/admin/checkin")).text.includes("Send now"));
+  assert.match((await agent.get("/admin/settings/modules")).text, /This would be sent\. The check-in is off/);
   await setting(true);
   assert.equal(await checkinTick(), true);
   assert.equal(got.length, 1);
@@ -92,18 +91,23 @@ test("a hub that refuses, is old or is gone changes nothing for the site", async
   assert.equal((await sendCheckin()).ok, false);
   const agent = await newAgent();
   await loginAs(agent, adminWallet.classicAddress);
-  assert.equal((await agent.get("/admin/checkin")).status, 200);
+  assert.equal((await agent.get("/admin/settings/modules")).status, 200);
   assert.equal((await agent.get("/")).status, 200);
   await saveGroup("modules", { "hub.checkin": "1", "reset__registry.url": "1" }, { actor: "test" });
 });
 
-test("the notice is on the overview until the first delivery; the page is for admins only", async () => {
+test("no notice on the overview; the old page leads to the settings, for admins only", async () => {
   await query("UPDATE hub_checkin SET last_ok_at = NULL, not_before = NOW() + INTERVAL 7 DAY");
   const agent = await newAgent();
   assert.equal((await agent.get("/admin/checkin")).status, 303);
   await loginAs(agent, adminWallet.classicAddress);
-  assert.match((await agent.get("/admin")).text, /once a day, this installation will tell/);
-  await sendCheckin();
+  assert.equal((await agent.get("/admin/checkin")).headers.location, "/admin/settings/modules#checkin", "the old page leads to the settings");
+  const page = (await agent.get("/admin/settings/modules")).text;
+  assert.ok(page.indexOf("<strong>Attention:</strong>") < page.indexOf("Daily check-in"), "the notice is above the check-in");
+  assert.match(page, /<summary>What is sent\?<\/summary>[\s\S]*&#34;format&#34;: &#34;xrpl-tools-checkin\/1&#34;/);
+  assert.match(page, /type="submit">Save<\/button>\s*<button class="btn" type="submit" name="_defaults"/, "set back to default next to save");
+  assert.ok(!(await agent.get("/admin")).text.includes('href="/admin/checkin"'));
   assert.ok(!(await agent.get("/admin")).text.includes("once a day, this installation will tell"));
+  await sendCheckin();
   assert.equal((await checkinMessage("x")).installation, "x");
 });

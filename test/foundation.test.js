@@ -183,7 +183,7 @@ describe("admin panel access", () => {
     assert.equal(audit[0].account, adminWallet.classicAddress);
   });
 
-  test("module hub: a warning, and 'Set back to default' restores the official hub but keeps the check-in switch", async () => {
+  test("module hub: a warning, and 'Set back to default' restores the official hub and the daily check-in", async () => {
     const admin = await newAgent();
     await loginAs(admin, adminWallet.classicAddress);
     const page = await admin.get("/admin/settings/modules").expect(200);
@@ -195,7 +195,7 @@ describe("admin panel access", () => {
     const r = await admin.post("/admin/settings/modules").type("form").send({ _csrf: admin.csrf, _defaults: "advanced", "registry.url": "https://ignored.example" });
     assert.equal(r.status, 303);
     assert.equal(await getSetting("registry.url"), BY_KEY.get("registry.url").default, "the official hub again, even over the server's value");
-    assert.equal(await getSetting("hub.checkin"), false, "the switch outside Advanced is unchanged");
+    assert.equal(await getSetting("hub.checkin"), true, "the daily check-in is on again, as built in");
     if (keepEnv === undefined) delete process.env.REGISTRY_URL; else process.env.REGISTRY_URL = keepEnv;
     await saveGroup("modules", { "reset__registry.url": "1", "reset__registry.public_key": "1", "hub.checkin": "1" }, { actor: "t" });
   });

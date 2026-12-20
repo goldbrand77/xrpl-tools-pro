@@ -6,7 +6,6 @@
     <h1>Admin</h1>
     <% if (welcome) { %><div class="notice ok">Setup finished: this wallet is now the admin. Next: check the XRPL node and add Xaman or WalletConnect keys under <a href="/admin/settings">Settings</a> if you want those logins.</div><% } %>
     <% if (updates && updates.update && updates.update.target) { %><div class="notice <%= updates.update.security ? 'bad' : 'ok' %>">Update available: <span class="mono"><%= updates.update.target.tag %></span><%= updates.update.security ? ' (security fix)' : '' %>. <a href="/admin/updates">See what's new and update →</a></div><% } %>
-    <% if (checkin && checkin.announce) { %><div class="notice">New: once a day, this installation will tell the module hub its address, version and active modules. Never wallets, users or payments. <% if (checkin.notBefore) { %>Not before <%= new Date(checkin.notBefore).toISOString().slice(0, 10) %>. <% } %><a href="/admin/checkin">See the message or switch it off →</a></div><% } %>
     <% if (maintenance) { %><div class="notice warn">Maintenance mode is on: only admins can log in.</div><% } %>
     <div class="overview-top<%= app.price ? '' : ' one' %>">
       <section class="card counters" aria-label="Users">

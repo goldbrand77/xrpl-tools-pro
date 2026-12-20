@@ -253,10 +253,20 @@
     });
   };
 
+  // Ask the browser to keep this site's storage: without it the vault is "best effort" data, which a browser may delete
+  // when space runs low or (Safari) after days without a visit. The answer doesn't stop anything; it is asked once per write.
+  const keepStorage = async () => {
+    try {
+      const s = globalObj.navigator && globalObj.navigator.storage;
+      if (s && s.persist && !(s.persisted && (await s.persisted()))) await s.persist();
+    } catch {}
+  };
+
   const putRecord = async (record) => {
     await withStore("readwrite", (store) => {
       store.put(record);
     });
+    await keepStorage();
     return record;
   };
 

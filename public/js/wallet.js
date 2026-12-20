@@ -348,7 +348,26 @@ function fmtDate(iso) {
   return iso ? new Date(iso).toLocaleString() : "";
 }
 
+// A swap: what left the account and what came in. Not filled (price moved): what was asked, and nothing moved.
+function swapRow(e) {
+  const ok = e.result === "tesSUCCESS";
+  const word = ok ? "ok" : e.result === "tecKILLED" ? "not filled" : e.result;
+  const link = e.explorer_url ? el("a", { href: e.explorer_url, target: "_blank", rel: "noopener noreferrer", text: word }) : word;
+  const pair = `${e.gave?.currency || "?"} → ${e.got?.currency || "?"}`;
+  const amounts = ok
+    ? [el("div", { text: `−${e.gave.value} ${e.gave.currency}` }), el("div", { class: "ok", text: `+${e.got.value} ${e.got.currency}` })]
+    : [el("div", { class: "muted", text: `${e.gave?.value ?? ""} ${e.gave?.currency ?? ""} → ${e.got?.value ?? ""} ${e.got?.currency ?? ""}`.trim() })];
+  return el("tr", {},
+    el("td", { text: fmtDate(e.date) }),
+    el("td", {}, el("span", { class: "badge swap", text: "Swap" })),
+    el("td", {}, el("span", { text: pair }), e.memo ? el("div", { class: "muted small memo", title: e.memo, text: e.memo }) : null),
+    el("td", { class: "num" }, ...amounts),
+    el("td", { text: "" }),
+    el("td", { class: ok ? "" : "bad" }, link));
+}
+
 function historyRow(e) {
+  if (e.kind === "swap") return swapRow(e);
   const dir = { in: "Received", out: "Sent", self: "Self" }[e.direction];
   const amt = e.amount ? `${e.direction === "out" ? "−" : e.direction === "in" ? "+" : ""}${e.amount.value} ${e.amount.currency}` : "";
   const ok = e.result === "tesSUCCESS";

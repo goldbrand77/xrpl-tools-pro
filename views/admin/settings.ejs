@@ -16,21 +16,21 @@
       <% if (Object.keys(errors).length) { %><div class="notice bad">Not saved: fix the fields below.</div><% } %>
       <form method="post" action="/admin/settings/<%= g.id %>" data-group="<%= g.id %>" novalidate>
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% if (g.id === 'modules') { %>
+        <div class="notice warn" role="note"><strong>Attention:</strong> when you change these settings, your site loses its connection to the official module hub. Modules, updates, the price and the price chart, and other services will then not work, or only in part. Change them only if you understand what you do.</div>
+        <% } %>
         <% const foldable = g.fields.some((f) => !f.advanced);
            const names = [...new Set(g.fields.filter((f) => !f.advanced).map((f) => f.part))];
            const parts = [...names.map((id) => ({ id, fields: g.fields.filter((f) => !f.advanced && f.part === id) })), { advanced: foldable, fields: g.fields.filter((f) => f.advanced) }].filter((x) => x.fields.length);
            parts.forEach(function (part) {
              const bad = part.fields.some((f) => errors[f.key]); %>
         <% if (part.advanced) { %><details class="more"<%= bad ? ' open' : '' %>><summary>Advanced</summary><% } %>
-        <% if (part.advanced && g.id === 'modules') { %>
-        <div class="notice warn" role="note"><strong>Attention:</strong> when you change these settings, your site loses its connection to the official module hub. Modules, updates, the price and the price chart, and other services will then not work, or only in part. Change them only if you understand what you do. <button class="btn small" type="submit" name="_defaults" value="advanced" formnovalidate>Set back to default</button></div>
-        <% } %>
         <% if (part.id) { %><%- include('_agent_' + part.id, { status: locals.chatgpt }) %><% } %>
         <div class="grid2">
         <% part.fields.forEach(function (f) {
              const err = errors[f.key];
              const val = submitted[f.key] !== undefined ? submitted[f.key] : f.value; %>
-          <div class="field">
+          <div class="field<%= f.key === 'hub.checkin' ? ' span2' : '' %>">
             <% if (f.source === 'admin') { %><span class="src"><label class="check small"><input type="checkbox" name="<%= f.type === 'secret' ? 'clear__' : 'reset__' %><%= f.key %>" value="1"> <%= f.type === 'secret' ? 'Delete' : 'Reset' %></label></span><% } else if (f.source === 'env') { %><span class="src">set on the server</span><% } %>
             <% if (f.type === 'bool') { %>
               <label class="check"><input type="checkbox" id="f-<%= f.key %>" name="<%= f.key %>" value="1" <%= val === true || val === '1' ? 'checked' : '' %>> <%= f.label %></label>
@@ -53,10 +53,19 @@
               <% } else if (f.type === 'int') { %>
                 <input type="number" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" <% if (f.min !== undefined) { %>min="<%= f.min %>"<% } %> <% if (f.max !== undefined) { %>max="<%= f.max %>"<% } %>>
               <% } else { %>
-                <input type="text" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" spellcheck="false">
+                <input type="text" id="f-<%= f.key %>" name="<%= f.key %>" value="<%= val %>" spellcheck="false"<% if (f.placeholder) { %> placeholder="<%= f.placeholder %>"<% } %>>
               <% } %>
             <% } %>
             <% if (f.help || f.more) { %><div class="help"><%= f.help %><% if (f.more) { %> <a href="<%= f.more[1] %>" target="_blank" rel="noopener"><%= f.more[0] %></a><% } %></div><% } %>
+            <% if (f.key === 'hub.checkin' && locals.checkin) { const c = checkin; const when = (d) => new Date(d).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; %>
+            <details class="more checkin-msg" id="checkin">
+              <summary>What is sent?</summary>
+              <p class="note">Last delivered: <%= c.lastOkAt ? when(c.lastOkAt) : 'never' %><% if (c.enabled && c.notBefore && !c.lastOkAt) { %> · first one not before <%= when(c.notBefore) %><% } %><% if (c.enabled && c.lastError) { %> · last problem: <%= c.lastError %><% } %></p>
+              <p class="note"><%= c.enabled ? 'This is everything that is sent.' : 'This would be sent. The check-in is off, so it stays here.' %> The hub also sees the IP address of this server, as with every connection. <a href="/help/check-in" target="_blank" rel="noopener">More about it</a></p>
+              <pre class="code-block"><%= JSON.stringify(c.message, null, 2) %></pre>
+              <p class="note">Never sent: wallets, users, payments, messages, your pages, passwords and keys.</p>
+            </details>
+            <% } %>
             <% if (err) { %><div class="err"><%= err %></div><% } %>
           </div>
         <% }) %>
@@ -65,7 +74,9 @@
         <% }) %>
         <div class="row">
           <button class="btn primary" type="submit">Save</button>
-          <% if (g.id === 'xrpl') { %>
+          <% if (g.id === 'modules') { %>
+            <button class="btn" type="submit" name="_defaults" value="advanced" formnovalidate>Set back to default</button>
+          <% } else if (g.id === 'xrpl') { %>
             <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_primary">Test primary</button>
             <button class="btn" type="button" data-test="xrpl" data-url-field="f-xrpl.node_fallback">Test fallback</button>
           <% } else if (g.id === 'xaman') { %>

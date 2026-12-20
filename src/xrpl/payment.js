@@ -1,9 +1,10 @@
 // XRP payments: request validation, destination/sender checks, ledger verification and history.
 // Used by Send (Xaman, WalletConnect) and by passkey-wallet signing (routes/webauthn.js).
 // Scope: direct XRP payments only (no paths, no SendMax, no partial payments, no tokens).
-import { xrpToDrops, dropsToXrp, isValidClassicAddress } from "xrpl";
+import { xrpToDrops, dropsToXrp, getBalanceChanges, isValidClassicAddress } from "xrpl";
 import { creditMemo, memoText } from "./memo.js";
 import { request, nodeStatus } from "./client.js";
+import { TF_FILL_OR_KILL, fromUnits, toUnits } from "./swap.js";
 
 export const ABS_MAX_DROPS = 100_000_000_000n; // 100k XRP hard ceiling, admins can only lower it
 const LSF_REQUIRE_DEST_TAG = 0x00020000;
@@ -252,7 +253,67 @@ export function historyEntry(item, account) {
   };
 }
 
-/** Payments of an account, newest first. marker: opaque value from the previous page. */
+/**
+ * What a transaction moved on `account`, per currency, without the network fee: { gave, got } (amount views), from
+ * the balance changes in the metadata. A swap moves one currency out and one in.
+ */
+function movedBy(meta, account, feeDrops) {
+  const sums = new Map();
+  for (const entry of getBalanceChanges(meta) || []) {
+    if (entry.account !== account) continue;
+    for (const b of entry.balances || []) {
+      const key = b.currency === "XRP" ? "XRP" : `${b.currency}/${b.issuer}`;
+      sums.set(key, (sums.get(key) || 0n) + (toUnits(b.value) ?? 0n));
+    }
+  }
+  if (sums.has("XRP")) sums.set("XRP", sums.get("XRP") + BigInt(feeDrops || 0));
+  const view = (key, units) => {
+    const value = fromUnits(units < 0n ? -units : units);
+    if (key === "XRP") return amountView((units < 0n ? -units : units).toString()); // micro units of XRP = drops
+    const [currency, issuer] = key.split("/");
+    return { ...amountView({ currency, issuer, value }), value };
+  };
+  let gave = null;
+  let got = null;
+  for (const [key, units] of sums) {
+    if (units < 0n && !gave) gave = view(key, units);
+    if (units > 0n && !got) got = view(key, units);
+  }
+  return { gave, got };
+}
+
+/**
+ * A swap of `account` as a history row: an own OfferCreate with tfFillOrKill (filled at once or not at all; with a
+ * platform fee it is the inner part of a Batch, the fee shows as its own payment). Orders (without fill-or-kill)
+ * stay in the order book's tabs. `gave`/`got`: what really moved; when it was not filled, what was asked.
+ */
+export function swapEntry(item, account) {
+  const tx = item?.tx_json || item?.tx;
+  if (!tx || tx.TransactionType !== "OfferCreate" || tx.Account !== account || !(Number(tx.Flags || 0) & TF_FILL_OR_KILL)) return null;
+  const meta = item.meta || {};
+  const result = String(meta.TransactionResult || "");
+  const moved = result === "tesSUCCESS" ? movedBy(meta, account, tx.Fee) : { gave: null, got: null };
+  const closeIso = item.close_time_iso || (tx.date != null ? new Date((Number(tx.date) + 946684800) * 1000).toISOString() : null);
+  return {
+    kind: "swap",
+    hash: item.hash || tx.hash || "",
+    ledger_index: item.ledger_index ?? tx.ledger_index ?? null,
+    date: closeIso,
+    direction: "swap",
+    counterparty: null,
+    amount: null,
+    gave: moved.gave || amountView(tx.TakerGets),
+    got: moved.got || amountView(tx.TakerPays),
+    filled: result === "tesSUCCESS",
+    destination_tag: null,
+    memo: memoText(tx),
+    fee_drops: String(tx.Fee || ""),
+    result,
+    validated: item.validated !== false
+  };
+}
+
+/** Payments and swaps of an account, newest first. marker: opaque value from the previous page. */
 export async function paymentHistory(account, { limit = 20, marker } = {}) {
   const payload = { command: "account_tx", account, ledger_index_min: -1, ledger_index_max: -1, limit: Math.min(Math.max(limit, 1), 50), forward: false };
   if (marker) payload.marker = marker;
@@ -263,7 +324,7 @@ export async function paymentHistory(account, { limit = 20, marker } = {}) {
     if (err?.data?.error === "actNotFound") return { entries: [], marker: null };
     throw err;
   }
-  const entries = (res.result?.transactions || []).map((t) => historyEntry(t, account)).filter(Boolean);
+  const entries = (res.result?.transactions || []).map((t) => historyEntry(t, account) || swapEntry(t, account)).filter(Boolean);
   return { entries, marker: res.result?.marker || null };
 }
 

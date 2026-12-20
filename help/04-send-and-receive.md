@@ -62,7 +62,7 @@ Want to tell incoming payments apart? Enter a **destination tag**: the QR code t
 
 ## History
 
-**Payments** lists XRP payments in and out of your account, newest first, with the memo if there is one. The result in the last column links to the transaction in the explorer. **Load more** shows older ones.
+**Payments and swaps** lists payments in and out of your account and your swaps, newest first, with the memo if there is one. A swap shows what left your account and what came in; if it was not filled because the price moved, it says **not filled** and nothing moved except the network fee. With a platform fee, the fee is listed as its own payment. Orders are in the **Open** and **Filled** tabs next to the order book. The result in the last column links to the transaction in the explorer. **Load more** shows older ones.
 
 ## Limits
 

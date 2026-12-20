@@ -128,7 +128,7 @@ export function sendRouter() {
   const pollLimiter = rateLimit("send:poll", 240, 60);
 
   // My Account data ----------------------------------------------------------------
-  r.get("/wallet/summary", requireSession, async (req, res) => {
+  r.get("/wallet/summary", requireSession, rateLimit("wallet:summary", 60, 60), async (req, res) => {
     const owner = req.owner;
     const network = await getSetting("xrpl.network");
     const enabled = await getSetting("payments.send_enabled");
@@ -300,7 +300,7 @@ export function sendRouter() {
     return res.json(statusBody(row, await getSetting("xrpl.network")));
   });
 
-  r.post("/send/cancel/:uid", requireSession, async (req, res) => {
+  r.post("/send/cancel/:uid", requireSession, rateLimit("send:cancel", 20, 60), async (req, res) => {
     const uid = String(req.params.uid || "").trim();
     const row = /^[0-9a-f]{32}$/.test(uid) ? await getJson(sendKey(uid)) : null;
     if (!row || row.wallet !== req.owner.wallet_address) return res.status(404).json({ ok: false, error: "payment request not found", code: "SEND_NOT_FOUND" });

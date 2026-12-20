@@ -7,7 +7,7 @@ import { resetDatabase, newAgent, loginAs, teardown, adminWallet } from "./helpe
 import { logPaymentStart, logPaymentUpdate } from "../src/services/payments.js";
 import { saveGroup, resetSettingsCache } from "../src/services/settings.js";
 import { setJson } from "../src/db/redis.js";
-import { parsePaymentRequest, paymentInScope, evaluatePayment, evaluateLedgerTx, historyEntry, receiveUri } from "../src/xrpl/payment.js";
+import { parsePaymentRequest, paymentInScope, evaluatePayment, evaluateLedgerTx, historyEntry, swapEntry, receiveUri } from "../src/xrpl/payment.js";
 import { creditMemo, memoText } from "../src/xrpl/memo.js";
 
 const PAYMENT_MEMO = creditMemo("Sent");
@@ -130,6 +130,27 @@ describe("ledger verification", () => {
 });
 
 describe("history and receive", () => {
+  test("own swaps (fill-or-kill offers) show what moved; orders and offers of others are left out", () => {
+    const me = addr();
+    const issuer = addr();
+    const RL = "524C555344000000000000000000000000000000";
+    const offer = { TransactionType: "OfferCreate", Account: me, Flags: 0x000c0000, Fee: "12", TakerGets: "10000000", TakerPays: { currency: RL, issuer, value: "7.8" }, Memos: [{ Memo: { MemoType: Buffer.from("text/plain").toString("hex"), MemoData: Buffer.from("Swapped with XRPL TOOLS by xrpl.army").toString("hex") } }] };
+    const meta = { TransactionResult: "tesSUCCESS", AffectedNodes: [
+      { ModifiedNode: { LedgerEntryType: "AccountRoot", FinalFields: { Account: me, Balance: "89999988" }, PreviousFields: { Balance: "100000000" } } },
+      { ModifiedNode: { LedgerEntryType: "RippleState", FinalFields: { Balance: { currency: RL, issuer: "rrrrrrrrrrrrrrrrrrrrBZbvji", value: "7.912345" }, LowLimit: { currency: RL, issuer: me, value: "1000" }, HighLimit: { currency: RL, issuer, value: "0" } }, PreviousFields: { Balance: { currency: RL, issuer: "rrrrrrrrrrrrrrrrrrrrBZbvji", value: "0" } } } }
+    ] };
+    const e = swapEntry({ hash: "EF", validated: true, close_time_iso: "2026-12-20T10:00:00Z", tx_json: offer, meta }, me);
+    assert.equal(e.kind, "swap");
+    assert.deepEqual([e.gave.value, e.gave.currency, e.got.value, e.got.currency, e.filled], ["10", "XRP", "7.912345", "RLUSD", true], "the network fee is not part of the swap");
+    assert.equal(e.memo, "Swapped with XRPL TOOLS by xrpl.army");
+    const killed = swapEntry({ tx_json: offer, meta: { TransactionResult: "tecKILLED", AffectedNodes: [] } }, me);
+    assert.deepEqual([killed.filled, killed.gave.value, killed.got.value, killed.got.currency], [false, "10", "7.8", "RLUSD"], "not filled: what was asked");
+    assert.equal(swapEntry({ tx_json: { ...offer, Flags: 0x00080000 }, meta }, me), null, "an order is not a swap");
+    assert.equal(swapEntry({ tx_json: { ...offer, Account: issuer }, meta }, me), null, "someone else's offer");
+    assert.equal(historyEntry({ tx_json: offer, meta }, me), null);
+  });
+
+
   test("payments in and out are mapped, other transactions skipped", () => {
     const me = addr();
     const other = addr();
