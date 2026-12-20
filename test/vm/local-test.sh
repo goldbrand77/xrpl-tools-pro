@@ -25,6 +25,7 @@ v() { "$VM" ssh "$NAME" "$@"; }
 step "VM $REL up"
 "$VM" up "$NAME" "$REL" "$SSHP" "$HTTPP"
 "$VM" push "$NAME" >/dev/null
+# shellcheck disable=SC2034 # used inside the check string below
 UFW_BEFORE="$(v ufw status | head -1)"
 
 step "personal install (no domain)"

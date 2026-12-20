@@ -629,7 +629,7 @@ info "Manage:   $SLUG status | logs | update | backup | doctor | setup-code"
 # Inside an if condition a non-zero exit does not fire the ERR trap (exit 2 = setup closed).
 if code_out="$(cd "$BASE/current" && as_app "$NODE" scripts/setup-code.js --plain 2>&1)"; then rc=0; else rc=$?; fi
 if [[ $rc -eq 0 ]]; then
-  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"setup_code\":$(json_str "$code_out")"
+  progress "done" ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"setup_code\":$(json_str "$code_out")"
   [[ "$LOCAL" == 1 ]] && info "Open it in a browser on this computer. Other devices can't reach it (personal install)."
   if [[ "$FRESH" == 1 ]]; then
     printf '\n    %sOpen %s/setup and enter this one-time setup code:%s\n\n        %s%s%s\n\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
@@ -643,10 +643,10 @@ if [[ $rc -eq 0 ]]; then
     printf '\n    %sSetup is still open. New one-time code for %s/setup:%s %s%s%s\n' "$B" "$PUBLIC_URL" "$N" "$B" "$code_out" "$N"
   fi
 elif [[ $rc -eq 2 ]]; then
-  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"admin_exists\":true"
+  progress "done" ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false),\"admin_exists\":true"
   ok "An admin exists: log in at $PUBLIC_URL/admin"
 else
-  progress done ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false)"
+  progress "done" ",\"url\":$(json_str "$PUBLIC_URL"),\"version\":$(json_str "$VERSION"),\"local\":$([[ $LOCAL == 1 ]] && echo true || echo false)"
   warn "Could not create a setup code: $code_out"
 fi
 if [[ "$HUB" == 1 ]]; then

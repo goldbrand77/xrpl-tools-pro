@@ -83,7 +83,7 @@ try {
       const title = await page.title();
       if (/not found/i.test(title)) found.push("page not found");
       for (const f of await measure()) found.push(`${width}: ${f}`);
-      if (SHOTS && width === 390) await page.screenshot({ path: path.join(SHOTS, `layout${url.replace(/[/#]/g, "-")}.png`), fullPage: true });
+      if (SHOTS && width === Number(process.env.E2E_SHOT_WIDTH || 390)) await page.screenshot({ path: path.join(SHOTS, `layout${url.replace(/[/#]/g, "-")}.png`), fullPage: true });
     }
     failures += found.length;
     console.log(`${found.length ? "  ✘" : "  ✔"} ${url}${found.map((f) => `\n      ${f}`).join("")}`);

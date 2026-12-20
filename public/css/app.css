@@ -654,12 +654,13 @@ details.more > summary:hover { color: var(--text); }
 /* My Account: the three cards on top (XRP, RLUSD, price desk) */
 .acct-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
 .acct-top > .card { margin: 0; min-width: 0; display: flex; flex-direction: column; }
-.desk-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.desk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; } /* wraps on small phones (320 px) instead of pushing the page wider */
 .desk-head h3 { margin: 0; font-size: 16px; white-space: nowrap; }
 .desk-head .badge, .desk-head [data-p="change"] { white-space: nowrap; }
 .desk-head img { flex: none; border-radius: 50%; }
 .desk-head > .muted { margin-left: auto; }
 .desk-head .desk-trade { margin-left: auto; }
+.desk-price .desk-head [data-p="change"] { order: 3; } /* title and Trade stay on top; the change badge wraps below when space is short */
 .stat-lg { font-size: 30px; line-height: 1.15; margin: 2px 0 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk-lines { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0 0 8px; font-size: 13px; }
 .desk-lines dt { color: var(--muted); }

@@ -6,6 +6,7 @@
 - **Get this App** shows the personal install next to the server command.
 - The setup page takes the code from the link (`/setup#code=…`). The code stays in the browser.
 - `install.sh --progress-file FILE` writes the progress as JSON lines, for tools that follow the install.
+- Fixed: on small phones (320 px) the price card's Trade button pushed My Account wider than the screen. Title and Trade now share the top line; the 24 h change moves below when space is short.
 
 ## v0.6.1 (2026-12-20)
 
