@@ -710,14 +710,3 @@ details.more > summary:hover { color: var(--text); }
 @media (max-width: 900px) {
   .send-layout { grid-template-columns: minmax(0, 1fr); }
 }
-
-/* Get this App: the guided installer */
-.get-install h3 { font-size: 15px; margin: 18px 0 6px; }
-.get-steps { list-style: none; counter-reset: gs; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 14px 0 6px; }
-.get-steps li { counter-increment: gs; border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 4px; align-content: start; }
-.get-steps li::before { content: counter(gs); display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--bg, #0b0f14); font-weight: 700; font-size: 13px; }
-.get-steps strong { font-size: 14px; }
-.get-steps span { color: var(--muted); font-size: 13px; }
-.copy-box { display: flex; gap: 8px; align-items: flex-start; }
-.copy-box .code-block { flex: 1; min-width: 0; margin: 0; white-space: pre; }
-@media (max-width: 640px) { .get-steps { grid-template-columns: 1fr; } .copy-box { flex-direction: column; align-items: stretch; } }

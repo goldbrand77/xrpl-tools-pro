@@ -1,4 +1,4 @@
-// Setup: the guided installers open /setup#code=XXXX-XXXX-XXXX-XXXX. The code sits after "#", so the browser
+// Setup: /setup#code=XXXX-XXXX-XXXX-XXXX fills in the setup code. The code sits after "#", so the browser
 // never sends it to the server or a log; it is put into the field and removed from the address bar.
 (function () {
   const m = /^#code=([A-Za-z0-9-]{1,32})$/.exec(location.hash);

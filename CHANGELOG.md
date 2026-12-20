@@ -2,14 +2,10 @@
 
 ## v0.7.0 (2026-12-20)
 
-- **Guided installer for Mac and Ubuntu**: paste one line into Terminal. It asks where XRPL TOOLS should run, your server's address and login, your domain and e-mail, checks the server and that the domain points to it (and says which DNS record to create), installs over SSH, follows the progress (a lost connection doesn't stop the install), and opens the setup page with the code filled in. It belongs to one release and checks the install script's SHA-256 before anything runs. Passwords are typed into ssh itself and never stored.
-- **Only for yourself** (`install.sh --local`, or "On this computer only" in the guided installer): XRPL TOOLS on an Ubuntu 22.04 / 24.04 computer without a domain, at `http://localhost:5890`. Nothing is reachable from the network: no nginx, no certificate, firewall unchanged, the app listens on 127.0.0.1 only and answers only requests for `localhost`. The module hub works as on a server.
-- **Get this App** shows the guided installer with a Copy button, the three steps, and the server command folded below.
-- The setup page takes the code from the link (`/setup#code=…`), so the installers can open it filled in. The code stays in the browser.
-- `install.sh --progress-file FILE` writes the progress as JSON lines for the guided installers.
-- **Windows installer** (test build, not signed yet): the same steps as the guided installer in a window, for Windows 10 and 11 (x64 and Arm).
-- Fixed: the installers install exactly their own release (a release candidate fetched the final tag, which doesn't exist yet). A repair never downgrades a newer install.
-- Fixed: the guided installer on Ubuntu stopped without a word when the domain didn't resolve yet, and on a real terminal its error messages were hidden.
+- **Only for yourself** (`install.sh --local`): XRPL TOOLS on an Ubuntu 22.04 / 24.04 computer without a domain, at `http://localhost:5890`. Nothing is reachable from the network: no nginx, no certificate, firewall unchanged, the app listens on 127.0.0.1 only and answers only requests for `localhost`. The module hub works as on a server.
+- **Get this App** shows the personal install next to the server command.
+- The setup page takes the code from the link (`/setup#code=…`). The code stays in the browser.
+- `install.sh --progress-file FILE` writes the progress as JSON lines, for tools that follow the install.
 
 ## v0.6.1 (2026-12-20)
 

@@ -26,7 +26,7 @@ LOCAL=0; PROGRESS_FILE=""; STEP_NO=0
 
 # --- output ---------------------------------------------------------------------------------------
 if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
-# --progress-file: one JSON line per event, for the guided installers (Mac Terminal, Windows app).
+# --progress-file: one JSON line per event, for tools that follow the install.
 json_str() {
   local s="$1"
   s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/}"; s="${s//$'\t'/ }"
@@ -78,7 +78,7 @@ Usage: sudo bash install.sh --domain <name> --email <address> [options]
                          folders, database, services and command (xrpl-tools-NAME). Needs --port.
   --no-checkin           No daily check-in with the module hub (see Help: "Daily check-in"; change it later
                          in the admin panel)
-  --progress-file FILE   Also write the progress as JSON lines to FILE (for the guided installers)
+  --progress-file FILE   Also write the progress as JSON lines to FILE (for tools that follow the install)
   --yes                  No questions; fail if something is missing
 EOF
 }
@@ -344,7 +344,7 @@ if [[ -f "$REL/.install-complete" && -z "$SOURCE" ]]; then
 else
   rm -rf "$REL.tmp"; mkdir -p "$REL.tmp"
   if [[ -n "$SOURCE" ]]; then
-    tar -C "$SOURCE" --exclude=./node_modules --exclude=./desktop --exclude=./.git --exclude=./.env --exclude=./.dev \
+    tar -C "$SOURCE" --exclude=./node_modules --exclude=./.git --exclude=./.env --exclude=./.dev \
         --exclude=./repositories --exclude=./releases.json --exclude=./coverage -cf - . | tar -C "$REL.tmp" -xf -
     echo "source $SOURCE $(date -u +%FT%TZ)" > "$REL.tmp/RELEASE"
   else

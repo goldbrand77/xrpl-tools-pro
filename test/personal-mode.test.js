@@ -38,36 +38,3 @@ describe("personal mode", () => {
     }
   });
 });
-
-describe("guided installer", () => {
-  const run = async (env) => {
-    const { spawnSync } = await import("node:child_process");
-    return spawnSync("bash", ["guided-install.sh"], { env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env }, input: "", encoding: "utf8", timeout: 20000 });
-  };
-
-  test("the script is valid bash and keeps its release placeholders in the repository", async () => {
-    const { spawnSync } = await import("node:child_process");
-    assert.equal(spawnSync("bash", ["-n", "guided-install.sh"]).status, 0);
-    const fs = await import("node:fs");
-    const src = fs.readFileSync("guided-install.sh", "utf8");
-    assert.match(src, /^XT_VERSION="@VERSION@"$/m);
-    assert.match(src, /^XT_INSTALL_SHA256="@INSTALL_SHA256@"$/m);
-  });
-
-  test("an unbuilt copy refuses to run before it downloads anything", async () => {
-    const r = await run({ XT_MODE: "server" });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /not built by a release/);
-  });
-
-  test("on this computer only is refused where it isn't supported (skipped on a supported machine)", async () => {
-    const os = await import("node:os");
-    const fs = await import("node:fs");
-    const rel = fs.existsSync("/etc/os-release") ? fs.readFileSync("/etc/os-release", "utf8") : "";
-    const supported = /^ID=ubuntu$/m.test(rel) && /^VERSION_ID="(22\.04|24\.04)"$/m.test(rel) && os.arch() === "x64";
-    if (supported) return; // never start a real install on the test machine; the VM test covers this mode
-    const r = await run({ XT_MODE: "local", XT_INSTALL_SH: "install.sh", XT_PORT: "5890", XT_CHECKIN: "no" });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /Ubuntu 22\.04 \/ 24\.04/);
-  });
-});
