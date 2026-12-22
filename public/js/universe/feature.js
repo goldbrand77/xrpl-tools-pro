@@ -4,7 +4,7 @@
 // otherwise the window shows the payment details for any wallet. The hub sees the payment on the ledger and starts
 // the feature; this window follows the order until it is paid.
 import { api, loadSeedVault, passkeyErrorMessage } from "../api.js";
-import { signFlow } from "./trade.js";
+import { signFlow, WAITING } from "./trade.js";
 
 const HUB = "/api/amm";
 const POLL_MS = 4000;
@@ -48,9 +48,11 @@ export function featureCta(p) {
     if (!box.isConnected && !box.parentNode) return;
     if (!offer.available && offer.code !== "FULL") return;
     const until = offer.featured_until;
+    const level = offer.featured_level || 0;
+    // Featured now: the next purchase raises the level (crown from level 2) and adds its days after the current end.
     box.append(
-      h("button", { type: "button", class: "fp-open", disabled: !offer.available, onclick: () => openFeature(p, offer) }, until ? "★ Extend feature" : "★ Feature pool"),
-      h("small", {}, until ? `Featured until ${day(until)}.` : offer.available ? `From ${fmt(offer.packages[0].xrp, 0)} XRP for ${offer.packages[0].days} days: a ring and its name in every XRPL TOOLS universe.` : offer.reason));
+      h("button", { type: "button", class: `fp-open${until ? " crown" : ""}`, disabled: !offer.available, onclick: () => openFeature(p, offer) }, until ? `♛ Feature to level ${level + 1}` : "★ Feature pool"),
+      h("small", {}, until ? `Featured at level ${level} until ${day(until)}. Another purchase raises it to level ${level + 1}: a gold crown, larger and brighter in every universe, and its days are added after ${day(until)}.` : offer.available ? `From ${fmt(offer.packages[0].xrp, 0)} XRP for ${offer.packages[0].days} days: a ring and its name in every XRPL TOOLS universe.` : offer.reason));
   }).catch(() => {});
   return box;
 }
@@ -118,7 +120,9 @@ export function openFeature(p, offer) {
       cards[2].extra.querySelector(".fp-off").textContent = off > 0 ? `${fmt(off, 1)} % off professional's price per day` : "professional's price per day";
       for (const b of curBtns) b.setAttribute("aria-pressed", String(b.textContent === st.cur));
       const days = st.pack === "individual" ? st.days : offer.packages.find((x) => x.id === st.pack).days;
-      summary.textContent = `${offer.pool.pair} featured for ${days} days${offer.featured_until ? ` after ${day(offer.featured_until)}` : ""}: ${amountText(priceOf(st.pack))}`;
+      summary.textContent = offer.featured_until
+        ? `${offer.pool.pair} to level ${(offer.featured_level || 0) + 1}, ${days} more days after ${day(offer.featured_until)}: ${amountText(priceOf(st.pack))}`
+        : `${offer.pool.pair} featured for ${days} days: ${amountText(priceOf(st.pack))}`;
     }
     go.onclick = async () => {
       go.disabled = true; err.hidden = true; go.textContent = "Making the order…";
@@ -133,7 +137,7 @@ export function openFeature(p, offer) {
     };
     body.replaceChildren(...[
       h("p", { class: "fp-intro" }, `A featured pool gets a ring and its name, visible from every distance, in the AMM universe of every XRPL TOOLS installation, and a "featured" chip in its card.`),
-      offer.featured_until ? h("p", { class: "fp-note" }, `${offer.pool.pair} is featured until ${day(offer.featured_until)}. A new purchase starts after that.`) : null,
+      offer.featured_until ? h("p", { class: "fp-note" }, `${offer.pool.pair} is featured at level ${offer.featured_level || 1} until ${day(offer.featured_until)}. This purchase raises it to level ${(offer.featured_level || 1) + 1} right away (gold crown, larger and brighter) and adds its days after that date. Each purchase counts as one level while it runs or waits to run.`) : null,
       h("div", { class: "fp-packs" }, cards.map((c) => c.el)),
       offer.currencies.length > 1 ? h("div", { class: "fp-cur", role: "group", "aria-label": "Pay with" }, h("span", {}, "Pay with"), curBtns) : null,
       summary, err, go,
@@ -146,7 +150,7 @@ export function openFeature(p, offer) {
     const o = st.order;
     const left = Math.max(0, Number(o.amount) - Number(o.paid || 0));
     const amount = String(Number(left.toFixed(6)));
-    const status = h("p", { class: "fp-status", role: "status" }, "Waiting for your payment…");
+    const status = h("p", { class: "fp-status wait", role: "status" }, "Waiting for your payment…");
     const parts = [
       h("p", { class: "fp-sum" }, `${o.pair} · ${o.days} days · order ${o.order_no}`),
       h("div", { class: "fp-amount" }, h("b", {}, `${fmt(amount, 6)} ${o.currency}`), copyBtn(amount)),
@@ -189,8 +193,9 @@ export function openFeature(p, offer) {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        const res = await signFlow("/featured/pay", { order_no: String(o.order_no), key: st.key }, { setStatus: (t, cls) => { say.textContent = t; say.className = `fp-note ${cls || ""}`; }, progress, pin, method, stopped: () => st.stopped });
+        const res = await signFlow("/featured/pay", { order_no: String(o.order_no), key: st.key }, { setStatus: (t, cls) => { say.textContent = t; say.className = `fp-note ${cls || (WAITING.test(t || "") ? "wait" : "")}`; }, progress, pin, method, stopped: () => st.stopped });
         say.textContent = res.message || "";
+        if (res.status === "success") document.dispatchEvent(new CustomEvent("wallet:changed"));
         if (res.status === "success") { say.className = "fp-note good"; status.textContent = "Paid on the ledger. Waiting for the hub to confirm…"; } else btn.disabled = false;
       } catch (e) {
         say.textContent = passkeyErrorMessage(e, e.message || "Could not pay."); say.className = "fp-note bad"; btn.disabled = false;
@@ -212,8 +217,9 @@ export function openFeature(p, offer) {
           status.textContent = `Thank you! ${o.pair} is featured until ${day(o.featured_until)}. It shows in every universe with the next pool list (a minute or two).`;
           return;
         }
+        if (o.status === "underpaid") status.className = "fp-status";
         if (o.status === "underpaid") status.textContent = `${o.paid} of ${o.amount} ${o.currency} arrived. Send the rest with the same destination tag.`;
-        if (o.status === "expired") { save(p.id, null); status.textContent = "This order has expired. Choose a package again."; return; }
+        if (o.status === "expired") { save(p.id, null); status.className = "fp-status"; status.textContent = "This order has expired. Choose a package again."; return; }
       } catch {}
       st.polling = setTimeout(tick, POLL_MS);
     };

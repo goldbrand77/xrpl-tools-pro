@@ -109,7 +109,7 @@ function swapView(p, risk) {
   const give = () => (pair ? giveTok()?.name || (st.side === "buy" ? p.code2 : p.code) : st.side === "buy" ? "XRP" : p.code);
   const getName = () => (pair ? getTok()?.name || (st.side === "buy" ? p.code : p.code2) : st.side === "buy" ? p.code : "XRP");
   const direction = () => (pair ? "TOKEN_TOKEN" : st.side === "buy" ? "XRP_TOKEN" : "TOKEN_XRP");
-  const setStatus = (t, kind = "") => { status.textContent = t || ""; status.className = `trade-status ${kind}`; };
+  const setStatus = statusLine(status);
   const clearQuote = () => { st.quote = null; out.lastChild.textContent = "–"; facts.replaceChildren(); notes.replaceChildren(); impactBox.hidden = true; updateGo(); };
 
   function updateGo() {
@@ -341,6 +341,13 @@ function swapView(p, risk) {
   return { el, stop: () => { st.stopped = true; clearTimeout(st.timer); clearTimeout(st.typing); } };
 }
 
+/** Messages that wait for the wallet or the ledger: shown with a spinner and a soft glow. */
+export const WAITING = /…$|Scan the QR code/;
+/** A status line setter: text, kind (ok, warn, bad) and the waiting look for messages that wait. */
+function statusLine(el) {
+  return (t, kind = "") => { el.textContent = t || ""; el.className = `trade-status ${kind}${!kind && WAITING.test(t || "") ? " wait" : ""}`; };
+}
+
 /** Facts from the risk shield, right above the button; high risk and lookalikes need a tick. */
 function riskWarning(p, risk) {
   if (!risk.reasons?.length && !risk.confirm) return h("div", { hidden: true });
@@ -442,7 +449,7 @@ function orderView(p, risk) {
     h("label", { class: "slip" }, "Valid for ", expiry),
     total, lines, farBox, riskBox, pin, go, status, progress, openBox);
 
-  const setStatus = (t, kind = "") => { status.textContent = t || ""; status.className = `trade-status ${kind}`; };
+  const setStatus = statusLine(status);
   const poolPrice = () => (st.info?.price_token_per_xrp ? 1 / st.info.price_token_per_xrp : null); // XRP per token
   const sig = (v) => String(Number(Number(v).toPrecision(6)));
   const body = () => ({ pool: p.id, side: st.side, amount: amount.value.trim().replace(",", "."), price: price.value.trim().replace(",", "."), expiry: expiry.value, price_confirmed: farOk.checked });
@@ -595,7 +602,7 @@ function liquidityView(p, risk) {
   el.append(off, pos, h("div", { class: "tsides" }, sideAdd, sideOut), modes, amountBox, h("div", { class: "row" }, have, quick),
     out, facts, slipBox, impactBox, riskBox, pin, go, status, progress, extra, note);
 
-  const setStatus = (t, kind = "") => { status.textContent = t || ""; status.className = `trade-status ${kind}`; };
+  const setStatus = statusLine(status);
   const typed = () => amount.value.trim().replace(",", ".").replace(/\s*%$/, "");
   const body = () => ({ pool: p.id, action: st.side, mode: st.mode, ...(st.side === "deposit" ? { amount: typed() } : { percent: typed() }), limit_bps: st.limit, impact_confirmed: impactOk.checked });
   const price = () => (st.info?.reserves?.xrp > 0 ? st.info.reserves.token / st.info.reserves.xrp : null); // token per XRP
@@ -714,7 +721,7 @@ function liquidityView(p, risk) {
     const status2 = h("p", { class: "trade-status", role: "status" });
     const progress2 = h("div", { class: "trade-progress", hidden: true });
     const btn = h("button", { type: "button", class: "trade-go", disabled: true }, label);
-    const say = (t, kind = "") => { status2.textContent = t || ""; status2.className = `trade-status ${kind}`; };
+    const say = statusLine(status2);
     let checked = false, busy = false;
     const check2 = async () => {
       checked = false; btn.disabled = true; facts2.replaceChildren();

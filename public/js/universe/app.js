@@ -136,8 +136,11 @@ const FEATURED_TEXT = "Featured: this is the pool of xrpl.army, the team behind 
 const dayText = (iso) => (iso ? new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
 /** The featured note of a pool: xrpl.army's own (ft 1) or a paid feature (ft 2, fu: until). */
 const featuredText = (p) => (p.ft === 2
-  ? `Featured, paid: someone paid xrpl.army to feature this pool${p.fu ? ` until ${dayText(p.fu)}` : ""}. Promotion, not a recommendation: its size, score and risk shield are worked out exactly like every other pool's.`
+  ? `Featured, paid${p.fl > 1 ? `, level ${p.fl} (bought ${p.fl} times in a row)` : ""}: someone paid xrpl.army to feature this pool${p.fu ? ` until ${dayText(p.fu)}` : ""}. Promotion, not a recommendation: its size, score and risk shield are worked out exactly like every other pool's.`
   : FEATURED_TEXT);
+/** The mark of a featured pool: a crown from level 2 of a paid feature, else the star. */
+const featMark = (p) => (p.ft === 2 && p.fl > 1 ? "♛" : "★");
+const featChip = (p) => (p.ft === 2 ? (p.fl > 1 ? `♛ featured · level ${p.fl}` : "★ featured · paid") : "★ featured");
 let showLp = true, colorBy = "size", minLog = 0, maxLog = 1, fitted = false, seq = 0;
 const norm = (xrp) => Math.max(0, Math.min(1, (Math.log10(Math.max(xrp, 1)) - minLog) / (maxLog - minLog || 1)));
 const healthColor = (s) => (s === undefined || s === null ? "#475569" : `hsl(${Math.round(1.2 * s)}, 75%, 52%)`);
@@ -488,10 +491,11 @@ async function openAccount(account) {
 // --- My XRPL ---------------------------------------------------------------------------------------------------
 // Read when the page opens (and again after a trade) from the hub's account view, through this app; nothing about the
 // wallet is stored on the server. The hub shows XRPL mainnet, so on a testnet site it is the same address on mainnet.
-async function loadMine() {
+/** fresh: read the wallet from the ledger again (after its own swap, order, trust line or liquidity change). */
+async function loadMine(fresh = false) {
   if (!WALLET) return;
   try {
-    const [a, price] = await Promise.all([getJson(`${HUB}/accounts/${encodeURIComponent(WALLET)}`), getJson("/api/v1/price").catch(() => null)]);
+    const [a, price] = await Promise.all([getJson(`${HUB}/accounts/${encodeURIComponent(WALLET)}${fresh ? "?fresh=1" : ""}`), getJson("/api/v1/price").catch(() => null)]);
     remember(a.pools || []);
     mine = { a, chances: null, usd: Number(price?.rlusd) > 0 ? Number(price.rlusd) : null, ids: new Set([...a.positions.map((x) => x.p), ...a.holdings.map((x) => x.p), ...a.issued.map((x) => x.p)].filter(Boolean)), change: null };
     mineError = null;
@@ -668,13 +672,75 @@ function flyToMine() {
 $("only-mine")?.addEventListener("change", (e) => setOnlyMine(e.target.checked));
 document.addEventListener("myxrpl:open", flyToMine);
 let mineTimer = null;
-document.addEventListener("wallet:changed", () => { clearTimeout(mineTimer); mineTimer = setTimeout(loadMine, 8000); }); // the ledger and the hub need a moment
+let mineLater = null;
+/** After the wallet's own transaction: read it again in 6 s (next validated ledger) and once more in 25 s. */
+function refreshMineSoon() {
+  clearTimeout(mineTimer); clearTimeout(mineLater);
+  mineTimer = setTimeout(() => loadMine(true), 6000);
+  mineLater = setTimeout(() => loadMine(true), 25000);
+}
+document.addEventListener("wallet:changed", refreshMineSoon);
+// In the background: My XRPL every 2 minutes while the page is visible, so amounts and values stay current.
+setInterval(() => { if (WALLET && document.visibilityState === "visible") loadMine(); }, 120_000);
 
 // --- cards ----------------------------------------------------------------------------------------------------
 function card(...kids) { if (!kids.some((k) => k?.classList?.contains("trade"))) stopTrading(); $("card").dataset.my = ""; $("card-body").replaceChildren(...kids.filter(Boolean)); $("card").hidden = false; $("card").scrollTop = 0; }
 function showLoadingCard(title) { card(h("h2", {}, title), h("p", { class: "loading" }, "Loading…")); }
 function showErrorCard(title, msg) { card(h("h2", {}, title), h("p", { class: "loading" }, `Could not load: ${msg}`)); }
 const tile = (label, value, extra) => h("div", { class: "tile" }, h("small", {}, label), h("b", {}, value), extra || null);
+// --- the token's own links (from its issuer's xrpl.toml, read by the hub): an icon each, a warning before leaving ---
+// Fixed icon drawings (24 x 24, stroke), never built from link data.
+const LINK_SVG = {
+  website: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3z"/>',
+  x: '<path d="M4 4l16 16M20 4L4 20"/>',
+  telegram: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/>',
+  discord: '<path d="M7 7c3-1.5 7-1.5 10 0 1.5 2.5 2.5 5.5 2.5 9-1.5 1.3-3 2-4.5 2.5l-1-2M7 7C5.5 9.5 4.5 12.5 4.5 16c1.5 1.3 3 2 4.5 2.5l1-2"/><circle cx="9.5" cy="12.5" r="1"/><circle cx="14.5" cy="12.5" r="1"/>',
+  github: '<path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.5 11.5 0 0 0-6 0C6.8 2.8 5.8 3.1 5.8 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
+  youtube: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/>',
+  doc: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'
+};
+function linkKind(l) {
+  const host = l.host || "";
+  if (/(^|\.)(x|twitter)\.com$/.test(host)) return ["x", "X"];
+  if (/(^|\.)(t\.me|telegram\.(me|org))$/.test(host)) return ["telegram", "Telegram"];
+  if (/(^|\.)discord\.(gg|com)$/.test(host)) return ["discord", "Discord"];
+  if (/(^|\.)github\.com$/.test(host)) return ["github", "GitHub"];
+  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) return ["youtube", "YouTube"];
+  if (["whitepaper", "docs", "documentation", "document"].includes(l.type)) return ["doc", l.title || "Documents"];
+  if (l.type === "website") return ["website", l.title || "Website"];
+  return ["link", l.title || host];
+}
+function linkIcon(kind) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = LINK_SVG[kind] || LINK_SVG.link; // constant markup from LINK_SVG only
+  return s;
+}
+function tokenLinks(links) {
+  return h("div", { class: "tok-links" }, ...links.map((l) => {
+    const [kind, label] = linkKind(l);
+    return h("button", { type: "button", class: `tok-link ${kind}`, title: `${label} · ${l.host}`, "aria-label": `${label}: ${l.host}`, onclick: () => leaveTo(l, label) }, linkIcon(kind));
+  }), h("small", { class: "note" }, "Set by the issuer: xrpl.toml or its account domain"));
+}
+/** A small window before a link leaves XRPL TOOLS: where it goes, who says so, a reminder about seeds. */
+function leaveTo(l, label) {
+  document.querySelector(".leave-bg")?.remove();
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const go2 = h("a", { class: "leave-go", href: l.url, target: "_blank", rel: "noopener noreferrer nofollow", onclick: () => setTimeout(close, 0) }, "Open the site");
+  const box = h("div", { class: "leave-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "leave-t" },
+    h("h3", { id: "leave-t" }, "You are leaving XRPL TOOLS"),
+    h("p", {}, `${label} opens in a new tab: `, h("b", {}, l.host)),
+    h("p", { class: "leave-url" }, l.url),
+    h("p", { class: "note" }, "This link was set by the token's issuer (its xrpl.toml file or its account domain on the ledger). XRPL TOOLS doesn't check the sites it leads to. Never type your secret key or recovery words into a website."),
+    h("div", { class: "leave-actions" }, h("button", { type: "button", class: "leave-stay", onclick: close }, "Stay here"), go2));
+  const bg = h("div", { class: "leave-bg", onclick: (e) => { if (e.target === bg) close(); } }, box);
+  ($("uni") || document.body).append(bg);
+  document.addEventListener("keydown", onKey);
+  go2.focus();
+}
+
 const sec = (title, note, ...kids) => h("section", { class: "sec" }, h("h3", {}, title, note ? h("span", {}, note) : null), ...kids);
 const rows = (pairs) => h("dl", { class: "rows" }, pairs.filter(Boolean).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 const scoreChip = (s, label) => h("span", { class: `chip ${s >= 70 ? "ok" : s >= 40 ? "mid" : "bad"}` }, `${label ? `${label} ` : ""}${fmt(s)}`);
@@ -742,7 +808,7 @@ async function showPoolCard(p) {
   }
 
   const head = h("div", { class: "c-head" },
-    h("h2", {}, pairIcons(p, 34), pairName(p), p.ft ? h("span", { class: "chip featured", title: featuredText(p) }, p.ft === 2 ? "★ featured · paid" : "★ featured") : null, p.sc !== undefined ? scoreChip(p.sc, "score") : null, p.h !== undefined ? scoreChip(p.h, "health") : null),
+    h("h2", {}, pairIcons(p, 34), pairName(p), p.ft ? h("span", { class: `chip featured${p.fl > 1 ? " crown" : ""}`, title: featuredText(p) }, featChip(p)) : null, p.sc !== undefined ? scoreChip(p.sc, "score") : null, p.h !== undefined ? scoreChip(p.h, "health") : null),
     p.iou
       ? h("p", { class: "c-sub" }, "token/token pool · ", p.code, " by ", issuerLink(p.issuer), " · ", p.code2, " by ", issuerLink(p.issuer2))
       : h("p", { class: "c-sub" }, p.name ? `${p.name}${p.verified ? " ✓" : ""} · ` : "", p.cat ? `${p.cat.toLowerCase()} · ` : "", "issuer ", issuerLink(p.issuer), " · pool ", copyAddr(p.id)));
@@ -774,7 +840,8 @@ async function showPoolCard(p) {
 
 /** What the trading panel shows before a buy: the shield's red facts; high risk and lookalikes need a tick. */
 function tradeRisk(p) {
-  if (p.rk === undefined) return {};
+  // Stablecoins, bridged assets and gateway currencies are run by their issuer on purpose: no notice before a buy.
+  if (p.rk === undefined || (p.rt && KIND[p.rt])) return {};
   const reasons = (p.rf || []).map((c) => RISK_TEXT[c] || human(c));
   return { level: p.rk, reasons, confirm: p.rk === 2 || (p.rf || []).includes("lookalike") };
 }
@@ -876,7 +943,8 @@ function poolDetail(p, d) {
       ...chRows.map(([tf, c]) => h("tr", {}, h("td", {}, tf), h("td", { class: cls(c.tvl_pct) }, signed(c.tvl_pct)), h("td", { class: cls(c.price_pct) }, signed(c.price_pct)),
         h("td", { class: cls(c.holders) }, has(c.holders) ? `${c.holders > 0 ? "+" : ""}${fmt(c.holders)}` : "–"), h("td", {}, fmt(c.trades)))))));
   }
-  if (d.market) out.append(sec("Token", null, rows([["Holders", fmt(d.market.holders)], ["Trust lines", fmt(d.market.trustlines)], ["Supply", big(d.market.supply)], ["Market cap", `${big(d.market.mc_xrp, "XRP")} · ${usd(d.market.mc_usd)}`]]),
+  if (!d.market && d.links?.length) out.append(sec("Token", null, tokenLinks(d.links)));
+  if (d.market) out.append(sec("Token", null, d.links?.length ? tokenLinks(d.links) : null, rows([["Holders", fmt(d.market.holders)], ["Trust lines", fmt(d.market.trustlines)], ["Supply", big(d.market.supply)], ["Market cap", `${big(d.market.mc_xrp, "XRP")} · ${usd(d.market.mc_usd)}`]]),
     d.description ? h("p", { class: "desc" }, d.description) : null));
   return out;
 }
@@ -1048,19 +1116,28 @@ async function loadMemory() {
       h("span", { class: "k" }, h("span", { class: cls(r.net) }, `${r.net > 0 ? "+" : ""}${big(r.net)}`), h("small", {}, `${big(r.vol)} vol`)));
   }) : [h("li", { class: "static loading" }, "No trades in this window yet")]));
 }
+/** The token/token pool of the tokens of two XRP pools, or null. */
+function iouBetween(a, b) {
+  const k1 = `${a.issuer}:${a.cur}`, k2 = `${b.issuer}:${b.cur}`;
+  return (iouPools || []).find((q) => q && ((`${q.issuer}:${q.cur}` === k1 && `${q.issuer2}:${q.cur2}` === k2) || (`${q.issuer}:${q.cur}` === k2 && `${q.issuer2}:${q.cur2}` === k1))) || null;
+}
 function memFlows(m) {
   const list = (m.flows || []).slice(0, 14);
   const maxX = Math.max(1, ...list.map((r) => r.x));
   $("mem-sum").textContent = `${fmt(list.length)} pool pair${list.length === 1 ? "" : "s"} · ${big(list.reduce((s, r) => s + r.x, 0), "XRP")} rotated`;
   $("mem-list").replaceChildren(...(list.length ? list.map((r) => {
     const a = poolOf(r.from), b = poolOf(r.to);
-    return h("li", { class: "flow-row", onclick: () => go({ type: "pool", id: r.to }), title: `${r.n} moves by ${r.accounts} account${r.accounts > 1 ? "s" : ""} · last ${ago(r.last)} · click for ${r.ct}` },
-      h("span", { class: "flow-icons" }, pairIcons(a, 16), pairIcons(b, 16)),
-      h("span", {}, r.cf, h("span", { class: "arrow" }, "→"), r.ct, h("small", { class: "muted" }, ` ${r.accounts} acc.`),
+    // The icons open the token/token pool of the two tokens (when there is one), each name its own XRP pool.
+    const pair = a && b ? iouBetween(a, b) : null;
+    const open = (id) => (e) => { e.stopPropagation(); go({ type: "pool", id }); };
+    const name = (text, id) => h("span", { class: "flow-name", role: "link", tabindex: "0", title: `XRP/${text} pool`, onclick: open(id), onkeydown: (e) => { if (e.key === "Enter") open(id)(e); } }, text);
+    return h("li", { class: "flow-row", onclick: () => go({ type: "pool", id: pair?.id || r.to }), title: `${r.n} moves by ${r.accounts} account${r.accounts > 1 ? "s" : ""} · last ${ago(r.last)}` },
+      h("span", { class: "flow-icons", title: pair ? `${pairName(pair)} pool` : `No ${r.cf}/${r.ct} pool: opens XRP/${r.ct}` }, pairIcons(a, 16), pairIcons(b, 16)),
+      h("span", {}, name(r.cf, r.from), h("span", { class: "arrow" }, "→"), name(r.ct, r.to), h("small", { class: "muted" }, ` ${r.accounts} acc.`),
         h("span", { class: "bar-in" }, h("b", { style: `width:${(100 * r.x) / maxX}%;background:#fbbf24` }))),
       h("span", { class: "k" }, big(r.x), h("small", {}, `${r.n}×`)));
   }) : [h("li", { class: "static loading" }, "No rotation in this window yet")]));
-  $("mem-note").textContent = "Money flow: an account sells one token and buys another within 10 minutes. Click a row for the pool the XRP went to.";
+  $("mem-note").textContent = "Money flow: an account sells one token and buys another within 10 minutes. Icons: the pool of both tokens (if there is one). Names: each token's XRP pool.";
 }
 $("mem-show").addEventListener("change", (e) => { memShow = e.target.value; loadMemory(); });
 
@@ -1076,7 +1153,7 @@ function noteMine(t) {
   if (mySeen.size > 400) mySeen.delete(mySeen.values().next().value);
   myFeed.unshift({ ...t, at: t.at || Date.now() });
   if (myFeed.length > 40) myFeed.length = 40;
-  if (t.a === WALLET) { clearTimeout(mineTimer); mineTimer = setTimeout(loadMine, 8000); } // a trade made elsewhere (Xaman, another app) also refreshes My XRPL
+  if (t.a === WALLET) refreshMineSoon(); // a trade made elsewhere (Xaman, another app) also refreshes My XRPL
   if (memShow === "mine" && !myRender) myRender = setTimeout(() => { myRender = null; memMine(); }, 400);
 }
 function memMine() {
@@ -1257,12 +1334,14 @@ function tagEl(p) {
   if (p.ft) {
     const ring = document.createElement("span"); ring.className = "ft-ring"; ring.setAttribute("aria-hidden", "true");
     (el._icon || el).append(ring);
-    el.title = p.ft === 2 ? "Featured (paid promotion)" : "Featured: the pool of xrpl.army";
+    el.title = p.ft === 2 ? `Featured (paid promotion${p.fl > 1 ? `, level ${p.fl}` : ""})` : "Featured: the pool of xrpl.army";
   } else el.removeAttribute("title");
-  const t = document.createElement("span"); t.className = "lbl"; t.textContent = `${p.isNew ? "NEW · " : ""}${p.ft ? "★ " : ""}${pairName(p)}`; el.append(t);
+  const t = document.createElement("span"); t.className = "lbl"; t.textContent = `${p.isNew ? "NEW · " : ""}${p.ft ? `${featMark(p)} ` : ""}${pairName(p)}`; el.append(t);
   if (p.isNew) el.classList.add("new");
   el.classList.toggle("mine", isMine(p));
   el.classList.toggle("featured", !!p.ft);
+  el.classList.toggle("crown", p.ft === 2 && p.fl > 1); // level 2 and up: gold ring, bigger, brighter
+  el.classList.toggle("crown-hi", p.ft === 2 && p.fl > 2);
   tagLayer.append(el); tagFor.set(p, el);
   return el;
 }
@@ -1320,7 +1399,7 @@ function drawTags() {
     if (!o || !onScreen(o.s)) continue;
     cand.push({ p, ...o });
   }
-  cand.sort((a, b) => (b.p.ft ? 1 : 0) - (a.p.ft ? 1 : 0) || a.d - b.d); // featured first, so the tag limit never drops them
+  cand.sort((a, b) => (b.p.ft ? 1 + (b.p.fl || 0) : 0) - (a.p.ft ? 1 + (a.p.fl || 0) : 0) || a.d - b.d); // featured first, so the tag limit never drops them
   const keep = new Set();
   for (const { p, d, s, rs } of cand.slice(0, MAX_TAGS)) {
     const el = tagEl(p);

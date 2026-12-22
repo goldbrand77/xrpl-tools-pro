@@ -67,6 +67,7 @@
 .uni #tips { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; } /* graph tooltips above the labels, below the panels */
 .uni #tips .float-tooltip-kap { pointer-events: none; }
 .uni .bar, .uni .stats, .uni .card, .uni .focus-bar { z-index: 3; }
+.uni .bar { z-index: 4; } /* its search results open over the universe navigation and the card */
 @media (max-width: 700px) { body .uni .card { background: #0d121c; } }
 
 .uni /* analytics panel */
@@ -461,3 +462,53 @@ html:has(.uni) .foot-drop { bottom: 100%; top: auto; }
 .uni .fp-copy { flex: none; background: #111827; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; font-size: 10px; padding: 1px 6px; cursor: pointer; }
 .uni .fp-status { margin: 14px 0 0; font-size: 13px; color: #cbd5e1; }
 .uni .fp-again { margin-top: 10px; font-size: 12px; }
+
+/* Waiting for the wallet or the ledger: spinner and a soft glow, so it is clear something is still open. */
+.uni .trade-status.wait, .uni .fp-note.wait, .uni .fp-status.wait {
+  position: relative; padding: 8px 10px 8px 32px; border-radius: 10px; color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, .55); background: rgba(56, 189, 248, .08); animation: uni-wait-glow 1.6s ease-in-out infinite;
+}
+.uni .trade-status.wait::before, .uni .fp-note.wait::before, .uni .fp-status.wait::before {
+  content: ""; position: absolute; left: 11px; top: 50%; width: 12px; height: 12px; margin-top: -7px;
+  border: 2px solid rgba(56, 189, 248, .3); border-top-color: #38bdf8; border-radius: 50%; animation: uni-wait-spin .8s linear infinite;
+}
+@keyframes uni-wait-glow { 0%, 100% { box-shadow: 0 0 0 rgba(56, 189, 248, 0); } 50% { box-shadow: 0 0 14px rgba(56, 189, 248, .5); } }
+@keyframes uni-wait-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .uni .trade-status.wait, .uni .fp-note.wait, .uni .fp-status.wait { animation: none; }
+  .uni .trade-status.wait::before, .uni .fp-note.wait::before, .uni .fp-status.wait::before { animation-duration: 2.4s; }
+}
+
+.uni .flow-row .flow-name { cursor: pointer; border-bottom: 1px dotted transparent; }
+.uni .flow-row .flow-name:hover, .uni .flow-row .flow-name:focus-visible { border-bottom-color: currentColor; color: #e2e8f0; outline: none; }
+
+/* The token's links (from its xrpl.toml) and the window before leaving the site */
+.uni .tok-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.uni .tok-link { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: rgba(148, 163, 184, .08); color: #cbd5e1; cursor: pointer; }
+.uni .tok-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.uni .tok-link:hover, .uni .tok-link:focus-visible { color: #fff; border-color: #38bdf8; background: rgba(56, 189, 248, .14); outline: none; }
+.uni .tok-links .note { margin-left: 4px; font-size: 10px; }
+.uni .leave-bg { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(2, 4, 10, .72); backdrop-filter: blur(3px); }
+.uni .leave-box { width: min(420px, 100%); padding: 18px 20px; background: #0d121c; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, .5); }
+.uni .leave-box h3 { margin: 0 0 8px; font-size: 16px; }
+.uni .leave-box p { margin: 0 0 8px; font-size: 13px; }
+.uni .leave-box .leave-url { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; color: var(--muted); }
+.uni .leave-box .note { font-size: 10px; }
+.uni .leave-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.uni .leave-actions .leave-stay, .uni .leave-actions .leave-go { padding: 8px 14px; border-radius: 10px; font-size: 13px; cursor: pointer; text-decoration: none; }
+.uni .leave-actions .leave-stay { background: none; border: 1px solid var(--line); color: #e2e8f0; }
+.uni .leave-actions .leave-go { background: #38bdf8; border: 1px solid #38bdf8; color: #04111d; font-weight: 600; }
+
+/* Featured, level 2 and up (bought again while featured): a gold crown ring, larger and brighter than the star */
+.uni .tag.crown .ico .ft-ring { inset: -9px; padding: 3px;
+  background: conic-gradient(from 0deg, #fde68a, #f59e0b, #fde68a 50%, transparent 50%, transparent 60%, #fbbf24 60%, #f59e0b 88%, #fde68a);
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, .9)); animation-duration: 6s; }
+.uni .tag.crown-hi .ico .ft-ring { inset: -12px; filter: drop-shadow(0 0 16px rgba(251, 191, 36, 1)); }
+.uni .tag.crown .lbl { border-color: rgba(251, 191, 36, .9); color: #fef3c7; background: rgba(69, 39, 4, .78); box-shadow: 0 0 12px rgba(251, 191, 36, .45); font-weight: 600; }
+.uni .tag.crown { z-index: 2; }
+.uni .chip.featured.crown { background: rgba(251, 191, 36, .14); color: #fde68a; border-color: #f59e0b; }
+/* Featured already: the button raises the level, so it gets the crown look */
+.uni .fp-open.crown { border-color: #f59e0b; background: rgba(251, 191, 36, .12); color: #fde68a; animation: fp-crown-glow 2.4s ease-in-out infinite; }
+.uni .fp-open.crown:hover:not(:disabled) { background: rgba(251, 191, 36, .22); }
+@keyframes fp-crown-glow { 0%, 100% { box-shadow: 0 0 0 rgba(251, 191, 36, 0); } 50% { box-shadow: 0 0 14px rgba(251, 191, 36, .45); } }
+@media (prefers-reduced-motion: reduce) { .uni .fp-open.crown { animation: none; box-shadow: 0 0 8px rgba(251, 191, 36, .35); } }

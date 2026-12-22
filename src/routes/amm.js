@@ -16,7 +16,7 @@ const MIN_XRP = new Set(["100", "250", "500", "1000"]);
 const STEPS = new Set(["10", "30", "60"]);
 
 // Seconds an answer is kept. Kept short: the page also gets every trade through the live feed.
-const TTL = { pools: 60, pool: 30, focus: 60, clusters: 600, account: 60, activity: 10, radar: 15, history: 300, offer: 30, order: 3 };
+const TTL = { pools: 60, pool: 30, focus: 60, clusters: 600, account: 60, fresh: 5, activity: 10, radar: 15, history: 300, offer: 30, order: 3 };
 const MAX_ENTRIES = 400;
 
 /** Origin of the hub: the setting "amm.hub_url", else the module hub ("registry.url"). https only, except on this computer. */
@@ -59,7 +59,7 @@ export function hubPath(path, query = {}) {
   m = path.match(/^\/pools\/([^/]+)(\/focus|\/clusters)?$/);
   if (m && ADDR.test(m[1])) return { kind: m[2] ? m[2].slice(1) : "pool", path: `/pools/${m[1]}${m[2] || ""}` };
   m = path.match(/^\/accounts\/([^/]+)$/);
-  if (m && ADDR.test(m[1])) return { kind: "account", path: `/accounts/${m[1]}` };
+  if (m && ADDR.test(m[1])) return q("fresh") === "1" ? { kind: "fresh", path: `/accounts/${m[1]}?fresh=1` } : { kind: "account", path: `/accounts/${m[1]}` };
   return null;
 }
 
