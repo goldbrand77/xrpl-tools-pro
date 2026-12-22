@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.8.0 (2026-12-22)
+
+- **AMM universe on the home page**: every AMM pool of the XRP Ledger as a planet in a 3D map, sized by its liquidity, with live trades as sparks. Search by token, code or address; filters for size, fee voters and money flow; with "reduce motion" the map moves without animation. Data comes from the module hub and our own XRPL nodes.
+- **Pool card**: liquidity, holders, trading fee, the largest LP holders, wallet clusters among them, analytics from the hub (health, depth, slippage, 24 h change) and a **risk shield** from the issuer's settings on the ledger and the LP structure (low, medium, high; stablecoins, bridged assets and gateway currencies marked separately; lookalike token codes flagged). Facts, not financial advice. Click the short pool address to copy the full address.
+- **Trade in the pool card**: **Swap** any token for XRP (a missing trust line is set in the same transaction), place **Orders** at your own price, and add or take out **Liquidity** (both tokens or one), vote on the pool's trading fee and bid for its auction slot. Fill-or-kill swaps with the ledger's own dry run as the quote, as in My Account.
+- **Swap inside token/token pools** (for example FUZZY/DROP): give one token, get the other in one transaction. The XRP Ledger takes the best route: the pool, the order book, or through both tokens' XRP pools. The platform fee, if any, is paid in XRP. A "calm size" shows how much moves the pool's price less than 1 %. New setting `swap.pair_min_tvl_xrp` (default 1,000 XRP): smaller token/token pools get no swap.
+- **Ledger brain**: money flow between pools, whale moves, new pools in their first hour, AMM vs order book gaps, a 24-hour time machine and a pool score.
+- **My XRPL**: the connected wallet as its own star, with its LP positions, tokens and issued tokens, and chances in its pools.
+- **Featured pools**: pools featured by xrpl.army carry a ring and a ★ label. Anyone can **feature a pool** from its card: 7 days, 30 days or an individual number of days, paid in XRP or RLUSD from the connected wallet or from any wallet (an order number as destination tag and memo). Paid features are labelled "featured · paid" and are a promotion, not a recommendation; size, score and risk shield stay the same. High-risk, lookalike and frozen pools can't be featured.
+- For operators: new table `swap_log` columns for pools (migration 015); new setting `amm.hub_url` (empty: the module hub). Third-party: 3d-force-graph 1.81.4 (MIT), vendored in `public/vendor/`.
+
 ## v0.7.0 (2026-12-20)
 
 - **Only for yourself** (`install.sh --local`): XRPL TOOLS on an Ubuntu 22.04 / 24.04 computer without a domain, at `http://localhost:5890`. Nothing is reachable from the network: no nginx, no certificate, firewall unchanged, the app listens on 127.0.0.1 only and answers only requests for `localhost`. The module hub works as on a server.
