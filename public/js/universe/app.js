@@ -782,23 +782,32 @@ function fillHolders(f) {
   const n = $("c-holders-note"); if (n) n.textContent = `${fmt(f.holder_count)} holders${f.complete ? "" : "+"}${f.locked_share ? ` · ${pct(f.locked_share)} of the LP tokens locked` : ""}`;
   const t = $("c-providers"); if (t) t.textContent = fmt(f.holder_count);
 }
-const issuerLink = (addr) => h("button", { class: "linkish", onclick: () => go({ type: "account", id: addr }) }, short(addr));
-// A short address that copies the full one on click; says "copied" for a moment.
-function copyAddr(addr) {
-  const b = h("button", { class: "addr copyable", type: "button", title: `${addr}\nclick to copy`, "aria-label": `Copy pool address ${addr}` }, short(addr));
-  b.onclick = () => navigator.clipboard?.writeText(addr).then(() => {
-    b.textContent = "copied ✓"; b.classList.add("done");
-    setTimeout(() => { b.textContent = short(addr); b.classList.remove("done"); }, 1200);
-  }, () => { b.textContent = "copy failed"; });
+// Copy icon after an address: copies the full address, shows a tick for a moment.
+const COPY_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+function copyBtn(addr, what) {
+  const b = h("button", { class: "copy-ico", type: "button", title: `Copy ${what} ${addr}`, "aria-label": `Copy ${what} ${addr}` });
+  b.innerHTML = COPY_SVG;
+  b.onclick = (e) => {
+    e.stopPropagation();
+    navigator.clipboard?.writeText(addr).then(() => {
+      b.textContent = "✓"; b.classList.add("done");
+      setTimeout(() => { b.innerHTML = COPY_SVG; b.classList.remove("done"); }, 1200);
+    }, () => { b.textContent = "✗"; });
+  };
   return b;
 }
+// A short address that opens its place in the universe (the account's or the pool's), with a copy icon behind it.
+const addrLink = (addr, step, what) => h("span", { class: "addr-link" },
+  h("button", { class: "linkish", type: "button", title: `${addr}\nopen in the universe`, onclick: () => go(step) }, short(addr)), copyBtn(addr, what));
+const issuerLink = (addr) => addrLink(addr, { type: "account", id: addr }, "address");
+const poolAddr = (id) => addrLink(id, { type: "pool", id }, "pool address");
 const poolLink = (q, label) => (q ? h("button", { class: "linkish", onclick: () => go({ type: "pool", id: q.id }) }, label || pairName(q)) : label || "–");
 
 async function showPoolCard(p) {
   if (p.isNew) {
     const r = radar.find((x) => x.id === p.id);
     card(h("div", { class: "c-head" }, h("h2", {}, pairIcons(p, 34), pairName(p), h("span", { class: "chip gold" }, "new pool")),
-      h("p", { class: "c-sub" }, "issuer ", issuerLink(p.issuer), " · pool ", copyAddr(p.id))),
+      h("p", { class: "c-sub" }, "issuer ", issuerLink(p.issuer), " · pool ", poolAddr(p.id))),
     h("div", { class: "tiles" }, tile("Created", ago(p.createdAt)), tile("XRP now", big(r && r.xrp !== null ? r.xrp : p.xrp)),
       tile("Start", r && r.xrp0 !== null ? `${big(r.xrp0)} XRP` : "–"), tile("Depositors", fmt(r?.depositors ?? null)),
       tile("Trades, first hour", fmt(r?.trades ?? null)), tile("Analytics", !r || r.listed_after_min === null ? "not listed yet" : `listed after ${fmt(r.listed_after_min)} min`)),
@@ -810,8 +819,8 @@ async function showPoolCard(p) {
   const head = h("div", { class: "c-head" },
     h("h2", {}, pairIcons(p, 34), pairName(p), p.ft ? h("span", { class: `chip featured${p.fl > 1 ? " crown" : ""}`, title: featuredText(p) }, featChip(p)) : null, p.sc !== undefined ? scoreChip(p.sc, "score") : null, p.h !== undefined ? scoreChip(p.h, "health") : null),
     p.iou
-      ? h("p", { class: "c-sub" }, "token/token pool · ", p.code, " by ", issuerLink(p.issuer), " · ", p.code2, " by ", issuerLink(p.issuer2))
-      : h("p", { class: "c-sub" }, p.name ? `${p.name}${p.verified ? " ✓" : ""} · ` : "", p.cat ? `${p.cat.toLowerCase()} · ` : "", "issuer ", issuerLink(p.issuer), " · pool ", copyAddr(p.id)));
+      ? h("p", { class: "c-sub" }, "token/token pool · ", p.code, " by ", issuerLink(p.issuer), " · ", p.code2, " by ", issuerLink(p.issuer2), " · pool ", poolAddr(p.id))
+      : h("p", { class: "c-sub" }, p.name ? `${p.name}${p.verified ? " ✓" : ""} · ` : "", p.cat ? `${p.cat.toLowerCase()} · ` : "", "issuer ", issuerLink(p.issuer), " · pool ", poolAddr(p.id)));
   const tiles = p.iou
     ? h("div", { class: "tiles" }, tile("TVL", `${big(p.xrp * 2)} XRP`), tile("TVL USD", usd(p.usd ?? null)), tile("Trading fee", `${fmt(p.fee, 3)} %`), h("div", { class: "tile" }, h("small", {}, "LP providers"), h("b", { id: "c-providers" }, "…")))
     : h("div", { class: "tiles" },
