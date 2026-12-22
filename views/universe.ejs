@@ -1,0 +1,132 @@
+<%- include('partials/head', { styles: ['/css/universe.css'] }) %>
+<div class="uni" id="uni" data-wallet="<%= owner.connected ? owner.wallet_address : '' %>" data-network="<%= app.network || 'mainnet' %>">
+<div id="graph" aria-label="3D map of the XRP Ledger AMM pools"></div>
+<div id="tags" aria-hidden="true"></div>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="<%= app.name %>: AMM universe"><img class="logo" src="<%= (locals.look && look.logo) || '/assets/logo/logo.svg' %>" alt="" width="26" height="26"><strong><%= app.name %></strong> <span class="muted sub">AMM universe · XRPL mainnet</span></a>
+  <div class="search" role="search">
+    <input id="search" type="search" role="combobox" aria-label="Search pools, tokens or accounts" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list"
+      placeholder="Pool (ARMY/DROP), token or r-address" autocomplete="off" spellcheck="false">
+    <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+  </div>
+  <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="false" aria-controls="filters" title="Filters">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="sr">Filters</span></button>
+  <div id="filters" class="filters">
+  <label class="filter">Min. liquidity <select id="min-xrp">
+    <option value="100">100 XRP</option><option value="250" selected>250 XRP</option><option value="500">500 XRP</option><option value="1000">1,000 XRP</option>
+  </select></label>
+  <label class="filter">Colour <select id="color-by">
+    <option value="size">by size</option><option value="health">by health</option><option value="risk">by risk</option><option value="score">by score</option>
+  </select></label>
+  <label class="filter"><input type="checkbox" id="show-lp" checked> Fee voters</label>
+  <label class="filter" title="An account sells one token and buys another within 10 minutes: an arc from the pool it left to the pool it went to"><input type="checkbox" id="show-flow" checked> Money flow</label>
+  <% if (owner.connected) { %><label class="filter" title="Show only the pools you hold liquidity or tokens in"><input type="checkbox" id="only-mine"> Only My XRPL</label><% } %>
+  </div>
+  <div class="bar-btns">
+    <% if (owner.connected) { %>
+    <button class="ubtn wallet-btn on" type="button" id="wallet-btn" title="Wallet connected: <%= owner.wallet_address.slice(0, 6) %>…<%= owner.wallet_address.slice(-4) %>" aria-label="Wallet connected: show details" aria-controls="wallet-panel" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M16 13.5h4.5"/><circle cx="16.3" cy="13.5" r=".6" fill="currentColor"/></svg>
+    </button>
+    <% } else { %>
+    <button class="ubtn wallet-btn" type="button" id="wallet-btn" data-action="open-connect" title="Connect a wallet" aria-label="Connect a wallet">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M16 13.5h4.5"/><circle cx="16.3" cy="13.5" r=".6" fill="currentColor"/></svg>
+    </button>
+    <% } %>
+    <button class="ubtn menu-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu" title="Menu">
+      <svg class="open-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <svg class="close-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+</header>
+
+<% if (owner.connected) { const via = { XAMAN: 'Xaman', WALLETCONNECT: 'WalletConnect', WEBAUTHN: 'Passkey' }[owner.provider] || owner.provider; %>
+<section id="wallet-panel" class="wallet-panel" hidden aria-label="Your wallet">
+  <div class="wp-head">
+    <span class="wp-dot" aria-hidden="true"></span>
+    <span class="wp-title">Wallet connected</span>
+    <button class="wp-close" type="button" id="wallet-close" aria-label="Close">×</button>
+  </div>
+  <div class="wp-addr">
+    <a class="mono" href="/account" title="<%= owner.wallet_address %>"><%= owner.wallet_address.slice(0, 8) %>…<%= owner.wallet_address.slice(-6) %></a>
+    <button class="copy-btn" type="button" data-copy="<%= owner.wallet_address %>" aria-label="Copy the wallet address" title="Copy address"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button>
+  </div>
+  <div class="wp-balance">
+    <b id="wp-xrp">…</b> <span class="muted">XRP</span>
+    <span id="wp-usd" class="muted wp-usd"></span>
+  </div>
+  <dl class="wp-facts">
+    <dt>Available</dt><dd id="wp-available">…</dd>
+    <dt>RLUSD</dt><dd id="wp-rlusd">…</dd>
+    <dt>Connected with</dt><dd><%= via %><% if (owner.access.isAdmin) { %> <span class="chip info">admin</span><% } %></dd>
+    <dt>Network</dt><dd id="wp-network"><%= app.network || 'mainnet' %></dd>
+  </dl>
+  <p class="note" id="wp-note" hidden></p>
+  <div class="wp-actions">
+    <button class="wp-btn wp-my" type="button" id="wp-my">My XRPL</button>
+    <a class="wp-btn" href="/account">My Account</a>
+    <a class="wp-btn" id="wp-explorer" href="#" target="_blank" rel="noopener noreferrer" hidden>Explorer</a>
+    <button class="wp-btn wp-out" type="button" data-action="logout">Disconnect</button>
+  </div>
+</section>
+<% } %>
+<nav id="focus-bar" class="focus-bar" hidden>
+  <button id="back" type="button" aria-label="Back">←<span class="t"> Back</span></button>
+  <button id="home" type="button" aria-label="Universe"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><ellipse cx="12" cy="12" rx="9.5" ry="4" fill="none" stroke="currentColor" stroke-width="1.6" transform="rotate(-25 12 12)"/></svg><span class="t"> Universe</span></button>
+  <span id="focus-title"></span>
+  <span class="note" id="focus-note"></span>
+</nav>
+
+<aside id="memory" class="memory">
+  <div class="mem-head">
+    <button id="mem-toggle" type="button" aria-expanded="true" aria-controls="mem-body">Ledger brain</button>
+    <span id="mem-windows" class="chart-tabs" role="group" aria-label="Time window">
+      <button type="button" data-w="5m" aria-pressed="false">5m</button><button type="button" data-w="15m" aria-pressed="true">15m</button><button type="button" data-w="30m" aria-pressed="false">30m</button><button type="button" data-w="1h" aria-pressed="false">1h</button>
+    </span>
+  </div>
+  <div id="mem-body">
+    <div class="mem-sub"><span id="mem-sum" class="muted">…</span>
+      <span class="mem-ctl"><label class="whale-only" title="Trades of at least 5,000 XRP, or of at least 10 % of the pool (from 100 XRP)"><input type="checkbox" id="mem-whales"> whales</label><select id="mem-show" aria-label="Show"><option value="pools">pools</option><option value="flows">money flow</option><option value="new">new pools</option><option value="score">top score</option><% if (owner.connected) { %><option value="mine">my pools</option><% } %></select>
+      <select id="mem-sort" aria-label="Sort"><option value="vol">volume</option><option value="in">XRP in</option><option value="out">XRP out</option><option value="n">trades</option></select></span></div>
+    <ul id="mem-list" class="list mem-list"><li class="static loading">Loading…</li></ul>
+    <p class="note" id="mem-note"></p>
+  </div>
+</aside>
+
+<aside class="stats">
+  <div><b id="st-pools">0</b> pools</div>
+  <div><b id="st-xrp">0</b> XRP in pools</div>
+  <div><span id="st-live" class="dot"></span> <b id="st-tx">0</b> AMM transactions live</div>
+  <ol id="feed" class="feed"></ol>
+  <p class="note">Pools: <span id="st-src"></span>. Live from the XRP Ledger. Drag a planet to pin it; on the main view its connections come along. Right-click to release. For information only, not financial advice.</p>
+</aside>
+
+<div id="tm" class="tm">
+  <button id="tm-open" type="button" title="Replay the last 24 hours: planets grow and shrink with the XRP in them">Time machine</button>
+  <span id="tm-ctl" hidden>
+    <button id="tm-play" type="button" aria-label="Play">▶</button>
+    <input id="tm-range" type="range" min="0" max="0" value="0" aria-label="Time">
+    <span id="tm-time" class="tm-time"></span>
+    <button id="tm-live" type="button">Live</button>
+  </span>
+  <span id="tm-note" class="note"></span>
+</div>
+
+<div class="m-toggles" aria-label="Panels">
+  <button id="m-mem" class="m-toggle" type="button" aria-controls="memory" aria-expanded="false" title="Ledger brain">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span class="sr">Ledger brain</span></button>
+  <button id="m-card" class="m-toggle" type="button" aria-controls="card" aria-expanded="false" title="Pool details">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span class="sr">Pool details</span></button>
+</div>
+
+<aside id="card" class="card" hidden aria-live="polite">
+  <button class="close" id="card-close" aria-label="Close">×</button>
+  <div id="card-body"></div>
+</aside>
+</div>
+<%- include('partials/nav_menu', { menuClass: 'uni-menu' }) %>
+<%- include('partials/connect_modal') %>
+<script src="/vendor/3d-force-graph/3d-force-graph.min.js?v=<%= locals.assetV || '' %>"></script>
+<%- include('partials/footer', { scripts: [{ src: '/js/universe/app.js', module: true }, { src: '/js/universe/wallet.js', module: true }] }) %>

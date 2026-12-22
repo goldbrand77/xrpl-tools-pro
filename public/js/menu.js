@@ -19,6 +19,7 @@
 
   // Menu entries differ per site and user: use the menu button as soon as the row does not fit.
   const bar = btn.closest(".topbar");
+  if (!bar) return; // the AMM universe: its menu button is always shown, nothing to fit
   const row = btn.parentElement;
   const wide = window.matchMedia("(min-width: 721px)");
   const fits = () => {
@@ -36,3 +37,18 @@
   window.addEventListener("resize", fit);
   document.fonts?.ready.then(fit);
 })();
+
+// Copy buttons (data-copy="value"), for example the wallet address in the menu and in the wallet panel.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  e.stopPropagation();
+  try {
+    await navigator.clipboard.writeText(b.getAttribute("data-copy"));
+    b.classList.add("copied");
+    b.setAttribute("title", "Copied");
+    setTimeout(() => { b.classList.remove("copied"); b.setAttribute("title", "Copy address"); }, 1500);
+  } catch {
+    b.setAttribute("title", "Copy is blocked in this browser: select the address and copy it manually.");
+  }
+});

@@ -22,11 +22,14 @@ import { logger } from "../lib/logger.js";
 const orderKey = (uid) => `order:${uid}`;
 const intentKey = (intentUid) => `order:intent:${intentUid}`;
 const saveRow = (r) => setJson(orderKey(r.uid), r, REQUEST_TTL_SEC);
-const names = (direction) => (direction === "XRP_RLUSD" ? ["XRP", "RLUSD"] : ["RLUSD", "XRP"]);
+/** What is given and got, by name: XRP and RLUSD (My Account) or the pool's token (AMM universe). */
+const names = (direction, tokenName = "RLUSD") => (direction === "XRP_RLUSD" || direction === "XRP_TOKEN" ? ["XRP", tokenName] : [tokenName, "XRP"]);
 const EXPIRY_LABEL = { none: "until canceled", "1d": "1 day", "7d": "7 days", "30d": "30 days" };
 
 function xrplDown(res, err, what) {
   if (err?.code === "SWAP_TOKEN_MISSING") return res.status(503).json({ ok: false, error: "Orders are not available on this network right now: RLUSD does not exist here.", code: "SWAP_TOKEN_MISSING" });
+  if (err?.code === "POOL_NOT_FOUND" || err?.code === "POOL_NOT_XRP") return res.status(404).json({ ok: false, error: err.message, code: err.code });
+  if (err?.code === "POOL_NETWORK") return res.status(409).json({ ok: false, error: err.message, code: err.code });
   logger.error({ err: err?.message }, `[ORDER] ${what} failed`);
   return res.status(502).json({ ok: false, error: "the XRPL node did not answer, please retry", code: "XRPL_UNAVAILABLE" });
 }
@@ -71,13 +74,41 @@ async function priceGap(parsed, settings) {
  * What the user asks for, checked and built: a new order ({ direction, amount, price, expiry }) or the cancel of one
  * of their open orders ({ cancel: sequence }). Returns { action } or { status, body } to answer with.
  */
-async function buildAction(account, body, settings) {
+/** A pool card's order: the pool's token from the node (never from the page). */
+async function poolOf(body, settings) {
+  if (!body?.pool) return null;
+  swaps.poolNetworkCheck(settings.network);
+  return swaps.poolToken(String(body.pool));
+}
+
+/** Pool order price this much worse than the pool's own price must be confirmed. */
+function poolPriceGap(parsed, pool) {
+  const ref = pool.price > 0 ? 1 / pool.price : null; // XRP per token in the pool
+  if (!ref) return null;
+  const price = Number(parsed.price);
+  const sell = parsed.direction === "TOKEN_XRP";
+  const worse = sell ? (ref - price) / ref : (price - ref) / ref;
+  return worse * 10_000 > PRICE_CONFIRM_BPS ? { pct: (worse * 100).toFixed(1), market: Number(ref.toPrecision(6)).toString(), sell, unit: `XRP per ${pool.token.code}` } : null;
+}
+
+async function buildAction(account, body, baseSettings) {
+  const pool = await poolOf(body, baseSettings);
+  const settings = pool ? { ...baseSettings, token: pool.token } : baseSettings;
   if (body?.cancel !== undefined && body?.cancel !== null && body?.cancel !== "") {
     const seq = Number(body.cancel);
     if (!Number.isInteger(seq) || seq <= 0) return { status: 400, body: { ok: false, error: "order number required", code: "INVALID_ORDER" } };
-    const mine = sw.openOrders(await accountOffers(account), settings.token).find((o) => o.sequence === seq);
+    const mine = sw.openOrders(await accountOffers(account), settings.token, { pool: !!pool }).find((o) => o.sequence === seq);
     if (!mine) return { status: 404, body: { ok: false, error: "This order is not open any more.", code: "ORDER_NOT_OPEN" } };
-    return { action: { kind: "cancel", tx: sw.cancelTx({ account, offerSequence: seq }), direction: mine.direction, order: mine } };
+    return { action: { kind: "cancel", tx: sw.cancelTx({ account, offerSequence: seq }), direction: mine.direction, order: mine, token: settings.token, pool } };
+  }
+  if (pool) {
+    const parsed = sw.parsePoolOrder(body, { maxXrpDrops: settings.max_xrp_drops });
+    if (parsed.error) return { status: 400, body: { ok: false, error: parsed.error, code: "INVALID_ORDER", field: parsed.field } };
+    const acct = await swaps.readSwapAccount(account, settings.token);
+    const check = sw.evaluateOrderCheck({ direction: parsed.direction, inUnits: parsed.in_units, ...acct, token: settings.token });
+    if (check.errors.length) return { status: 409, body: { ok: false, error: check.errors[0].message, code: check.errors[0].code, field: check.errors[0].field, errors: check.errors } };
+    const tx = sw.orderTx({ account, direction: parsed.direction, inUnits: parsed.in_units, outUnits: parsed.out_units, token: settings.token, expiration: sw.orderExpiration(parsed.expiry) });
+    return { action: { kind: "place", tx, direction: parsed.direction, parsed, far: poolPriceGap(parsed, pool), token: settings.token, pool, new_line: !acct.line && parsed.direction === "XRP_TOKEN" } };
   }
   const parsed = sw.parseOrderRequest(body, { maxXrpDrops: settings.max_xrp_drops });
   if (parsed.error) return { status: 400, body: { ok: false, error: parsed.error, code: "INVALID_ORDER", field: parsed.field } };
@@ -88,7 +119,7 @@ async function buildAction(account, body, settings) {
   return { action: { kind: "place", tx, direction: parsed.direction, parsed, far: await priceGap(parsed, settings) } };
 }
 
-const farText = (f) => `Your price is ${f.pct} % ${f.sell ? "below" : "above"} the market (${f.market} RLUSD per XRP). Check it, and confirm that you want this price.`;
+const farText = (f) => `Your price is ${f.pct} % ${f.sell ? "below" : "above"} the market (${f.market} ${f.unit || "RLUSD per XRP"}). Check it, and confirm that you want this price.`;
 
 /** Lines that describe the action, for Xaman's instruction, the review and the phone. */
 function describe(action) {
@@ -97,9 +128,17 @@ function describe(action) {
     return { title: "Cancel order", text: `Cancel your order: ${o.give.amount} ${o.give.currency} for ${o.get.amount} ${o.get.currency}`, lines: [["Cancel order", `#${o.sequence}`], ["It gives", `${o.give.amount} ${o.give.currency}`], ["For", `${o.get.amount} ${o.get.currency}`], ["Memo", "Canceled order with XRPL TOOLS by xrpl.army"]] };
   }
   const p = action.parsed;
-  const [inName, outName] = names(p.direction);
+  const tName = action.pool ? sw.tokenName(action.token) : "RLUSD";
+  const [inName, outName] = names(p.direction, tName);
   const give = `${sw.fromUnits(p.in_units)} ${inName}`;
   const get = `${sw.fromUnits(p.out_units)} ${outName}`;
+  if (action.pool) {
+    const verb = p.direction === "XRP_TOKEN" ? "Buy" : "Sell";
+    const lines = [["You give", give], ["You get at least", get], ["Price", `${p.price} XRP per ${tName}`], ["Valid", EXPIRY_LABEL[p.expiry]]];
+    if (action.new_line) lines.push(["Trust line", `None yet: the ledger sets your ${tName} trust line when the order fills (0.2 XRP reserve)`]);
+    lines.push(["Memo", "Placed order with XRPL TOOLS by xrpl.army"]);
+    return { title: `${verb} order: ${tName}`, text: `Place order: ${verb.toLowerCase()} ${sw.fromUnits(p.token_units)} ${tName} at ${p.price} XRP each (give ${give}, ${EXPIRY_LABEL[p.expiry]})`, lines };
+  }
   return {
     title: `Place order: ${inName} to ${outName}`,
     text: `Place order: give ${give} for at least ${get} (price ${p.price} RLUSD per XRP, ${EXPIRY_LABEL[p.expiry]})`,
@@ -158,7 +197,7 @@ const advance = (row) => advanceRequest(row, {
 
 function successMessage(row) {
   if (row.kind === "cancel") return "Order canceled. What was still open is back in your wallet.";
-  const [inName, outName] = names(row.direction);
+  const [inName, outName] = names(row.direction, row.token_name || "RLUSD");
   const filled = row.filled_in && BigInt(row.filled_in) > 0n ? `${sw.fromUnits(BigInt(row.filled_in))} ${inName} for ${sw.fromUnits(BigInt(row.filled_out))} ${outName}` : "";
   if (row.open === false) return `Filled right away: ${filled}.`;
   if (filled) return `Placed. Filled right away: ${filled}. The rest is open on the ledger.`;
@@ -184,7 +223,8 @@ function statusBody(row, network) {
 
 const rowFor = (owner, provider, action, tx, startLedger, settings) => ({
   uid: randomHex(16), user_id: owner.user_account_id, wallet: owner.wallet_address, provider, status: "pending",
-  kind: action.kind, direction: action.direction, token: settings.token, expected: tx, start_ledger: startLedger, created_at: Date.now()
+  kind: action.kind, direction: action.direction, token: action.token || settings.token, token_name: action.pool ? sw.tokenName(action.token) : null, pool: action.pool?.account || null,
+  expected: tx, start_ledger: startLedger, created_at: Date.now()
 });
 
 /** Settings, gate and the built action for this owner. Answers the request itself and returns null when it can't go on. */
@@ -224,13 +264,21 @@ async function orderIntent(req, res, signer, body) {
 }
 
 /** The part of a request body that describes the order (kept for the phone of a QR request). */
-const orderFields = (b) => ({ direction: b?.direction, amount: b?.amount, price: b?.price, expiry: b?.expiry, cancel: b?.cancel, price_confirmed: b?.price_confirmed === true });
+const orderFields = (b) => ({ direction: b?.direction, side: b?.side, pool: b?.pool, amount: b?.amount, price: b?.price, expiry: b?.expiry, cancel: b?.cancel, price_confirmed: b?.price_confirmed === true });
 
 export function orderRouter() {
   const r = Router();
 
   r.get("/order/open", requireSession, rateLimit("order:open", 60, 60), async (req, res) => {
     const settings = await swaps.swapSettings();
+    if (req.query.pool) {
+      try {
+        const pool = await poolOf({ pool: String(req.query.pool) }, settings);
+        return res.json({ ok: true, orders: sw.openOrders(await accountOffers(req.owner.wallet_address), pool.token, { pool: true }) });
+      } catch (err) {
+        return xrplDown(res, err, "open orders");
+      }
+    }
     if (!settings.token) return res.json({ ok: true, orders: [] });
     try {
       return res.json({ ok: true, orders: sw.openOrders(await accountOffers(req.owner.wallet_address), settings.token) });
@@ -263,7 +311,7 @@ export function orderRouter() {
       if (built.status) return res.status(built.status).json(built.body);
       const d = describe(built.action);
       const far = built.action.far;
-      return res.json({ ok: true, kind: built.action.kind, title: d.title, lines: d.lines, price_warning: far ? farText(far) : null });
+      return res.json({ ok: true, kind: built.action.kind, title: d.title, lines: d.lines, price_warning: far ? farText(far) : null, trust_line: !!built.action.new_line });
     } catch (err) {
       return xrplDown(res, err, "check");
     }

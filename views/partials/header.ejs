@@ -40,36 +40,5 @@
       <svg class="close-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
   </div>
-  <div id="mobile-menu" class="mobile-menu" hidden>
-    <div class="wrap">
-      <% if (owner.connected) { %>
-      <div class="mm-session">
-        <span class="dot"></span>
-        <span class="mono mm-addr"><%= owner.wallet_address %></span>
-        <span class="mm-badges"><span class="badge"><%= owner.provider === 'WEBAUTHN' ? 'PASSKEY' : owner.provider %></span><% if (owner.access.isAdmin) { %> <span class="badge admin">admin</span><% } %></span>
-      </div>
-      <% } %>
-      <% if (locals.adminNav) { %>
-      <details class="mm-admin"<%= path.startsWith('/admin') ? ' open' : '' %>>
-        <summary>Admin<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></summary>
-        <%- include('admin_nav', { phone: true }) %>
-      </details>
-      <% } %>
-      <nav class="mm-nav" aria-label="Menu">
-        <% menu.forEach(function (m) { %><a href="<%= m.href %>"<%- here(m.href) ? ' aria-current="page"' : '' %><% if (m.href.startsWith('http')) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= m.label %></a><% }) %>
-        <% if (owner.connected) { %>
-        <a href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>>My Account</a>
-        <% } %>
-        <% modules.forEach(function (m) { %><a href="<%= m.href %>"<%- path.startsWith(m.href) ? ' aria-current="page"' : '' %>><%= m.label %></a><% }) %>
-        <% if (locals.look && look.active) { %><a href="/get-app"<%- here('/get-app') ? ' aria-current="page"' : '' %>>Get this App</a><% } %>
-        <% if (!own('/help')) { %><a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a><% } %>
-        <% if (app.support !== false && !own('/support')) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
-      </nav>
-      <% if (owner.connected) { %>
-      <button class="btn block" type="button" data-action="logout">Disconnect</button>
-      <% } else { %>
-      <button class="btn primary block" type="button" data-action="open-connect">Connect a wallet</button>
-      <% } %>
-    </div>
-  </div>
+  <%- include('nav_menu') %>
 </header>

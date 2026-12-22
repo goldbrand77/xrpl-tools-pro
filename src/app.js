@@ -6,6 +6,7 @@ import express from "express";
 import helmet from "helmet";
 import { getEnv, APP_VERSION } from "./config/env.js";
 import { priceRouter } from "./routes/price.js";
+import { ammRouter, universeCsp } from "./routes/amm.js";
 import { onMainnet, priceShown } from "./services/price.js";
 import { logger } from "./lib/logger.js";
 import { resolveOwner } from "./services/session.js";
@@ -17,6 +18,8 @@ import { sendRouter } from "./routes/send.js";
 import { swapRouter } from "./routes/swap.js";
 import { addressBookRouter } from "./routes/address_book.js";
 import { orderRouter } from "./routes/order.js";
+import { liquidityRouter } from "./routes/liquidity.js";
+import { featuredPayRouter } from "./routes/featured.js";
 import { signRouter } from "./routes/sign.js";
 import { onboardingRouter, rejectSeedPayloads } from "./routes/onboarding.js";
 import { adminRouter } from "./routes/admin.js";
@@ -128,12 +131,15 @@ export function createApp() {
   app.get("/vendor/lightweight-charts.standalone.production.js", (req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"))
   );
+  // 3D force graph (MIT, includes three.js, MIT): the AMM universe on the home page. Licenses: public/vendor/3d-force-graph/LICENSE.
+  app.use("/vendor/3d-force-graph", express.static(path.join(ROOT, "public/vendor/3d-force-graph"), codeOpts));
   app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
 
   app.get(CHECK_PATH, installationFile);
 
   app.use(brandRouter());
   app.use(contentRouter()); // files of the admin's own pages: no session, no cookies
+  app.use("/api/amm", ammRouter()); // AMM universe data from the module hub: read only, no session, no cookies
 
   const json = express.json({ limit: "200kb" });
   app.use((req, res, next) => (req.path.startsWith("/admin/pages/") ? next() : json(req, res, next))); // whole pages: read there, for admins only
@@ -203,6 +209,8 @@ export function createApp() {
   api.use(addressBookRouter());
   api.use(swapRouter());
   api.use(orderRouter());
+  api.use(liquidityRouter());
+  api.use(featuredPayRouter());
   api.use(signRouter());
   api.use(onboardingRouter());
   api.use((req, res) => res.status(404).json({ ok: false, error: "endpoint not found", code: "NOT_FOUND" }));
@@ -225,6 +233,10 @@ export function createApp() {
   app.get("/", async (req, res) => {
     // Website Builder: the owner's published start page is Home.
     if (res.locals.look.active && showHome(res)) return;
+    if ((await getSetting("app.home").catch(() => "universe")) === "universe") {
+      res.setHeader("Content-Security-Policy", universeCsp(res.getHeader("Content-Security-Policy")));
+      return res.render("universe", { title: "AMM universe" });
+    }
     const modules = await moduleCards(Boolean(req.owner.connected)).catch(() => []);
     res.render("index", { title: "Home", modules, maintenance: await getSetting("app.maintenance_mode").catch(() => false) });
   });

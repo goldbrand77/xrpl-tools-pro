@@ -33,6 +33,9 @@ function xrplDown(res, err, what) {
   if (err?.code === "SWAP_TOKEN_MISSING") {
     return res.status(503).json({ ok: false, error: "Swap is not available on this network right now: RLUSD does not exist here.", code: "SWAP_TOKEN_MISSING" });
   }
+  if (err?.code === "POOL_NOT_FOUND" || err?.code === "POOL_NOT_XRP" || err?.code === "POOL_HAS_XRP") return res.status(404).json({ ok: false, error: err.message, code: err.code });
+  if (err?.code === "POOL_TOKEN") return res.status(400).json({ ok: false, error: err.message, code: err.code, field: "give" });
+  if (err?.code === "POOL_NETWORK") return res.status(409).json({ ok: false, error: err.message, code: err.code });
   logger.error({ err: err?.message }, `[SWAP] ${what} failed`);
   return res.status(502).json({ ok: false, error: "the XRPL node did not answer, please retry", code: "XRPL_UNAVAILABLE" });
 }
@@ -65,9 +68,9 @@ async function verifyBatch(hash, expected, row) {
   const ids = sw.innerHashes(tx);
   const inner = await txOrNull(ids.swap);
   if (!inner?.validated) return { state: "failed", code: "BATCH_NOT_APPLIED", ledger_index };
-  const v = sw.evaluateSwap(inner, sw.batchParts(expected).swap, { direction: row.direction, token: row.token });
+  const v = sw.evaluateSwap(inner, sw.batchParts(expected).swap, { direction: row.direction, token: row.token, pair: row.pair });
   if (v.state !== "success") return { ...v, state: v.state === "killed" ? "failed" : v.state };
-  const fee = await txOrNull(ids.fee);
+  const fee = ids.fee ? await txOrNull(ids.fee) : null;
   return { ...v, ledger_index, fee_hash: fee?.validated && fee.meta?.TransactionResult === "tesSUCCESS" ? ids.fee : null };
 }
 
@@ -77,7 +80,7 @@ async function verifySwap(hash, expected, row) {
   if (isBatch(expected)) return verifyBatch(hash, expected, row);
   try {
     const res = await request({ command: "tx", transaction: String(hash).toUpperCase() });
-    const v = sw.evaluateSwap(res.result, expected, { direction: row.direction, token: row.token });
+    const v = sw.evaluateSwap(res.result, expected, { direction: row.direction, token: row.token, pair: row.pair });
     return v.state === "killed" ? { ...v, state: "failed" } : v;
   } catch (err) {
     if (err?.data?.error === "txnNotFound") return { state: "pending" };
@@ -97,7 +100,7 @@ async function findSwap(expected, startLedger, row) {
       continue;
     }
     if (!tx || tx.TransactionType !== "OfferCreate") continue;
-    const v = sw.evaluateSwap({ ...item, tx_json: tx }, expected, { direction: row.direction, token: row.token });
+    const v = sw.evaluateSwap({ ...item, tx_json: tx }, expected, { direction: row.direction, token: row.token, pair: row.pair });
     if (v.state === "success" || v.state === "killed" || v.state === "failed") return { ...v, state: v.state === "killed" ? "failed" : v.state, hash: item.hash || tx.hash };
   }
   return { state: "pending" };
@@ -126,7 +129,7 @@ async function finish(row, status, extra = {}) {
     status: logStatus, txHash: next.tx_hash, ledgerIndex: next.ledger_index, errorCode: next.code,
     inUnits: next.in_units !== undefined ? BigInt(next.in_units) : undefined, outUnits: next.out_units !== undefined ? BigInt(next.out_units) : undefined,
     // With a fee: paid in the same Batch as the swap, or not at all.
-    ...(isBatch(row.expected) ? { feeStatus: status === "success" ? (next.fee_hash ? "PAID" : "FEE_UNCONFIRMED") : "NOT_CHARGED", feeTxHash: next.fee_hash || undefined } : {})
+    ...(row.fee_xrp ? { feeStatus: status === "success" ? (next.fee_hash ? "PAID" : "FEE_UNCONFIRMED") : "NOT_CHARGED", feeTxHash: next.fee_hash || undefined } : {})
   });
   return next;
 }
@@ -139,10 +142,15 @@ const advance = (row) => advanceRequest(row, {
   mismatch: "The signed transaction is not the swap you approved."
 });
 
-const names = (direction) => (direction === "XRP_RLUSD" ? ["XRP", "RLUSD"] : ["RLUSD", "XRP"]);
+/** What is given and got, by name: XRP and the token (RLUSD in My Account, any token from a pool card). */
+const names = (row) => {
+  if (row.pair) return [sw.tokenName(row.pair.give), sw.tokenName(row.pair.get)];
+  const name = row.token_name || sw.tokenName(row.token);
+  return row.direction === "XRP_RLUSD" || row.direction === "XRP_TOKEN" ? ["XRP", name] : [name, "XRP"];
+};
 
 function statusBody(row, network) {
-  const [inName, outName] = names(row.direction);
+  const [inName, outName] = names(row);
   const messages = {
     pending: row.late ? XAMAN_LATE : row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the swap in your wallet app…",
     submitted: "Signed. Waiting for the ledger to validate it…",
@@ -166,35 +174,105 @@ function statusBody(row, network) {
     ledger_index: row.ledger_index ?? null,
     explorer_url: explorerTxUrl(network, row.tx_hash),
     code: row.code || null,
-    fee: isBatch(row.expected) ? { xrp: row.fee_xrp, status: row.status === "success" ? (row.fee_hash ? "PAID" : "UNCONFIRMED") : isFinal(row.status) ? "NOT_CHARGED" : "PENDING", tx_hash: row.fee_hash || null } : null
+    fee: row.fee_xrp ? { xrp: row.fee_xrp, status: row.status === "success" ? (row.fee_hash ? "PAID" : "UNCONFIRMED") : isFinal(row.status) ? "NOT_CHARGED" : "PENDING", tx_hash: row.fee_hash || null } : null
   };
 }
 
-/** Quote + checks for this owner. Returns { quote, check, account } or { status, body } to answer with. */
-async function quoteFor(owner, body, settings) {
-  const parsed = sw.parseSwapRequest(body, { maxXrpDrops: settings.max_xrp_drops });
+/**
+ * The pair of a request: RLUSD (My Account) or, with `pool`, the token of that XRP pool, read from the node.
+ * Returns { settings, pool, price } with settings.token set to the pair's token.
+ */
+async function pairFor(body, settings) {
+  if (!body?.pool) return { settings, pool: null, price: await swaps.marketPrice() };
+  swaps.poolNetworkCheck(settings.network);
+  const p = await swaps.poolToken(String(body.pool));
+  return { settings: { ...settings, token: p.token }, pool: p.account, price: p.price };
+}
+
+/** Token/token pools below the least size get no swap: every swap would move their price too much. */
+function pairUsable(pool, settings) {
+  if (pool.tvl_xrp === null) return { code: "NO_XRP_PRICE", error: "Neither token of this pool has an XRP pool, so its size and the fee can't be worked out. Swaps are not offered here." };
+  if (pool.tvl_xrp < settings.pair_min_tvl_xrp) return { code: "POOL_THIN", error: `This pool holds about ${Math.round(pool.tvl_xrp)} XRP in value. Swaps inside token/token pools start at ${settings.pair_min_tvl_xrp} XRP.` };
+  return null;
+}
+
+/** Token -> token inside a token/token pool: the pool, both tokens and the user's lines from the node, then the quote. */
+async function quotePair(owner, body, settings) {
+  swaps.poolNetworkCheck(settings.network);
+  const pool = await swaps.poolPair(String(body.pool));
+  const thin = pairUsable(pool, settings);
+  if (thin) return { status: 409, body: { ok: false, ...thin } };
+  const { give, get } = swaps.pairSides(pool, body?.give?.currency, body?.give?.issuer);
+  const parsed = sw.parseSwapRequest(body, { pair: true });
   if (parsed.error) return { status: 400, body: { ok: false, error: parsed.error, code: "INVALID_SWAP", field: parsed.field } };
-  const [acct, price] = await Promise.all([swaps.readSwapAccount(owner.wallet_address, settings.token), swaps.marketPrice()]);
-  const pre = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct });
+  const acct = await swaps.readPairAccount(owner.wallet_address, give.token, get.token);
+  const pre = sw.evaluatePairCheck({ amountUnits: parsed.amount_units, ...acct });
   if (pre.errors.length) return { status: 409, body: { ok: false, error: pre.errors[0].message, code: pre.errors[0].code, field: pre.errors[0].field, errors: pre.errors } };
-  const q = await sw.quoteSwap({ request, account: owner.wallet_address, direction: parsed.direction, amountUnits: parsed.amount_units, limitBps: parsed.limit_bps, token: settings.token, fee: feeFor(settings, owner.wallet_address), marketPrice: price });
+  const pair = { give: give.token, get: get.token };
+  const q = await sw.quoteSwap({ request, account: owner.wallet_address, direction: parsed.direction, amountUnits: parsed.amount_units, limitBps: parsed.limit_bps, pair,
+    fee: feeFor(settings, owner.wallet_address), marketPrice: give.reserve > 0 ? get.reserve / give.reserve : null, giveXrpPerToken: give.xrp_per_token });
   if (q.error) return { status: q.code === "SIMULATE_UNSUPPORTED" || q.code === "NETWORK_BUSY" ? 503 : 409, body: { ok: false, error: q.error, code: q.code } };
-  if (parsed.direction === "RLUSD_XRP" && swaps.xrpValueDrops(q) > settings.max_xrp_drops) {
-    return { status: 400, body: { ok: false, error: `amount is above the limit of ${sw.fromUnits(settings.max_xrp_drops)} XRP per swap`, code: "INVALID_SWAP", field: "amount" } };
+  // token: what the swap log keeps as the swap's token (the one given); new_line: the bought token's trust line is set in the same Batch.
+  Object.assign(q, { pool: pool.account, pair, token: give.token, token_name: sw.tokenName(get.token), new_line: !acct.get.line });
+  if (swaps.xrpValueDrops(q) > settings.max_xrp_drops) {
+    return { status: 400, body: { ok: false, error: `amount is above the limit of ${sw.fromUnits(settings.max_xrp_drops)} XRP per swap (in XRP value)`, code: "INVALID_SWAP", field: "amount" } };
   }
-  if (q.net_min_units <= 0n) return { status: 409, body: { ok: false, error: "The amount is too small: after the platform fee nothing would be left.", code: "TOO_SMALL" } };
-  const check = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed: body?.impact_confirmed === true });
+  const check = sw.evaluatePairCheck({ amountUnits: parsed.amount_units, ...acct, feeDrops: q.fee_drops, impactBps: q.impact_bps, impactConfirmed: body?.impact_confirmed === true });
   return { quote: q, check, account: acct };
 }
 
-/** The approved transaction for a quote, with the ledger window. */
-async function approvedTx(owner, q, settings) {
+/** The account checked again right before signing: { errors, line } (line: the bought token's trust line exists). */
+async function recheck(wallet, q, settings, impactConfirmed) {
+  if (sw.isPair(q.direction)) {
+    const acct = await swaps.readPairAccount(wallet, q.pair.give, q.pair.get);
+    const check = sw.evaluatePairCheck({ amountUnits: q.amount_units, ...acct, feeDrops: q.fee_drops, impactBps: q.impact_bps, impactConfirmed });
+    return { errors: check.errors, line: !!acct.get.line };
+  }
+  const token = tokenOf(q, settings);
+  const acct = await swaps.readSwapAccount(wallet, token);
+  const check = sw.evaluateSwapCheck({ direction: q.direction, amountUnits: q.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed, token });
+  return { errors: check.errors, line: !!acct.line };
+}
+
+/** Quote + checks for this owner. Returns { quote, check, account } or { status, body } to answer with. */
+async function quoteFor(owner, body, baseSettings) {
+  if (body?.pool && body?.direction === sw.PAIR_DIRECTION) return quotePair(owner, body, baseSettings);
+  const { settings, pool, price } = await pairFor(body, baseSettings);
+  const parsed = sw.parseSwapRequest(body, { maxXrpDrops: settings.max_xrp_drops, pool: !!pool });
+  if (parsed.error) return { status: 400, body: { ok: false, error: parsed.error, code: "INVALID_SWAP", field: parsed.field } };
+  const token = settings.token;
+  const acct = await swaps.readSwapAccount(owner.wallet_address, token);
+  const pre = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct, token });
+  if (pre.errors.length) return { status: 409, body: { ok: false, error: pre.errors[0].message, code: pre.errors[0].code, field: pre.errors[0].field, errors: pre.errors } };
+  const q = await sw.quoteSwap({ request, account: owner.wallet_address, direction: parsed.direction, amountUnits: parsed.amount_units, limitBps: parsed.limit_bps, token, fee: feeFor(settings, owner.wallet_address), marketPrice: price });
+  if (!q.error && pool) Object.assign(q, { pool, token, token_name: sw.tokenName(token), new_line: !acct.line && parsed.direction === "XRP_TOKEN" });
+  if (q.error) return { status: q.code === "SIMULATE_UNSUPPORTED" || q.code === "NETWORK_BUSY" ? 503 : 409, body: { ok: false, error: q.error, code: q.code } };
+  if ((parsed.direction === "RLUSD_XRP" || parsed.direction === "TOKEN_XRP") && swaps.xrpValueDrops(q) > settings.max_xrp_drops) {
+    return { status: 400, body: { ok: false, error: `amount is above the limit of ${sw.fromUnits(settings.max_xrp_drops)} XRP per swap`, code: "INVALID_SWAP", field: "amount" } };
+  }
+  if (q.net_min_units <= 0n) return { status: 409, body: { ok: false, error: "The amount is too small: after the platform fee nothing would be left.", code: "TOO_SMALL" } };
+  const check = sw.evaluateSwapCheck({ direction: parsed.direction, amountUnits: parsed.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed: body?.impact_confirmed === true, token });
+  return { quote: q, check, account: acct };
+}
+
+/** The token a quote trades: its pool's token, or RLUSD from the settings. */
+const tokenOf = (q, settings) => q.token || settings.token;
+
+/**
+ * The approved transaction for a quote, with the ledger window. Buying a token without a trust line: the trust line
+ * goes into the same Batch as the swap (all or nothing), so the wallet signs once.
+ */
+async function approvedTx(owner, q, settings, { line = true } = {}) {
   const startLedger = await pay.validatedLedgerIndex();
   if (!startLedger) throw new Error("no validated ledger");
-  const swap = sw.swapTx({ account: owner.wallet_address, direction: q.direction, inUnits: q.in_units, minOut: q.min_out_units, token: settings.token });
-  if (q.fee_drops <= 0n) return { tx: { ...swap, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
-  const fee = feeFor(settings, owner.wallet_address);
-  const batch = sw.batchTx({ swap, fee: sw.feeTx({ account: owner.wallet_address, feeAccount: fee.account, feeTag: fee.tag, feeDrops: q.fee_drops }) });
+  const token = tokenOf(q, settings);
+  const swap = sw.swapTx({ account: owner.wallet_address, direction: q.direction, inUnits: q.in_units, minOut: q.min_out_units, token, pair: q.pair || null });
+  const bought = sw.isPair(q.direction) ? q.pair.get : q.pool && q.direction === "XRP_TOKEN" ? token : null;
+  const trust = bought && !line ? sw.trustTx({ account: owner.wallet_address, token: bought }) : null;
+  if (q.fee_drops <= 0n && !trust) return { tx: { ...swap, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
+  const f = feeFor(settings, owner.wallet_address);
+  const fee = q.fee_drops > 0n ? sw.feeTx({ account: owner.wallet_address, feeAccount: f.account, feeTag: f.tag, feeDrops: q.fee_drops }) : null;
+  const batch = sw.batchTx({ swap, fee, trust });
   return { tx: { ...batch, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
 }
 
@@ -211,6 +289,8 @@ async function preparedTx(tx) {
 /** The quote was made with other fee settings than the ones in force now. */
 const feeChanged = (q, settings, wallet) => {
   const fee = feeFor(settings, wallet);
+  // Token -> token: a tiny amount can round to no fee at all, so only the rate counts.
+  if (sw.isPair(q.direction)) return Number(q.fee_bps || 0) !== fee.bps;
   return (q.fee_drops > 0n) !== (fee.bps > 0) || (q.fee_drops > 0n && Number(q.fee_bps ?? fee.bps) !== fee.bps);
 };
 
@@ -223,10 +303,9 @@ async function claimQuote(req, res) {
   if (feeChanged(q, settings, owner.wallet_address)) { res.status(409).json({ ok: false, error: "The platform fee changed. Please get a new price.", code: "QUOTE_EXPIRED" }); return null; }
   const blocked = await swaps.swapGate(owner, settings);
   if (blocked) { blockedAnswer(res, blocked); return null; }
-  const acct = await swaps.readSwapAccount(owner.wallet_address, settings.token);
-  const check = sw.evaluateSwapCheck({ direction: q.direction, amountUnits: q.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed: req.body?.impact_confirmed === true });
+  const check = await recheck(owner.wallet_address, q, settings, req.body?.impact_confirmed === true);
   if (check.errors.length) { res.status(409).json({ ok: false, error: check.errors[0].message, code: check.errors[0].code, field: check.errors[0].field, errors: check.errors }); return null; }
-  return { q, settings };
+  return { q, settings, line: check.line };
 }
 
 const rowFor = (owner, provider, q, tx, startLedger, settings) => ({
@@ -237,7 +316,10 @@ const rowFor = (owner, provider, q, tx, startLedger, settings) => ({
   provider,
   status: "pending",
   direction: q.direction,
-  token: settings.token,
+  token: tokenOf(q, settings),
+  token_name: q.token_name || null,
+  pool: q.pool || null,
+  pair: q.pair || null,
   min_out_units: q.min_out_units.toString(),
   expected: tx,
   start_ledger: startLedger,
@@ -252,10 +334,9 @@ async function passkeyIntent(req, res, signer, q, settings, { impactConfirmed = 
   if (feeChanged(q, settings, signer.wallet)) return res.status(409).json({ ok: false, error: "The platform fee changed. Please get a new price.", code: "QUOTE_EXPIRED" });
   let prepared;
   try {
-    const acct = await swaps.readSwapAccount(signer.wallet, settings.token);
-    const check = sw.evaluateSwapCheck({ direction: q.direction, amountUnits: q.amount_units, ...acct, impactBps: q.impact_bps, impactConfirmed });
+    const check = await recheck(signer.wallet, q, settings, impactConfirmed);
     if (check.errors.length) return res.status(409).json({ ok: false, error: check.errors[0].message, code: check.errors[0].code, errors: check.errors });
-    const { tx } = await approvedTx(req.owner, q, settings);
+    const { tx } = await approvedTx(req.owner, q, settings, { line: check.line });
     prepared = await preparedTx(tx);
   } catch (err) {
     if (err?.code === "SWAP_TOKEN_MISSING") return xrplDown(res, err, "passkey start");
@@ -271,6 +352,37 @@ async function passkeyIntent(req, res, signer, q, settings, { impactConfirmed = 
   await setJson(intentKey(intent.intent_uid), row.uid, REQUEST_TTL_SEC);
   await swaps.logSwapStart({ swapUid: row.uid, userId: signer.uid, wallet: signer.wallet, provider: "PASSKEY", quote: q });
   return res.json({ ...intent, swap_id: row.uid, finish_path: "/swap/passkey/finish" });
+}
+
+/** The Swap tab of a token/token pool: both tokens, the user's balances, the pool's size and calm sizes. */
+async function pairInfo(owner, account, settings) {
+  const pool = await swaps.poolPair(account);
+  const acct = await swaps.readPairAccount(owner.wallet_address, pool.tokens[0].token, pool.tokens[1].token);
+  const lines = [acct.give, acct.get];
+  const thin = pairUsable(pool, settings);
+  return {
+    pool: pool.account,
+    pair: true,
+    tokens: pool.tokens.map((t, i) => ({
+      currency: t.token.currency,
+      issuer: t.token.issuer,
+      name: sw.tokenName(t.token),
+      reserve: Number(t.reserve.toPrecision(10)),
+      xrp_per_token: t.xrp_per_token ? Number(t.xrp_per_token.toPrecision(8)) : null,
+      // about 1 % price move: the hive's "calm" size for one swap
+      calm: sw.fromUnits(t.calm_units),
+      balance: sw.fromUnits(lines[i].line && lines[i].line.balance_units > 0n ? lines[i].line.balance_units : 0n),
+      trustline: !!lines[i].line,
+      frozen: !!lines[i].line?.frozen || (lines[i].issuerFlags & 0x00400000) !== 0
+    })),
+    tvl_xrp: pool.tvl_xrp === null ? null : Math.round(pool.tvl_xrp),
+    min_tvl_xrp: settings.pair_min_tvl_xrp,
+    usable: !thin,
+    unusable_reason: thin?.error || null,
+    trading_fee_bps: pool.trading_fee_bps,
+    activated: acct.summary.activated,
+    xrp_available: sw.fromUnits(BigInt(acct.summary.available_drops || 0) > 0n ? BigInt(acct.summary.available_drops) : 0n)
+  };
 }
 
 export function swapRouter() {
@@ -294,6 +406,30 @@ export function swapRouter() {
       quote_ttl_sec: sw.QUOTE_TTL_MS / 1000
     };
     if (owner.access?.isAdmin && settings.problem?.admin) base.admin_reason = settings.problem.admin;
+    if (req.query.pool) {
+      // A pool card in the AMM universe: the same answer for that pool's token.
+      try {
+        swaps.poolNetworkCheck(settings.network);
+        if (req.query.pair === "1") return res.json({ ...base, ...(await pairInfo(owner, String(req.query.pool), settings)) });
+        const p = await swaps.poolToken(String(req.query.pool));
+        const acct = await swaps.readSwapAccount(owner.wallet_address, p.token);
+        const xrpMax = BigInt(acct.summary.available_drops || 0) - (acct.line ? 0n : acct.reserveInc);
+        return res.json({
+          ...base,
+          pool: p.account,
+          token: { currency: p.token.currency, issuer: p.token.issuer, name: sw.tokenName(p.token) },
+          price_token_per_xrp: p.price,
+          trading_fee_bps: p.trading_fee_bps,
+          activated: acct.summary.activated,
+          xrp_available: sw.fromUnits(xrpMax > 0n ? xrpMax : 0n),
+          token_balance: sw.fromUnits(acct.line && acct.line.balance_units > 0n ? acct.line.balance_units : 0n),
+          token_trustline: !!acct.line,
+          token_frozen: !!acct.line?.frozen || (acct.issuerFlags & 0x00400000) !== 0
+        });
+      } catch (err) {
+        return xrplDown(res, err, "info");
+      }
+    }
     if (!settings.token) return res.json(base);
     try {
       const acct = await swaps.readSwapAccount(owner.wallet_address, settings.token);
@@ -347,10 +483,11 @@ export function swapRouter() {
       quote_id: quoteId,
       valid_for_sec: sw.QUOTE_TTL_MS / 1000,
       quote: sw.publicQuote(out.quote),
+      trust_line: !!out.quote.new_line, // buying a token without a trust line: it is set in the same transaction
       can_swap: out.check.errors.length === 0,
       errors: out.check.errors,
       warnings: out.check.warnings,
-      memo: "Swapped with XRPL TOOLS by xrpl.army"
+      memo: out.quote.new_line ? "Set trust line with XRPL TOOLS by xrpl.army · Swapped with XRPL TOOLS by xrpl.army" : "Swapped with XRPL TOOLS by xrpl.army"
     });
   });
 
@@ -364,7 +501,7 @@ export function swapRouter() {
     try {
       claimed = await claimQuote(req, res);
       if (!claimed) return undefined;
-      built = await approvedTx(owner, claimed.q, claimed.settings);
+      built = await approvedTx(owner, claimed.q, claimed.settings, { line: claimed.line });
       // A Batch (swap + platform fee) goes to the wallet fully prepared: its inner sequences are part of what is signed.
       if (isBatch(built.tx)) {
         built.tx = await preparedTx(built.tx);
@@ -375,15 +512,16 @@ export function swapRouter() {
     }
     const { q, settings } = claimed;
     const row = rowFor(owner, m.method, q, built.tx, built.startLedger, settings);
-    const [inName, outName] = names(q.direction);
+    const [inName, outName] = names(row);
     const summary = { give: `${sw.fromUnits(q.amount_units)} ${inName}`, get_at_least: `${sw.fromUnits(q.min_out_units)} ${outName}`, network: settings.network };
     if (q.fee_drops > 0n) summary.platform_fee = `${sw.fromUnits(q.fee_drops)} XRP, in the same transaction`;
+    if (sw.batchParts(built.tx)?.trust) summary.trust_line = `${outName}, set in the same transaction`;
 
     if (m.method === "XAMAN") {
       let out;
       try {
         out = await xaman.createTransaction(built.tx, {
-          instruction: `Swap ${summary.give} to ${outName} (at least ${summary.get_at_least})${q.fee_drops > 0n ? `, platform fee ${sw.fromUnits(q.fee_drops)} XRP (only if the swap goes through)` : ""} on ${await getSetting("app.name")}`,
+          instruction: `Swap ${summary.give} to ${outName} (at least ${summary.get_at_least})${summary.trust_line ? `, with a new ${outName} trust line` : ""}${q.fee_drops > 0n ? `, platform fee ${sw.fromUnits(q.fee_drops)} XRP (only if the swap goes through)` : ""} on ${await getSetting("app.name")}`,
           returnUrl: `${getEnv().publicUrl}/wallet`
         });
       } catch (err) {

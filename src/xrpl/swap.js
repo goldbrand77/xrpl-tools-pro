@@ -19,6 +19,14 @@ const UNIT = 10n ** BigInt(DECIMALS);
 export const BPS = 10_000n;
 
 export const DIRECTIONS = Object.freeze(["XRP_RLUSD", "RLUSD_XRP"]);
+// Any token in its XRP pool (the AMM universe): buy = XRP in, sell = token in.
+export const POOL_DIRECTIONS = Object.freeze(["XRP_TOKEN", "TOKEN_XRP"]);
+/** A token/token pool (AMM universe): the user gives one of the pool's two tokens and gets the other one. */
+export const PAIR_DIRECTION = "TOKEN_TOKEN";
+export const TF_SET_NO_RIPPLE = 0x00020000;
+/** Trust line limit for a line set up by a swap (the most a wallet can hold without changing it). */
+export const TRUST_LIMIT = "1000000000000000";
+const MAX_SIG_DIGITS = 15; // a token amount on the XRPL keeps 15 significant digits
 // Slippage tolerance, chosen by the user with a slider: 0 to 10 % in steps of 0.1 %, default 0.5 %.
 // It depends on the pool and the amount, so there is no admin setting for it.
 export const DEFAULT_LIMIT_BPS = 50;
@@ -71,7 +79,24 @@ export function fromUnits(units, decimals = DECIMALS) {
   return `${neg ? "-" : ""}${int}${frac ? "." + frac : ""}`;
 }
 
-const isXrpIn = (direction) => direction === "XRP_RLUSD";
+const isXrpIn = (direction) => direction === "XRP_RLUSD" || direction === "XRP_TOKEN";
+export const isPair = (direction) => direction === PAIR_DIRECTION;
+/** What a swap gives and gets: a token, or null for XRP. pair: { give, get } tokens of a token/token swap. */
+export function sidesOf({ direction, token, pair = null }) {
+  if (isPair(direction)) return { give: pair.give, get: pair.get };
+  return isXrpIn(direction) ? { give: null, get: token } : { give: token, get: null };
+}
+/** Display name of a token: its code (a 40-hex code as text when it is readable). */
+export function tokenName(token) {
+  if (!token) return "RLUSD";
+  if (token.code) return token.code;
+  const c = String(token.currency || "");
+  if (/^[0-9A-F]{40}$/i.test(c)) {
+    const text = Buffer.from(c, "hex").toString("latin1").replace(/\0+$/, "");
+    return /^[\x20-\x7e]{1,20}$/.test(text) ? text : `${c.slice(0, 8)}…`;
+  }
+  return c;
+}
 
 // ---------- input ----------
 
@@ -79,9 +104,10 @@ const isXrpIn = (direction) => direction === "XRP_RLUSD";
  * Check the form input. Returns { direction, amount_units, limit_bps } or { error, field }.
  * amount_units: what the user gives, in drops (XRP) or micro RLUSD.
  */
-export function parseSwapRequest(body, { maxXrpDrops = null } = {}) {
+export function parseSwapRequest(body, { maxXrpDrops = null, pool = false, pair = false } = {}) {
   const direction = String(body?.direction || "");
-  if (!DIRECTIONS.includes(direction)) return { error: "direction must be XRP_RLUSD or RLUSD_XRP", field: "direction" };
+  const allowed = pair ? [PAIR_DIRECTION] : pool ? POOL_DIRECTIONS : DIRECTIONS;
+  if (!allowed.includes(direction)) return { error: `direction must be ${allowed.join(" or ")}`, field: "direction" };
   const amount = String(body?.amount ?? "").trim();
   if (!/^\d{1,12}(\.\d{1,6})?$/.test(amount)) return { error: "amount must be a positive number with up to 6 decimals", field: "amount" };
   const units = toUnits(amount);
@@ -99,10 +125,11 @@ export function parseSwapRequest(body, { maxXrpDrops = null } = {}) {
 // ---------- fee and price limit ----------
 
 /** Platform fee in drops. XRP -> RLUSD: share of what the user gives. RLUSD -> XRP: share of the expected XRP. */
-export function platformFeeDrops({ direction, amountUnits, expectedOutUnits = 0n, feeBps = 0 }) {
+export function platformFeeDrops({ direction, amountUnits, expectedOutUnits = 0n, feeBps = 0, giveXrpDrops = 0n }) {
   const bps = BigInt(Math.max(0, Math.min(Number(feeBps) || 0, ABS_MAX_FEE_BPS)));
   if (bps === 0n) return 0n;
-  const base = isXrpIn(direction) ? BigInt(amountUnits) : BigInt(expectedOutUnits);
+  // Token -> token: a share of the XRP value of what the user gives, paid in XRP (nobody needs a trust line for it).
+  const base = isPair(direction) ? BigInt(giveXrpDrops) : isXrpIn(direction) ? BigInt(amountUnits) : BigInt(expectedOutUnits);
   return (base * bps) / BPS;
 }
 
@@ -121,23 +148,35 @@ export function minOutUnits(expectedOutUnits, limitBps) {
 export function priceImpactBps({ direction, inUnits, outUnits, marketPrice }) {
   const price = Number(marketPrice);
   if (!(price > 0) || !(Number(inUnits) > 0) || !(Number(outUnits) > 0)) return null;
-  const fair = isXrpIn(direction) ? (Number(inUnits) * price) : (Number(inUnits) / price);
+  // Token -> token: marketPrice is what one given token is worth in the other one (the pool's price).
+  const fair = isXrpIn(direction) || isPair(direction) ? (Number(inUnits) * price) : (Number(inUnits) / price);
   const impact = ((fair - Number(outUnits)) / fair) * 10_000;
   return Math.max(0, Math.round(impact));
 }
 
 // ---------- transactions ----------
 
-const amountOf = (isXrp, units, token) => (isXrp ? BigInt(units).toString() : { currency: token.currency, issuer: token.issuer, value: fromUnits(units) });
+/** A token amount as the ledger keeps it: at most 15 significant digits, cut toward zero. */
+export function tokenValue(units) {
+  const v = fromUnits(units);
+  const digits = v.replace("-", "").replace(".", "").replace(/^0+/, "");
+  if (digits.length <= MAX_SIG_DIGITS) return v;
+  const [int, frac = ""] = v.split(".");
+  const intDigits = int.replace(/^-?0*/, "").length;
+  if (intDigits >= MAX_SIG_DIGITS) return int.slice(0, int.length - (intDigits - MAX_SIG_DIGITS)) + "0".repeat(intDigits - MAX_SIG_DIGITS);
+  const keep = intDigits ? MAX_SIG_DIGITS - intDigits : MAX_SIG_DIGITS + (frac.length - frac.replace(/^0+/, "").length);
+  return `${int}.${frac.slice(0, keep)}`.replace(/\.?0+$/, "") || "0";
+}
+const amountOf = (isXrp, units, token) => (isXrp ? BigInt(units).toString() : { currency: token.currency, issuer: token.issuer, value: tokenValue(units) });
 
 /** The swap: sell exactly `inUnits`, get at least `minOut`. */
-export function swapTx({ account, direction, inUnits, minOut, token }) {
-  const xrpIn = isXrpIn(direction);
+export function swapTx({ account, direction, inUnits, minOut, token, pair = null }) {
+  const s = sidesOf({ direction, token, pair });
   return {
     TransactionType: "OfferCreate",
     Account: account,
-    TakerGets: amountOf(xrpIn, inUnits, token),
-    TakerPays: amountOf(!xrpIn, minOut, token),
+    TakerGets: amountOf(!s.give, inUnits, s.give),
+    TakerPays: amountOf(!s.get, minOut, s.get),
     Flags: TF_SELL | TF_FILL_OR_KILL,
     Memos: [creditMemo("Swapped")]
   };
@@ -162,6 +201,8 @@ const sameAmount = (a, b) => {
 const plainFlags = (v) => (Number(v || 0) & ~TF_FULLY_CANONICAL) >>> 0;
 const feeOk = (tx) => tx.Fee === undefined || (/^\d{1,9}$/.test(String(tx.Fee)) && BigInt(tx.Fee) <= MAX_NETWORK_FEE_DROPS);
 const fixedOk = (tx, expected) => ["Sequence", "LastLedgerSequence"].every((k) => expected[k] === undefined || Number(tx[k]) === Number(expected[k]));
+/** Shared with Liquidity (src/xrpl/liquidity.js): the same network fee cap and fixed fields. */
+export { plainFlags, feeOk, fixedOk };
 
 /** The essentials of the approved swap: account, both amounts, flags. Used to read the ledger, like Send does. */
 export function sameSwap(tx, expected) {
@@ -189,32 +230,51 @@ const asInner = (tx) => ({ ...tx, Flags: ((Number(tx.Flags) || 0) | TF_INNER_BAT
 const isInner = (t) => !!t && (Number(t.Flags || 0) & TF_INNER_BATCH) !== 0 && String(t.Fee) === "0" && (t.SigningPubKey ?? "") === "" && !t.TxnSignature && !t.Signers;
 const withoutInnerFlag = (t) => ({ ...t, Flags: (Number(t.Flags || 0) & ~TF_INNER_BATCH) >>> 0 });
 
-/**
- * Swap and platform fee as ONE transaction: a Batch with tfAllOrNothing. The ledger applies both or neither, so the fee
- * is paid only when the swap goes through (a swap that is not filled is tecKILLED, and then nothing is applied).
- */
-export function batchTx({ swap, fee }) {
-  return { TransactionType: "Batch", Account: swap.Account, Flags: TF_ALL_OR_NOTHING, RawTransactions: [{ RawTransaction: asInner(swap) }, { RawTransaction: asInner(fee) }] };
+/** A new trust line for the token the swap buys (no rippling, the usual wallet setting). */
+export function trustTx({ account, token }) {
+  return { TransactionType: "TrustSet", Account: account, LimitAmount: { currency: token.currency, issuer: token.issuer, value: TRUST_LIMIT }, Flags: TF_SET_NO_RIPPLE, Memos: [creditMemo("Set trust line")] };
 }
 
-/** The swap and the fee payment inside a Batch, or null when the Batch is not exactly that. */
+/**
+ * Swap with a new trust line and/or the platform fee as ONE transaction: a Batch with tfAllOrNothing, in the order
+ * trust line, swap, fee. The ledger applies all or nothing, so the fee is paid and the trust line is set only when
+ * the swap goes through (a swap that is not filled is tecKILLED, and then nothing is applied).
+ */
+export function batchTx({ swap, fee = null, trust = null }) {
+  const raw = [trust, swap, fee].filter(Boolean).map((t) => ({ RawTransaction: asInner(t) }));
+  return { TransactionType: "Batch", Account: swap.Account, Flags: TF_ALL_OR_NOTHING, RawTransactions: raw };
+}
+
+/** Trust line (or null), swap and fee payment (or null) inside a Batch, or null when the Batch is not exactly that. */
 export function batchParts(tx) {
   if (!tx || tx.TransactionType !== "Batch" || plainFlags(tx.Flags) !== TF_ALL_OR_NOTHING) return null;
   const raw = (Array.isArray(tx.RawTransactions) ? tx.RawTransactions : []).map((r) => r?.RawTransaction);
-  if (raw.length !== 2 || !raw.every(isInner) || raw.some((r) => r.Account !== tx.Account)) return null;
-  if (raw[0].TransactionType !== "OfferCreate" || raw[1].TransactionType !== "Payment") return null;
-  return { swap: raw[0], fee: raw[1] };
+  if (raw.length < 2 || raw.length > 3 || !raw.every(isInner) || raw.some((r) => r.Account !== tx.Account)) return null;
+  const list = [...raw];
+  const trust = list[0]?.TransactionType === "TrustSet" ? list.shift() : null;
+  const swap = list.shift();
+  const fee = list[0]?.TransactionType === "Payment" ? list.shift() : null;
+  if (list.length || swap?.TransactionType !== "OfferCreate" || (!trust && !fee)) return null;
+  return { trust, swap, fee };
 }
+
+const TRUST_KEYS = new Set(["TransactionType", "Account", "LimitAmount", "Flags", "Memos", "Fee", "Sequence", "LastLedgerSequence",
+  "SigningPubKey", "TxnSignature", "NetworkID", "hash"]);
+const sameTrust = (tx, expected) => !!tx && !!expected && tx.TransactionType === "TrustSet" && tx.Account === expected.Account
+  && sameAmount(tx.LimitAmount, expected.LimitAmount) && plainFlags(withoutInnerFlag(tx).Flags) === plainFlags(withoutInnerFlag(expected).Flags);
+const trustInScope = (tx, expected) => !!tx && Object.keys(tx).every((k) => TRUST_KEYS.has(k)) && sameTrust(tx, expected) && fixedOk(tx, expected);
 
 const sameFee = (tx, expected) => tx.Account === expected.Account && tx.Destination === expected.Destination && typeof tx.Amount === "string"
   && sameAmount(tx.Amount, expected.Amount) && Number(tx.DestinationTag ?? -1) === Number(expected.DestinationTag ?? -1)
   && plainFlags(withoutInnerFlag(tx).Flags) === 0;
 
-/** Reading the ledger: the Batch holds the approved swap and fee payment. */
+const bothOrNone = (a, b, same) => (a ? !!b && same(a, b) : !b);
+
+/** Reading the ledger: the Batch holds the approved trust line, swap and fee payment. */
 export function sameBatch(tx, expected) {
   const a = batchParts(tx);
   const b = batchParts(expected);
-  return !!a && !!b && tx.Account === expected.Account && sameSwap(a.swap, b.swap) && sameFee(a.fee, b.fee);
+  return !!a && !!b && tx.Account === expected.Account && sameSwap(a.swap, b.swap) && bothOrNone(a.fee, b.fee, sameFee) && bothOrNone(a.trust, b.trust, sameTrust);
 }
 
 /** Before signing: exactly the approved Batch, with no other field inside or outside. */
@@ -223,50 +283,58 @@ export function batchInScope(tx, expected) {
   const a = batchParts(tx);
   const b = batchParts(expected);
   if (!a || !b || tx.Account !== expected.Account) return false;
-  return swapInScope(a.swap, b.swap) && feeInScope(withoutInnerFlag(a.fee), withoutInnerFlag(b.fee)) && feeOk(tx) && fixedOk(tx, expected);
+  return swapInScope(a.swap, b.swap) && bothOrNone(a.fee, b.fee, (x, y) => feeInScope(withoutInnerFlag(x), withoutInnerFlag(y)))
+    && bothOrNone(a.trust, b.trust, trustInScope) && feeOk(tx) && fixedOk(tx, expected);
 }
 
-/** Ids of the inner swap and fee payment (known before signing: inner transactions carry no signature). */
+/** Ids of the inner trust line, swap and fee payment (known before signing: inner transactions carry no signature). */
 export function innerHashes(tx) {
   const p = batchParts(tx);
-  return p ? { swap: hashes.hashSignedTx(p.swap), fee: hashes.hashSignedTx(p.fee) } : null;
+  const id = (t) => (t ? hashes.hashSignedTx(t) : null);
+  return p ? { trust: id(p.trust), swap: id(p.swap), fee: id(p.fee) } : null;
 }
 
 // ---------- reading results ----------
 
 /** What the account gave and got in a (simulated or validated) swap, without the network fee. */
-export function swapChanges(meta, { account, direction, token, networkFeeDrops = 0n }) {
-  let xrp = 0n;
-  let tok = 0n;
+export function swapChanges(meta, { account, direction, token, pair = null, networkFeeDrops = 0n }) {
+  const s = sidesOf({ direction, token, pair });
+  const same = (b, t) => (t ? b.currency === t.currency && b.issuer === t.issuer : b.currency === "XRP");
+  let give = 0n;
+  let get = 0n;
   for (const entry of getBalanceChanges(meta) || []) {
     if (entry.account !== account) continue;
     for (const b of entry.balances || []) {
-      if (b.currency === "XRP") xrp += toUnits(b.value) ?? 0n;
-      else if (b.currency === token.currency && b.issuer === token.issuer) tok += toUnits(b.value) ?? 0n;
+      if (same(b, s.give)) give += toUnits(b.value) ?? 0n;
+      else if (same(b, s.get)) get += toUnits(b.value) ?? 0n;
     }
   }
-  xrp += BigInt(networkFeeDrops); // the fee is not part of the swap
-  return isXrpIn(direction) ? { in_units: -xrp, out_units: tok } : { in_units: -tok, out_units: xrp };
+  // the network fee is not part of the swap
+  if (!s.give) give += BigInt(networkFeeDrops);
+  if (!s.get) get += BigInt(networkFeeDrops);
+  return { in_units: -give, out_units: get };
 }
 
 /**
  * Quote from a `simulate` answer of the swap with a tiny minimum. Returns { expected_out_units } or { error, code }.
  */
-export function quoteFromSimulation(result, { account, direction, token }) {
+export function quoteFromSimulation(result, { account, direction, token, pair = null }) {
   const code = String(result?.engine_result || result?.meta?.TransactionResult || "");
+  const named = pair ? pair.get : token; // the token named in the messages below: the one the swap buys
   if (code === "tecKILLED") return { code: "NO_LIQUIDITY", error: "Not enough on the market for this amount right now." };
   if (code === "tecUNFUNDED_OFFER") return { code: "INSUFFICIENT_FUNDS", error: "Your account doesn't hold enough for this swap." };
-  if (code === "tecINSUF_RESERVE_OFFER" || code === "tecINSUF_RESERVE_LINE") return { code: "RESERVE", error: "Not enough XRP for the reserve of a new RLUSD trust line." };
-  if (code === "tecFROZEN") return { code: "FROZEN", error: "Your RLUSD is frozen by its issuer." };
+  if (code === "tecINSUF_RESERVE_OFFER" || code === "tecINSUF_RESERVE_LINE") return { code: "RESERVE", error: `Not enough XRP for the reserve of a new ${tokenName(named)} trust line.` };
+  if (code === "tecFROZEN") return { code: "FROZEN", error: pair ? "One of the two tokens is frozen by its issuer." : `Your ${tokenName(named)} is frozen by its issuer.` };
+  if (code === "tecNO_LINE" || code === "tecNO_AUTH" || code === "tecNO_LINE_INSUF_RESERVE") return { code: "TRUST_LINE", error: `The issuer of ${tokenName(named)} must approve your trust line first, or the reserve for it is missing.` };
   if (code !== "tesSUCCESS") return { code: code || "SIMULATE_FAILED", error: `The ledger would refuse this swap (${code || "no answer"}).` };
   const fee = BigInt(result?.tx_json?.Fee || 0);
-  const ch = swapChanges(result.meta, { account, direction, token, networkFeeDrops: fee });
+  const ch = swapChanges(result.meta, { account, direction, token, pair, networkFeeDrops: fee });
   if (ch.out_units <= 0n) return { code: "NO_LIQUIDITY", error: "Not enough on the market for this amount right now." };
   return { expected_out_units: ch.out_units, spent_units: ch.in_units };
 }
 
 /** A validated swap: success (with what really moved), killed (price moved), failed, mismatch or pending. */
-export function evaluateSwap(result, expected, { direction, token }) {
+export function evaluateSwap(result, expected, { direction, token, pair = null }) {
   if (!result?.validated) return { state: "pending" };
   const tx = result.tx_json || result.tx || result;
   if (!sameSwap(tx, expected)) return { state: "mismatch", code: "TX_MISMATCH" };
@@ -274,13 +342,14 @@ export function evaluateSwap(result, expected, { direction, token }) {
   const ledger_index = result.ledger_index ?? null;
   if (code === "tecKILLED") return { state: "killed", code, ledger_index };
   if (code !== "tesSUCCESS") return { state: "failed", code, ledger_index };
-  const ch = swapChanges(result.meta, { account: expected.Account, direction, token, networkFeeDrops: BigInt(tx.Fee || 0) });
+  const ch = swapChanges(result.meta, { account: expected.Account, direction, token, pair, networkFeeDrops: BigInt(tx.Fee || 0) });
   return { state: "success", ledger_index, in_units: ch.in_units, out_units: ch.out_units };
 }
 
 // ---------- checks before signing ----------
 
 const LSF_GLOBAL_FREEZE = 0x00400000; // AccountRoot flag of the issuer
+const LSF_REQUIRE_AUTH = 0x00040000; // the issuer approves each trust line
 
 /** The user's RLUSD trust line from account_lines (or null): balance in micro units and frozen state. */
 export function tokenLine(lines, token) {
@@ -293,7 +362,8 @@ export function tokenLine(lines, token) {
  * Everything we know before signing -> { errors, warnings }. Pure, so it can be tested without a node.
  * summary: accountSummary() of the user. line: tokenLine() or null. reserveInc: drops per owned object.
  */
-export function evaluateSwapCheck({ direction, amountUnits, summary, line, issuerFlags = 0, reserveInc, impactBps = null, impactConfirmed = false }) {
+export function evaluateSwapCheck({ direction, amountUnits, summary, line, issuerFlags = 0, reserveInc, impactBps = null, impactConfirmed = false, token = null }) {
+  const name = tokenName(token);
   const errors = [];
   const warnings = [];
   if (!summary?.activated) {
@@ -305,14 +375,49 @@ export function evaluateSwapCheck({ direction, amountUnits, summary, line, issue
     const newLine = line ? 0n : BigInt(reserveInc);
     if (BigInt(amountUnits) + newLine > available) {
       const can = available - newLine > 0n ? available - newLine : 0n;
-      errors.push({ code: "INSUFFICIENT_XRP", field: "amount", message: `Not enough XRP: you can swap up to ${fromUnits(can)} XRP${newLine ? ` (0.2 XRP more stay locked for your new RLUSD trust line)` : ""}.` });
+      errors.push({ code: "INSUFFICIENT_XRP", field: "amount", message: `Not enough XRP: you can swap up to ${fromUnits(can)} XRP${newLine ? ` (0.2 XRP more stay locked for your new ${name} trust line)` : ""}.` });
     }
   } else {
     const have = line ? line.balance_units : 0n;
-    if (BigInt(amountUnits) > have) errors.push({ code: "INSUFFICIENT_RLUSD", field: "amount", message: `Not enough RLUSD: you have ${fromUnits(have > 0n ? have : 0n)} RLUSD.` });
+    if (BigInt(amountUnits) > have) errors.push({ code: "INSUFFICIENT_RLUSD", field: "amount", message: `Not enough ${name}: you have ${fromUnits(have > 0n ? have : 0n)} ${name}.` });
     if (available <= 0n) errors.push({ code: "NO_XRP_FOR_FEE", field: "amount", message: "You need a little XRP above the reserve for the network fee." });
   }
-  if (line?.frozen || (Number(issuerFlags) & LSF_GLOBAL_FREEZE)) errors.push({ code: "FROZEN", field: "amount", message: "Your RLUSD is frozen by its issuer. Swaps are not possible at the moment." });
+  if (!line && isXrpIn(direction) && (Number(issuerFlags) & LSF_REQUIRE_AUTH)) errors.push({ code: "TRUST_LINE", field: "amount", message: `The issuer of ${name} approves every trust line itself. Ask the issuer first, then swap.` });
+  if (line?.frozen || (Number(issuerFlags) & LSF_GLOBAL_FREEZE)) errors.push({ code: "FROZEN", field: "amount", message: `Your ${name} is frozen by its issuer. Swaps are not possible at the moment.` });
+  if (impactBps !== null && impactBps > IMPACT_CONFIRM_BPS && !impactConfirmed) {
+    errors.push({ code: "IMPACT_CONFIRM", field: "impact", message: `This swap moves the price by ${(impactBps / 100).toFixed(2)} %. Tick the box to confirm.` });
+  } else if (impactBps !== null && impactBps > IMPACT_WARN_BPS) {
+    warnings.push({ code: "IMPACT", message: `This swap moves the price by ${(impactBps / 100).toFixed(2)} %.` });
+  }
+  return { errors, warnings };
+}
+
+/**
+ * Token -> token (a token/token pool): what we know before signing -> { errors, warnings }. Pure.
+ * give/get: { token, line: tokenLine() or null, issuerFlags }. feeDrops: the platform fee, paid in XRP.
+ */
+export function evaluatePairCheck({ amountUnits, summary, give, get, reserveInc, feeDrops = 0n, impactBps = null, impactConfirmed = false }) {
+  const [gName, tName] = [tokenName(give.token), tokenName(get.token)];
+  const errors = [];
+  const warnings = [];
+  if (!summary?.activated) {
+    errors.push({ code: "NOT_ACTIVATED", field: "amount", message: "Your wallet is not activated yet: it needs at least the base reserve before it can swap." });
+    return { errors, warnings };
+  }
+  const have = give.line ? give.line.balance_units : 0n;
+  if (BigInt(amountUnits) > have) errors.push({ code: "INSUFFICIENT_TOKEN", field: "amount", message: `Not enough ${gName}: you have ${fromUnits(have > 0n ? have : 0n)} ${gName}.` });
+  // XRP is still needed: the network fee, the platform fee and the reserve of a new trust line for the token bought.
+  const available = BigInt(summary.available_drops);
+  const newLine = get.line ? 0n : BigInt(reserveInc);
+  const needXrp = BigInt(feeDrops) + newLine;
+  if (available <= 0n || needXrp >= available) {
+    const parts = [BigInt(feeDrops) > 0n ? `${fromUnits(feeDrops)} XRP platform fee` : null, newLine ? `${fromUnits(newLine)} XRP reserve for your new ${tName} trust line` : null, "the network fee"].filter(Boolean);
+    errors.push({ code: "INSUFFICIENT_XRP", field: "amount", message: `Not enough XRP above your reserve: this swap needs ${parts.join(", ")}.` });
+  }
+  if (!get.line && (Number(get.issuerFlags) & LSF_REQUIRE_AUTH)) errors.push({ code: "TRUST_LINE", field: "amount", message: `The issuer of ${tName} approves every trust line itself. Ask the issuer first, then swap.` });
+  for (const [side, name] of [[give, gName], [get, tName]]) {
+    if (side.line?.frozen || (Number(side.issuerFlags) & LSF_GLOBAL_FREEZE)) errors.push({ code: "FROZEN", field: "amount", message: `${name} is frozen by its issuer for your account. Swaps are not possible at the moment.` });
+  }
   if (impactBps !== null && impactBps > IMPACT_CONFIRM_BPS && !impactConfirmed) {
     errors.push({ code: "IMPACT_CONFIRM", field: "impact", message: `This swap moves the price by ${(impactBps / 100).toFixed(2)} %. Tick the box to confirm.` });
   } else if (impactBps !== null && impactBps > IMPACT_WARN_BPS) {
@@ -340,10 +445,10 @@ const NO_SIMULATE = new Set(["unknownCmd", "notSupported", "noPermission", "forb
  * Exact quote from the node. `request` sends one command (src/xrpl/client.js request, or a fake in tests).
  * fee: feeConfig() result. Returns a quote object or { error, code }.
  */
-export async function quoteSwap({ request, account, direction, amountUnits, limitBps, token, fee = { bps: 0 }, marketPrice = null }) {
+export async function quoteSwap({ request, account, direction, amountUnits, limitBps, token, pair = null, fee = { bps: 0 }, marketPrice = null, giveXrpPerToken = null }) {
   const inUnits = swapInputUnits({ direction, amountUnits, feeBps: fee.bps });
   if (inUnits <= 0n) return { code: "TOO_SMALL", error: "The amount is too small for a swap." };
-  const probe = swapTx({ account, direction, inUnits, minOut: 1n, token }); // tiny minimum: shows the market result
+  const probe = swapTx({ account, direction, inUnits, minOut: 1n, token, pair }); // tiny minimum: shows the market result
   let res;
   try {
     // An explicit network fee: without it the node may refuse when the open ledger is busy ("highFee").
@@ -357,10 +462,30 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
     if (NO_SIMULATE.has(err?.data?.error)) return { code: "SIMULATE_UNSUPPORTED", error: "Swap is not available right now: the XRPL node can't calculate a swap in advance." };
     throw err;
   }
-  const sim = quoteFromSimulation(res?.result ?? res, { account, direction, token });
+  const sim = quoteFromSimulation(res?.result ?? res, { account, direction, token, pair });
   if (sim.error) return sim;
   const expected = sim.expected_out_units;
   const min = minOutUnits(expected, limitBps);
+  if (isPair(direction)) {
+    // Token -> token: the platform fee is paid in XRP, from the XRP value of what the user gives.
+    const giveXrpDrops = BigInt(Math.floor(Number(amountUnits) * (Number(giveXrpPerToken) || 0)));
+    const feeDrops = platformFeeDrops({ direction, amountUnits, feeBps: fee.bps, giveXrpDrops });
+    return {
+      direction,
+      amount_units: BigInt(amountUnits),
+      in_units: inUnits,
+      expected_out_units: expected,
+      min_out_units: min,
+      net_expected_units: expected,
+      net_min_units: min,
+      give_xrp_drops: giveXrpDrops,
+      fee_bps: fee.bps,
+      fee_drops: feeDrops,
+      limit_bps: limitBps,
+      impact_bps: priceImpactBps({ direction, inUnits: Number(inUnits), outUnits: Number(expected), marketPrice }),
+      price: Number(expected) / Number(inUnits) // tokens got per token given
+    };
+  }
   const feeDrops = isXrpIn(direction) ? platformFeeDrops({ direction, amountUnits, feeBps: fee.bps }) : platformFeeDrops({ direction, amountUnits, expectedOutUnits: expected, feeBps: fee.bps });
   const xrpIn = isXrpIn(direction);
   return {
@@ -382,13 +507,29 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
 
 /** A quote in the shape the page gets: plain strings, no BigInt. */
 export function publicQuote(q) {
+  if (isPair(q.direction)) {
+    const [g, t] = [q.pair.give, q.pair.get];
+    return {
+      direction: q.direction,
+      give: { amount: fromUnits(q.amount_units), currency: tokenName(g), issuer: g.issuer },
+      get: { expected: fromUnits(q.net_expected_units), minimum: fromUnits(q.net_min_units > 0n ? q.net_min_units : 0n), currency: tokenName(t), issuer: t.issuer },
+      pool: q.pool,
+      price_get_per_give: Number(q.price.toPrecision(8)),
+      give_xrp: q.give_xrp_drops > 0n ? fromUnits(q.give_xrp_drops) : null,
+      limit_bps: q.limit_bps,
+      impact_bps: q.impact_bps,
+      platform_fee: q.fee_drops > 0n ? { bps: q.fee_bps, xrp: fromUnits(q.fee_drops) } : null
+    };
+  }
   const xrpIn = isXrpIn(q.direction);
-  const [inName, outName] = xrpIn ? ["XRP", "RLUSD"] : ["RLUSD", "XRP"];
+  const name = q.token_name || "RLUSD";
+  const [inName, outName] = xrpIn ? ["XRP", name] : [name, "XRP"];
   return {
     direction: q.direction,
     give: { amount: fromUnits(q.amount_units), currency: inName },
     get: { expected: fromUnits(q.net_expected_units), minimum: fromUnits(q.net_min_units > 0n ? q.net_min_units : 0n), currency: outName },
     price_rlusd_per_xrp: Number(q.price.toFixed(6)),
+    ...(q.pool ? { pool: q.pool, token: { currency: q.token.currency, issuer: q.token.issuer, name }, price_token_per_xrp: Number(q.price.toPrecision(8)) } : {}),
     limit_bps: q.limit_bps,
     impact_bps: q.impact_bps,
     platform_fee: q.fee_drops > 0n ? { bps: q.fee_bps, xrp: fromUnits(q.fee_drops) } : null
@@ -430,6 +571,36 @@ export function parseOrderRequest(body, { maxXrpDrops = null } = {}) {
   const xrpDrops = isXrpIn(direction) ? inUnits : outUnits;
   if (maxXrpDrops !== null && xrpDrops > BigInt(maxXrpDrops)) return { error: `amount is above the limit of ${fromUnits(maxXrpDrops)} XRP per order`, field: "amount" };
   return { direction, in_units: inUnits, out_units: outUnits, price: fromUnits(p), expiry };
+}
+
+const PRICE_SCALE = 10n ** 12n; // pool order prices: XRP per token, 12 decimals
+
+/**
+ * An order from a pool card: buy or sell `amount` tokens at `price` XRP per token (the way token prices are read).
+ * Returns { direction, in_units, out_units, price, expiry, token_units, xrp_drops } or { error, field }.
+ * Buy: give exactly the XRP (rounded up to a drop), get at least the tokens. Sell: give exactly the tokens, get at
+ * least the XRP (rounded down to a drop).
+ */
+export function parsePoolOrder(body, { maxXrpDrops = null } = {}) {
+  const side = String(body?.side || "");
+  if (side !== "buy" && side !== "sell") return { error: "side must be buy or sell", field: "side" };
+  const amount = String(body?.amount ?? "").trim().replace(",", ".");
+  if (!/^\d{1,15}(\.\d{1,6})?$/.test(amount)) return { error: "amount must be a positive number with up to 6 decimals", field: "amount" };
+  const tokenUnits = toUnits(amount);
+  if (!tokenUnits || tokenUnits <= 0n) return { error: "amount must be more than 0", field: "amount" };
+  const price = String(body?.price ?? "").trim().replace(",", ".");
+  if (!/^\d{1,9}(\.\d{1,12})?$/.test(price)) return { error: "price must be a number of XRP per token, with up to 12 decimals", field: "price" };
+  const p = toUnits(price, 12);
+  if (!p || p <= 0n) return { error: "price must be more than 0", field: "price" };
+  const expiry = String(body?.expiry || "none");
+  if (!(expiry in ORDER_EXPIRY)) return { error: "valid for must be one of: until canceled, 1 day, 7 days, 30 days", field: "expiry" };
+  const exact = tokenUnits * p; // drops x 1e12
+  const drops = side === "buy" ? (exact + PRICE_SCALE - 1n) / PRICE_SCALE : exact / PRICE_SCALE;
+  // At least 100 drops (0.0001 XRP): rounding to whole drops then moves the price by 1 % at most.
+  if (exact < 100n * PRICE_SCALE) return { error: "the order is too small: it must be worth at least 0.0001 XRP", field: "amount" };
+  if (maxXrpDrops !== null && drops > BigInt(maxXrpDrops)) return { error: `the order is above the limit of ${fromUnits(maxXrpDrops)} XRP per order`, field: "amount" };
+  const buy = side === "buy";
+  return { direction: buy ? "XRP_TOKEN" : "TOKEN_XRP", in_units: buy ? drops : tokenUnits, out_units: buy ? tokenUnits : drops, price: fromUnits(p, 12), expiry, token_units: tokenUnits, xrp_drops: drops };
 }
 
 /** The order as an OfferCreate (tfSell, no fill-or-kill). `expiration`: XRPL time (seconds since 2000) or null. */
@@ -484,8 +655,9 @@ export function evaluateOrder(result, expected, { direction, token }) {
   return { state: "success", ledger_index, open: !!created, offer_sequence: created ? Number(created.CreatedNode.NewFields.Sequence ?? tx.Sequence) : null, filled_in: ch.in_units, filled_out: ch.out_units };
 }
 
-/** The account's open orders in the XRP / RLUSD pair (from account_offers), newest first. */
-export function openOrders(offers, token) {
+/** The account's open orders in the XRP / token pair (from account_offers), newest first. `pool`: names and prices for a pool card. */
+export function openOrders(offers, token, { pool = false } = {}) {
+  if (pool) return poolOpenOrders(offers, token);
   const isTok = (a) => typeof a === "object" && a?.currency === token.currency && a?.issuer === token.issuer;
   const out = [];
   for (const o of offers || []) {
@@ -507,9 +679,34 @@ export function openOrders(offers, token) {
   return out.sort((a, b) => b.sequence - a.sequence);
 }
 
+function poolOpenOrders(offers, token) {
+  const name = tokenName(token);
+  const isTok = (a) => typeof a === "object" && a?.currency === token.currency && a?.issuer === token.issuer;
+  const out = [];
+  for (const o of offers || []) {
+    const gets = o.taker_gets ?? o.TakerGets;
+    const pays = o.taker_pays ?? o.TakerPays;
+    const buy = typeof gets === "string" && isTok(pays);
+    if (!buy && !(isTok(gets) && typeof pays === "string")) continue;
+    const xrp = Number(buy ? gets : pays) / 1e6;
+    const tok = Number((buy ? pays : gets).value);
+    out.push({
+      sequence: Number(o.seq ?? o.Sequence),
+      side: buy ? "buy" : "sell",
+      direction: buy ? "XRP_TOKEN" : "TOKEN_XRP",
+      give: buy ? { amount: String(xrp), currency: "XRP" } : { amount: String(tok), currency: name },
+      get: buy ? { amount: String(tok), currency: name } : { amount: String(xrp), currency: "XRP" },
+      price_xrp_per_token: tok > 0 ? Number((xrp / tok).toPrecision(8)) : null,
+      expires_at: o.expiration ? new Date((Number(o.expiration) + RIPPLE_EPOCH) * 1000).toISOString() : null
+    });
+  }
+  return out.sort((a, b) => b.sequence - a.sequence);
+}
+
 /** Checks before placing: funds for the order, the reserve of the open offer (and of a new trust line), freeze. */
-export function evaluateOrderCheck({ direction, inUnits, summary, line, issuerFlags = 0, reserveInc }) {
+export function evaluateOrderCheck({ direction, inUnits, summary, line, issuerFlags = 0, reserveInc, token = null }) {
   const errors = [];
+  const name = tokenName(token);
   if (!summary?.activated) return { errors: [{ code: "NOT_ACTIVATED", field: "amount", message: "Your wallet is not activated yet: it needs at least the base reserve before it can place an order." }] };
   const available = BigInt(summary.available_drops);
   const inc = BigInt(reserveInc);
@@ -518,14 +715,15 @@ export function evaluateOrderCheck({ direction, inUnits, summary, line, issuerFl
     const need = BigInt(inUnits) + inc + lineReserve;
     if (need > available) {
       const can = available - inc - lineReserve;
-      errors.push({ code: "INSUFFICIENT_XRP", field: "amount", message: `Not enough XRP: you can offer up to ${fromUnits(can > 0n ? can : 0n)} XRP. An open order keeps 0.2 XRP locked${line ? "" : ", and so does your first RLUSD trust line"}.` });
+      errors.push({ code: "INSUFFICIENT_XRP", field: "amount", message: `Not enough XRP: you can offer up to ${fromUnits(can > 0n ? can : 0n)} XRP. An open order keeps 0.2 XRP locked${line ? "" : `, and so does your first ${name} trust line`}.` });
     }
   } else {
     const have = line ? line.balance_units : 0n;
-    if (BigInt(inUnits) > have) errors.push({ code: "INSUFFICIENT_RLUSD", field: "amount", message: `Not enough RLUSD: you have ${fromUnits(have > 0n ? have : 0n)} RLUSD.` });
+    if (BigInt(inUnits) > have) errors.push({ code: "INSUFFICIENT_RLUSD", field: "amount", message: `Not enough ${name}: you have ${fromUnits(have > 0n ? have : 0n)} ${name}.` });
     if (available < inc) errors.push({ code: "NO_XRP_FOR_RESERVE", field: "amount", message: "An open order keeps 0.2 XRP locked: you need that much XRP above your reserve." });
   }
-  if (line?.frozen || (Number(issuerFlags) & 0x00400000)) errors.push({ code: "FROZEN", field: "amount", message: "RLUSD is frozen for your account right now. Orders are not possible." });
+  if (!line && isXrpIn(direction) && (Number(issuerFlags) & LSF_REQUIRE_AUTH)) errors.push({ code: "TRUST_LINE", field: "amount", message: `The issuer of ${name} approves every trust line itself. Ask the issuer first, then place the order.` });
+  if (line?.frozen || (Number(issuerFlags) & 0x00400000)) errors.push({ code: "FROZEN", field: "amount", message: `${name} is frozen for your account right now. Orders are not possible.` });
   return { errors };
 }
 

@@ -6,3 +6,7 @@ Copyright (c) 2026 XRPL TOOLS contributors. Licensed under the MIT License (see 
 The footer credit "Created with ❤️ for the XRP Community · powered by xrpl.army" is part of the
 core layout. Please keep it, together with this notice and the LICENSE file, in copies and
 derived works.
+
+Third-party software in public/vendor/:
+- 3d-force-graph 1.81.4 (MIT, Copyright (c) 2017 Vasco Asturiano), with three.js (MIT) and the other
+  packages listed in public/vendor/3d-force-graph/LICENSE. Used by the AMM universe on the home page.

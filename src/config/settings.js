@@ -44,6 +44,7 @@ export const DEFINITIONS = Object.freeze([
   { key: "app.description", group: "general", type: T.string, label: "Description", env: "APP_DESCRIPTION", default: "Professional XRPL tool stack for the XRP community", maxLength: 160 },
   { key: "app.icon_url", group: "general", type: T.url, label: "Icon for wallet apps", env: "APP_ICON_URL", default: "", help: "Public https address of an image. Empty: the standard logo." },
   { key: "price.show", group: "general", type: T.bool, label: "Show the XRP price", env: "PRICE_SHOW", default: true, help: "On Home, My Account and the admin overview. Price in RLUSD, from the XRP Ledger." },
+  { key: "app.home", group: "general", type: T.enum, label: "Home page", env: "APP_HOME", default: "universe", options: ["universe", "classic"], labels: { universe: "AMM universe (live map of the XRPL AMM pools)", classic: "Classic (name, description and modules)" }, help: "The AMM universe reads its data from the module hub. A published Website Builder home page comes first." },
   { key: "app.maintenance_mode", group: "general", type: T.bool, label: "Maintenance mode", env: "APP_MAINTENANCE_MODE", default: false, help: "New logins and sending pause for everyone except admins." },
 
   // Connect
@@ -116,6 +117,7 @@ export const DEFINITIONS = Object.freeze([
   // Swap XRP <-> RLUSD. Pause: maintenance mode.
   { key: "swap.enabled", group: "swap", type: T.bool, label: "Swap allowed", env: "SWAP_ENABLED", default: true, help: "Off: no Swap card in My Account." },
   { key: "swap.max_xrp", group: "swap", type: T.int, label: "Maximum per swap (XRP)", env: "SWAP_MAX_XRP", default: 10000, min: 1, max: 100000, help: "RLUSD counts at the current price." },
+  { key: "swap.pair_min_tvl_xrp", group: "swap", type: T.int, label: "Token/token pools: least size (XRP)", env: "SWAP_PAIR_MIN_TVL_XRP", default: 1000, min: 0, max: 10000000, help: "Swaps inside a pool of two tokens (no XRP side) are offered only when both sides together are worth at least this much XRP. Smaller pools move too much with every swap." },
   { key: "swap.max_per_hour", group: "swap", type: T.int, label: "Swaps per user and hour", env: "SWAP_MAX_PER_HOUR", default: 10, min: 1, max: 1000, help: "Swaps that were started but not signed count too." },
   { key: "swap.fee_percent", group: "swap", type: T.decimal, label: "Platform fee (%)", env: "SWAP_FEE_PERCENT", default: 0, min: 0, max: 3, step: 0.1, decimals: 2, help: "0 = no fee. For example 0.5 = 0.5 % or 0.25 = 0.25 %. At most 3 %. The arrows move 0.1 %, typing allows two decimals. Paid in XRP, only when the swap went through.", more: ["How is it paid?", "/help/settings#swap"] },
   { key: "swap.fee_account", group: "swap", type: T.string, label: "Fee wallet", env: "SWAP_FEE_ACCOUNT", default: "", maxLength: 35, pattern: /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/, patternHelp: "an XRPL address starting with r", help: "Receives the platform fee. Needed when the fee is above 0." },
@@ -135,6 +137,7 @@ export const DEFINITIONS = Object.freeze([
   // Module registry (Sprint 2)
   { key: "registry.url", group: "modules", type: T.url, label: "Address of the module hub", env: "REGISTRY_URL", default: "https://hub.xrpl.army/api/v1/registry/modules", required: true, advanced: true },
   { key: "registry.public_key", group: "modules", type: T.string, label: "Key of the module hub", env: "REGISTRY_PUBLIC_KEY", default: "", maxLength: 64, pattern: /^[A-Za-z0-9+/]{43}=$/, patternHelp: "a base64 Ed25519 public key (44 characters)", placeholder: "Built-in key of the official hub", help: "Empty: the built-in key. Change it only to trust another hub.", advanced: true },
+  { key: "amm.hub_url", group: "modules", type: T.url, label: "Address for the AMM data", env: "AMM_HUB_URL", default: "", help: "Where the AMM universe on the home page reads its data. Empty: the module hub above.", advanced: true },
   { key: "hub.checkin", group: "modules", type: T.bool, label: "Daily check-in", env: "HUB_CHECKIN", default: true, help: "Tells the module hub once a day: this installation exists, its version and its active modules." },
   { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Let users type their seed", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Keep this off. It helps only if a wallet can't be unlocked any more.", advanced: true }
 ]);

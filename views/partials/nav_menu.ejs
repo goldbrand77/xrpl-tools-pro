@@ -1,0 +1,47 @@
+<%# The menu panel. Top bar (phones): every page of the app and the wallet session. AMM universe (all sizes): navigation only, the wallet has its own button and panel. %>
+<% const menu = (locals.look && look.menu) || [{ label: 'Home', href: '/' }].concat(app.pages ? [{ label: app.pages, href: '/p/' }] : []);
+   const here = (href) => path === href || path === href + '/';
+   const own = (href) => menu.some((m) => m.href === href);
+   const modules = (locals.moduleMenu || []).filter((m) => !own(m.href)); %>
+  <div id="mobile-menu" class="mobile-menu<%= locals.menuClass ? ' ' + menuClass : '' %>" hidden<% if (locals.menuClass) { %> role="dialog" aria-label="Menu"<% } %>>
+    <div class="wrap">
+      <% if (locals.menuClass) { %><button class="mm-close" type="button" data-action="close-menu" aria-label="Close menu">×</button><% } %>
+      <% if (owner.connected && !locals.menuClass) { %>
+      <div class="mm-session">
+        <span class="dot"></span>
+        <span class="mono mm-addr" title="<%= owner.wallet_address %>"><%= owner.wallet_address.slice(0, 8) %>…<%= owner.wallet_address.slice(-6) %></span>
+        <button class="copy-btn" type="button" data-copy="<%= owner.wallet_address %>" aria-label="Copy the wallet address" title="Copy address"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg></button>
+        <span class="mm-badges"><span class="badge"><%= owner.provider === 'WEBAUTHN' ? 'PASSKEY' : owner.provider %></span><% if (owner.access.isAdmin) { %> <span class="badge admin">admin</span><% } %></span>
+      </div>
+      <% } %>
+      <% if (locals.adminNav) { %>
+      <details class="mm-admin"<%= path.startsWith('/admin') ? ' open' : '' %>>
+        <summary>Admin<% if (locals.supportNew) { %> <span class="badge bad"><%= supportNew %></span><% } %></summary>
+        <%- include('admin_nav', { phone: true }) %>
+      </details>
+      <% } %>
+      <nav class="mm-nav" aria-label="Menu">
+        <% menu.forEach(function (m) { %><a href="<%= m.href %>"<%- here(m.href) ? ' aria-current="page"' : '' %><% if (m.href.startsWith('http')) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= m.label %></a><% }) %>
+        <% if (owner.connected) { %>
+        <a href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>>My Account</a>
+        <% } %>
+        <% modules.forEach(function (m) { %><a href="<%= m.href %>"<%- path.startsWith(m.href) ? ' aria-current="page"' : '' %>><%= m.label %></a><% }) %>
+        <% if (locals.look && look.active) { %><a href="/get-app"<%- here('/get-app') ? ' aria-current="page"' : '' %>>Get this App</a><% } %>
+        <% if (!own('/help')) { %><a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a><% } %>
+        <% if (app.support !== false && !own('/support')) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
+      </nav>
+      <% if (locals.menuClass) { %>
+      <nav class="mm-legal" aria-label="Legal">
+        <% (app.legal || [{ name: 'terms', title: 'Terms of Service' }, { name: 'privacy', title: 'Privacy Policy' }]).forEach(function (p) { %><a href="/<%= p.name %>"><%= p.title %></a><% }) %>
+        <a href="https://github.com/goldbrand77/xrpl-tools-pro" target="_blank" rel="noopener noreferrer">Source code</a>
+      </nav>
+      <% } %>
+      <% if (!locals.menuClass) { %>
+      <% if (owner.connected) { %>
+      <button class="btn block" type="button" data-action="logout">Disconnect</button>
+      <% } else { %>
+      <button class="btn primary block" type="button" data-action="open-connect">Connect a wallet</button>
+      <% } %>
+      <% } %>
+    </div>
+  </div>

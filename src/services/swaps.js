@@ -16,9 +16,10 @@ const quoteKey = (id) => `swap:quote:${id}`;
 
 /** The admin's swap settings, read once per request. `problem`: why swap is off for everybody, or null. */
 export async function swapSettings() {
-  const [enabled, maxXrp, perHour, feePercent, feeAccount, feeTag, network] = await Promise.all([
+  const [enabled, maxXrp, perHour, feePercent, feeAccount, feeTag, network, pairMin] = await Promise.all([
     getSetting("swap.enabled"), getSetting("swap.max_xrp"), getSetting("swap.max_per_hour"),
-    getSetting("swap.fee_percent"), getSetting("swap.fee_account"), getSetting("swap.fee_destination_tag"), getSetting("xrpl.network")
+    getSetting("swap.fee_percent"), getSetting("swap.fee_account"), getSetting("swap.fee_destination_tag"), getSetting("xrpl.network"),
+    getSetting("swap.pair_min_tvl_xrp")
   ]);
   const token = sw.rlusdFor(network);
   const fee = sw.feeConfig({ feeBps: Math.round(Number(feePercent || 0) * 100), feeAccount, feeTag }); // percent in the settings, hundredths inside
@@ -33,6 +34,7 @@ export async function swapSettings() {
     fee: fee.error ? { bps: 0, account: null, tag: null } : fee,
     max_xrp_drops: BigInt(Number(maxXrp) || 0) * 1_000_000n,
     per_hour: Number(perHour) || 10,
+    pair_min_tvl_xrp: Number.isFinite(Number(pairMin)) ? Number(pairMin) : 1000,
     problem
   };
 }
@@ -49,18 +51,138 @@ export async function swapGate(owner, settings) {
   return null;
 }
 
+const linesWith = (account, issuer) => request({ command: "account_lines", account, peer: issuer, ledger_index: "validated" })
+  .then((r) => r.result?.lines || []).catch((err) => (err?.data?.error === "actNotFound" ? [] : Promise.reject(err)));
+const issuerOf = (issuer) => request({ command: "account_info", account: issuer, ledger_index: "validated" }).then((r) => r.result?.account_data || {})
+  .catch((err) => (err?.data?.error === "actNotFound" ? null : Promise.reject(err)));
+
 /** XRP figures, the RLUSD trust line and the issuer's flags, all from the validated ledger. */
 export async function readSwapAccount(account, token) {
-  const [summary, fig, lines, issuer] = await Promise.all([
-    pay.accountSummary(account),
-    pay.ledgerFigures(),
-    request({ command: "account_lines", account, peer: token.issuer, ledger_index: "validated" })
-      .then((r) => r.result?.lines || []).catch((err) => (err?.data?.error === "actNotFound" ? [] : Promise.reject(err))),
-    request({ command: "account_info", account: token.issuer, ledger_index: "validated" }).then((r) => r.result?.account_data || {})
-      .catch((err) => (err?.data?.error === "actNotFound" ? null : Promise.reject(err)))
-  ]);
-  if (!issuer) throw Object.assign(new Error("the RLUSD issuer does not exist on this network"), { code: "SWAP_TOKEN_MISSING" });
+  const [summary, fig, lines, issuer] = await Promise.all([pay.accountSummary(account), pay.ledgerFigures(), linesWith(account, token.issuer), issuerOf(token.issuer)]);
+  if (!issuer) throw Object.assign(new Error(`the ${sw.tokenName(token)} issuer does not exist on this network`), { code: token.code ? "POOL_NOT_FOUND" : "SWAP_TOKEN_MISSING" });
   return { summary, reserveInc: fig.reserveInc, line: sw.tokenLine(lines, token), issuerFlags: Number(issuer.Flags || 0) };
+}
+
+/** Token -> token: XRP figures and, for both tokens, the user's trust line and the issuer's flags. */
+export async function readPairAccount(account, give, get) {
+  const same = give.issuer === get.issuer;
+  const [summary, fig, l1, i1, l2, i2] = await Promise.all([pay.accountSummary(account), pay.ledgerFigures(),
+    linesWith(account, give.issuer), issuerOf(give.issuer), same ? null : linesWith(account, get.issuer), same ? null : issuerOf(get.issuer)]);
+  const [lines2, issuer2] = same ? [l1, i1] : [l2, i2];
+  if (!i1 || !issuer2) throw Object.assign(new Error("An issuer of this pool's tokens does not exist on this network."), { code: "POOL_NOT_FOUND" });
+  return {
+    summary,
+    reserveInc: fig.reserveInc,
+    give: { token: give, line: sw.tokenLine(l1, give), issuerFlags: Number(i1.Flags || 0) },
+    get: { token: get, line: sw.tokenLine(lines2, get), issuerFlags: Number(issuer2.Flags || 0) }
+  };
+}
+
+// ---------- pools of the AMM universe ----------
+/** The AMM universe shows mainnet pools: trading them needs a site on mainnet. */
+export function poolNetworkCheck(network) {
+  if (network !== "mainnet") throw Object.assign(new Error(`The AMM universe shows XRP Ledger mainnet pools. This site runs on ${network}, so trading here works only when it runs on mainnet.`), { code: "POOL_NETWORK" });
+}
+const ADDRESS = /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/;
+const POOL_TTL_MS = 15_000;
+const poolCache = new Map();
+
+/**
+ * The token of an XRP pool, read from the node (never from the page): { account, token, price, trading_fee_bps }.
+ * price: tokens per XRP in the pool right now. Throws POOL_NOT_FOUND / POOL_NOT_XRP.
+ */
+const NO_POOL = () => Object.assign(new Error("This pool does not exist on the network this site uses."), { code: "POOL_NOT_FOUND" });
+
+/** A pool's amm_info from the validated ledger (cached a few seconds). Throws POOL_NOT_FOUND. */
+async function readAmm(account) {
+  if (!ADDRESS.test(account)) throw Object.assign(new Error("This is not a pool address."), { code: "POOL_NOT_FOUND" });
+  const hit = ammCache.get(account);
+  if (hit && Date.now() - hit.at < POOL_TTL_MS) return hit.amm;
+  let amm;
+  try {
+    amm = (await request({ command: "amm_info", amm_account: account, ledger_index: "validated" })).result?.amm;
+  } catch (err) {
+    if (["actNotFound", "actMalformed", "ammNotFound", "invalidParams"].includes(err?.data?.error)) throw NO_POOL();
+    throw err;
+  }
+  if (!amm) throw NO_POOL();
+  ammCache.set(account, { at: Date.now(), amm });
+  if (ammCache.size > 500) ammCache.delete(ammCache.keys().next().value);
+  return amm;
+}
+const ammCache = new Map();
+
+export async function poolToken(account) {
+  const hit = poolCache.get(account);
+  if (hit && Date.now() - hit.at < POOL_TTL_MS) return hit.value;
+  const amm = await readAmm(account);
+  const [a, b] = [amm.amount, amm.amount2];
+  const xrp = typeof a === "string" ? a : typeof b === "string" ? b : null;
+  const tok = typeof a === "object" ? a : typeof b === "object" ? b : null;
+  if (!xrp || !tok) throw Object.assign(new Error("Swaps here are for XRP pools. This pool holds two tokens."), { code: "POOL_NOT_XRP" });
+  const token = Object.freeze({ currency: tok.currency, issuer: tok.issuer, code: sw.tokenName({ currency: tok.currency, issuer: tok.issuer }) });
+  const price = Number(tok.value) / (Number(xrp) / 1e6);
+  const value = { account, token, price: Number.isFinite(price) && price > 0 ? price : null, trading_fee_bps: Number(amm.trading_fee || 0) / 10 };
+  poolCache.set(account, { at: Date.now(), value });
+  if (poolCache.size > 500) poolCache.delete(poolCache.keys().next().value);
+  return value;
+}
+
+/** XRP per token in the token's own XRP pool on the node (cached a few seconds), or null when it has none. */
+export async function xrpPerToken(token) {
+  const key = `${token.issuer}:${token.currency}`;
+  const hit = xrpPriceCache.get(key);
+  if (hit && Date.now() - hit.at < POOL_TTL_MS) return hit.value;
+  let value = null;
+  try {
+    const amm = (await request({ command: "amm_info", asset: { currency: "XRP" }, asset2: { currency: token.currency, issuer: token.issuer }, ledger_index: "validated" })).result?.amm;
+    const xrp = [amm?.amount, amm?.amount2].find((x) => typeof x === "string");
+    const tok = [amm?.amount, amm?.amount2].find((x) => typeof x === "object");
+    const v = xrp && tok ? Number(xrp) / 1e6 / Number(tok.value) : NaN;
+    value = Number.isFinite(v) && v > 0 ? v : null;
+  } catch (err) {
+    if (!["actNotFound", "ammNotFound", "invalidParams", "actMalformed"].includes(err?.data?.error)) throw err;
+  }
+  xrpPriceCache.set(key, { at: Date.now(), value });
+  if (xrpPriceCache.size > 1000) xrpPriceCache.delete(xrpPriceCache.keys().next().value);
+  return value;
+}
+const xrpPriceCache = new Map();
+
+/** Calm size: about 1 % price move in a constant-product pool (x / (R + x) = 1 %), before the pool's fee. */
+const calmUnits = (reserve) => sw.toUnits((Number(reserve) / 99).toFixed(6)) ?? 0n;
+
+/**
+ * A token/token pool, read from the node (never from the page): both tokens with their reserves and XRP prices, the
+ * pool's size in XRP. Throws POOL_NOT_FOUND, or POOL_HAS_XRP for an XRP pool (those swap with XRP_TOKEN / TOKEN_XRP).
+ */
+export async function poolPair(account) {
+  const amm = await readAmm(account);
+  const [a, b] = [amm.amount, amm.amount2];
+  if (typeof a !== "object" || typeof b !== "object") throw Object.assign(new Error("This pool has an XRP side: swap it with XRP."), { code: "POOL_HAS_XRP" });
+  const side = async (x) => {
+    const token = Object.freeze({ currency: x.currency, issuer: x.issuer, code: sw.tokenName(x) });
+    return { token, reserve: Number(x.value), xrp_per_token: await xrpPerToken(token) };
+  };
+  const tokens = await Promise.all([side(a), side(b)]);
+  const known = tokens.filter((t) => t.xrp_per_token && t.reserve > 0);
+  // Both sides of a pool are worth the same: one known XRP price is enough.
+  const tvl = known.length === 2 ? known[0].reserve * known[0].xrp_per_token + known[1].reserve * known[1].xrp_per_token
+    : known.length === 1 ? 2 * known[0].reserve * known[0].xrp_per_token : null;
+  for (const [i, t] of tokens.entries()) {
+    const o = tokens[1 - i];
+    // A token without an XRP pool: its XRP value through this pool's own price.
+    if (!t.xrp_per_token && o.xrp_per_token && t.reserve > 0) t.xrp_per_token = (o.reserve * o.xrp_per_token) / t.reserve;
+    t.calm_units = calmUnits(t.reserve);
+  }
+  return { account, tokens, tvl_xrp: tvl, trading_fee_bps: Number(amm.trading_fee || 0) / 10 };
+}
+
+/** The pool's give token and get token from the page's choice of what to give. Throws POOL_TOKEN. */
+export function pairSides(pool, giveCurrency, giveIssuer) {
+  const i = pool.tokens.findIndex((t) => t.token.currency === String(giveCurrency || "") && t.token.issuer === String(giveIssuer || ""));
+  if (i < 0) throw Object.assign(new Error("Choose one of this pool's two tokens to give."), { code: "POOL_TOKEN" });
+  return { give: pool.tokens[i], get: pool.tokens[1 - i] };
 }
 
 /** The market price (RLUSD per XRP) for the price impact, or null when it is not known. */
@@ -75,7 +197,8 @@ export async function marketPrice() {
 
 /** XRP value of what the user gives, for the limit per swap (RLUSD at the quote's own price). */
 export function xrpValueDrops(q) {
-  if (q.direction === "XRP_RLUSD") return q.amount_units;
+  if (sw.isPair(q.direction)) return q.give_xrp_drops ?? 0n;
+  if (q.direction === "XRP_RLUSD" || q.direction === "XRP_TOKEN") return q.amount_units;
   return q.price > 0 ? BigInt(Math.ceil(Number(q.amount_units) / q.price)) : q.expected_out_units;
 }
 
@@ -116,9 +239,9 @@ export { getJson, setJson };
 export async function logSwapStart({ swapUid, userId, wallet, provider, quote }) {
   try {
     await query(
-      `INSERT INTO swap_log (swap_uid, user_id, wallet_address, provider, direction, amount_in, expected_out, min_out, limit_bps, fee_bps, fee_xrp, fee_status, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
-      [swapUid, userId, wallet, provider, quote.direction, sw.fromUnits(quote.amount_units), sw.fromUnits(quote.expected_out_units), sw.fromUnits(quote.min_out_units),
+      `INSERT INTO swap_log (swap_uid, user_id, wallet_address, provider, direction, token_currency, token_issuer, pool_account, amount_in, expected_out, min_out, limit_bps, fee_bps, fee_xrp, fee_status, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
+      [swapUid, userId, wallet, provider, quote.direction, quote.token?.currency || null, quote.token?.issuer || null, quote.pool || null, sw.fromUnits(quote.amount_units), sw.fromUnits(quote.expected_out_units), sw.fromUnits(quote.min_out_units),
         quote.limit_bps, quote.fee_bps || 0, quote.fee_drops > 0n ? sw.fromUnits(quote.fee_drops) : null, quote.fee_drops > 0n ? "PENDING" : "NONE"]
     );
   } catch (err) {
