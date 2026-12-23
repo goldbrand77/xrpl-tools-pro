@@ -61,6 +61,23 @@ export function loadEnv() {
     problems.push("PUBLIC_URL must be an absolute http(s) URL");
   }
 
+  // After a domain move: the address this site had before. Requests for it get a 301 to PUBLIC_URL, except the pages
+  // that must stay there (passkey related origins, the wallet vault move). Passkeys stay registered for its domain.
+  const previousUrl = str("PREVIOUS_PUBLIC_URL", "").replace(/\/+$/, "");
+  let previousOrigin = "";
+  let previousHost = "";
+  if (previousUrl) {
+    try {
+      const u = new URL(previousUrl);
+      if (!/^https?:$/.test(u.protocol) || u.pathname !== "/" || u.search) throw new Error("form");
+      if (u.origin === publicOrigin) throw new Error("same");
+      previousOrigin = u.origin;
+      previousHost = u.hostname;
+    } catch (err) {
+      problems.push(err.message === "same" ? "PREVIOUS_PUBLIC_URL must differ from PUBLIC_URL" : "PREVIOUS_PUBLIC_URL must be an http(s) address without a path");
+    }
+  }
+
   const mysql = {
     host: str("MYSQL_HOST", "127.0.0.1"),
     port: int("MYSQL_PORT", 3306),
@@ -114,6 +131,8 @@ export function loadEnv() {
       publicUrl,
       publicOrigin,
       publicHost,
+      previousOrigin,
+      previousHost,
       mysql: Object.freeze(mysql),
       redisUrl,
       redisPrefix,
@@ -121,6 +140,10 @@ export function loadEnv() {
       settingsKey,
       adminWallets: Object.freeze(adminWallets),
       registryHub,
+      // key from the module hub for a larger AMM limit (sent only to the hub, over https or to this computer)
+      ammHubKey: str("AMM_HUB_KEY"),
+      // our own apps only: send public page views to the hub's cookie-free statistics (needs AMM_HUB_KEY)
+      statsToHub: str("STATS_TO_HUB") === "true" && Boolean(str("AMM_HUB_KEY")),
       registrySigningKey,
       repositoriesDir,
       version: APP_VERSION,

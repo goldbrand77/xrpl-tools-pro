@@ -722,3 +722,13 @@ details.more > summary:hover { color: var(--text); }
 .copy-btn.copied { color: var(--ok); border-color: var(--ok); }
 .mm-session .mm-addr { flex: 0 1 auto; white-space: nowrap; }
 .mm-session .mm-badges { margin-left: auto; }
+
+/* Domain move: wallet vault from the old address (DM-102) */
+.vault-move .vm-steps { padding-left: 20px; color: var(--muted); }
+.vault-move .vm-steps li { margin-bottom: 6px; }
+.vault-move .vm-list { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 8px; }
+.vault-move .vm-list li { background: var(--panel, var(--bg)); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.vault-move .vm-list .status { display: inline; margin: 0 0 0 8px; }
+.vault-move #vm-pin { display: grid; gap: 8px; max-width: 360px; margin: 14px 0; }
+.vault-move .row { gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+.vault-move .note { margin-top: 18px; }

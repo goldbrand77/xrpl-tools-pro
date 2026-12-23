@@ -1,0 +1,28 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<% const risk = RISK_WORDS[p.rk], each = p.xrp; %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Pools', '/pools'], [p.code + '/' + p.code2, null]] }) %>
+  <h1><%= p.code %>/<%= p.code2 %> AMM pool</h1>
+  <p class="lead">A pool on the XRP Ledger that trades <%= p.code %> directly against <%= p.code2 %>, without XRP in between. It holds about <b><%= compact(p.xrp * 2) %> XRP</b> in value, half on each side, and charges a trading fee of <%= Number(p.fee.toFixed(3)) %>%.</p>
+  <div class="seo-cta"><a class="btn primary" href="/?pool=<%= p.id %>">Swap <%= p.code %> and <%= p.code2 %></a><a class="btn" href="/?pool=<%= p.id %>&amp;tab=liquidity">Provide liquidity</a></div>
+  <section class="seo-tiles" aria-label="Key numbers">
+    <div><small>Value</small><b><%= compact(p.xrp * 2) %> XRP</b></div>
+    <div><small>Each side</small><b>≈ <%= compact(each) %> XRP</b></div>
+    <div><small>Trading fee</small><b><%= Number(p.fee.toFixed(3)) %>%</b></div>
+    <% if (risk) { %><div><small>Risk shield</small><b class="risk-<%= p.rk %>"><%= risk %></b></div><% } %>
+  </section>
+  <section class="card seo-text">
+    <h2>The two tokens</h2>
+    <% [[p.code, p.issuer, a], [p.code2, p.issuer2, b]].forEach(function (x) { %>
+    <p><b><%= x[0] %></b>, issued by <span class="mono"><%= x[1] %></span><% if (x[2]) { const px = price(x[2]); %>: <%= px ? amount(px) + ' XRP' : 'no price' %> in its <a href="<%= tokenPath(x[2]) %>">XRP pool</a> (<%= compact(x[2].xrp) %> XRP)<% } else { %>: no XRP pool from 100 XRP<% } %>.</p>
+    <% }) %>
+  </section>
+  <% if (reasons.length) { %>
+  <section class="card"><h2>Risk check</h2><p>Level: <b class="risk-<%= p.rk %>"><%= risk %> risk</b>. Both issuers count.</p>
+    <ul class="reasons"><% reasons.forEach(function (r) { %><li class="<%= r.good ? 'good' : 'bad' %>"><span aria-hidden="true"><%= r.good ? '+' : '−' %></span> <%= r.text %></li><% }) %></ul>
+    <p><a href="/help/amm-universe#risk-shield">How the risk shield rates a pool</a></p></section>
+  <% } %>
+  <%- include('_source', { at }) %>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

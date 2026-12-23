@@ -123,6 +123,16 @@ Swap XRP and RLUSD under My Account, on the exchange of the XRP Ledger. People s
 | `swap.fee_account` | string | `(empty)` | `SWAP_FEE_ACCOUNT` | Fee wallet. Receives the platform fee. Needed when the fee is above 0. |
 | `swap.fee_destination_tag` | string | `(empty)` | `SWAP_FEE_DESTINATION_TAG` | Destination tag of the fee wallet. Only if the fee wallet needs one, for example at an exchange. |
 
+## Search engines
+
+Public pages for every token and pool, sitemaps and robots.txt.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `seo.public_pages` | bool | `false` | `SEO_PUBLIC_PAGES` | Token and pool pages. A public page for every token and pool of the AMM universe (/tokens, /token/…, /pools), listed in the sitemap. Leave it off unless this site should be found for token searches: many sites with the same pages compete with each other. |
+| `seo.news_url` | url | `(empty)` | `SEO_NEWS_URL` | News site. Public https address of a news site about the XRP Ledger market that belongs to you. Token pages link to it. Empty: no link. |
+| `seo.min_xrp` | int 100–1000000 | `1000` | `SEO_MIN_XRP` | Indexed from (XRP). Only pools with at least this much XRP and without high risk are shown to search engines. Smaller pools still have a page, marked noindex. |
+
 ## Support
 
 The form where visitors write to you.

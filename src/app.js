@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
+import compression from "compression";
+import { pageViews } from "./services/stats.js";
 import { getEnv, APP_VERSION } from "./config/env.js";
 import { priceRouter } from "./routes/price.js";
 import { ammRouter, universeCsp } from "./routes/amm.js";
@@ -40,25 +42,27 @@ import { NOTICE_COOKIE, cookiePanel } from "./site/cookies.js";
 import { getCookie } from "./lib/cookies.js";
 import { publicPagesRouter, legalPages } from "./routes/public_pages.js";
 import { countNewSupportMessages } from "./services/support.js";
+import { seoRouter } from "./routes/seo.js";
+import { oldHostGate, vaultMoveRouter } from "./routes/vault_move.js";
+import { siteLd } from "./seo/pages.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// Version stamp for /css and /js links (?v=...): changes whenever a stylesheet or script changes,
-// so browsers never combine new pages with cached old files after an update.
+// Version stamp for /css, /js and /vendor links (?v=...): changes whenever any stylesheet, script or vendored library
+// changes (every folder level) or the version does, so a versioned file can be cached for a year without going stale.
 export function assetVersion(root = ROOT) {
-  const h = crypto.createHash("sha256");
-  for (const dir of ["public/css", "public/js"]) {
+  const h = crypto.createHash("sha256").update(APP_VERSION);
+  const walk = (dir) => {
     let names = [];
-    try {
-      names = fs.readdirSync(path.join(root, dir)).sort();
-    } catch {
-      continue;
-    }
+    try { names = fs.readdirSync(path.join(root, dir)).sort(); } catch { return; }
     for (const n of names) {
-      const f = path.join(root, dir, n);
-      if (fs.statSync(f).isFile()) h.update(n).update(fs.readFileSync(f));
+      const rel = path.join(dir, n), f = path.join(root, rel);
+      const st = fs.statSync(f);
+      if (st.isDirectory()) walk(rel);
+      else if (st.isFile()) h.update(rel).update(fs.readFileSync(f));
     }
-  }
+  };
+  for (const dir of ["public/css", "public/js", "public/vendor"]) walk(dir);
   return h.digest("hex").slice(0, 10);
 }
 
@@ -111,6 +115,11 @@ export function createApp() {
       hsts: env.publicUrl.startsWith("https://")
     })
   );
+  app.use(oldHostGate()); // after a domain move: the old address keeps only what it must (DM-104)
+  // Compressed answers (brotli or gzip) for pages, styles, scripts and JSON; never for live event streams, which must
+  // reach the browser line by line.
+  app.use(compression({ filter: (req, res) => !String(res.getHeader("Content-Type") || "").startsWith("text/event-stream") && compression.filter(req, res) }));
+  app.use(pageViews()); // our own apps only (STATS_TO_HUB): public page views for the hub's statistics
 
   app.use("/healthz", healthRouter());
   app.use("/readyz", healthRouter());
@@ -120,9 +129,15 @@ export function createApp() {
   app.use("/assets", express.static(path.join(ROOT, "public/assets"), staticOpts));
   // Stylesheets and scripts: revalidated on every load (ETag, 304 when unchanged), so an update never
   // leaves a browser with old files next to new pages. Images keep the longer cache.
-  const codeOpts = { maxAge: 0, index: false };
-  app.use("/css", express.static(path.join(ROOT, "public/css"), codeOpts));
-  app.use("/js", express.static(path.join(ROOT, "public/js"), codeOpts));
+  // A link with the current stamp (?v=) names one exact file: cached for a year. Without it (module imports, old
+  // links) the browser revalidates every time (ETag, 304 when unchanged).
+  const codeOpts = { cacheControl: false, index: false };
+  const codeCache = (req, res, next) => {
+    res.setHeader("Cache-Control", req.query.v === ASSET_V ? "public, max-age=31536000, immutable" : "no-cache");
+    next();
+  };
+  app.use("/css", codeCache, express.static(path.join(ROOT, "public/css"), codeOpts));
+  app.use("/js", codeCache, express.static(path.join(ROOT, "public/js"), codeOpts));
   app.get("/vendor/xrpl-latest-min.js", (req, res) => res.sendFile(path.join(ROOT, "node_modules/xrpl/build/xrpl-latest-min.js")));
   app.get("/vendor/simplewebauthn-browser.umd.min.js", (req, res) =>
     res.sendFile(path.join(ROOT, "node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js"))
@@ -132,7 +147,7 @@ export function createApp() {
     res.sendFile(path.join(ROOT, "node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js"))
   );
   // 3D force graph (MIT, includes three.js, MIT): the AMM universe on the home page. Licenses: public/vendor/3d-force-graph/LICENSE.
-  app.use("/vendor/3d-force-graph", express.static(path.join(ROOT, "public/vendor/3d-force-graph"), codeOpts));
+  app.use("/vendor/3d-force-graph", codeCache, express.static(path.join(ROOT, "public/vendor/3d-force-graph"), codeOpts));
   app.get("/favicon.ico", (req, res) => res.sendFile(path.join(ROOT, "public/assets/logo/icon-32.png")));
 
   app.get(CHECK_PATH, installationFile);
@@ -162,6 +177,7 @@ export function createApp() {
     res.locals.path = req.path;
     res.locals.appVersion = APP_VERSION;
     res.locals.assetV = ASSET_V;
+    res.locals.vaultMoveFrom = env.previousOrigin ? new URL(env.previousOrigin).host : ""; // DM-102: offer the vault move
     res.locals.moduleMenu = req.method === "GET" ? await moduleMenu(Boolean(req.owner?.connected)).catch(() => []) : [];
     res.locals.adminNav = null;
     if (req.owner?.connected && req.owner.access?.isAdmin) {
@@ -177,6 +193,11 @@ export function createApp() {
     next();
   });
 
+  // Search engines: private areas say noindex in a header too (robots.txt only asks crawlers not to visit).
+  app.use((req, res, next) => {
+    if (/^\/(admin|account|wallet|setup|support|connect|api)(\/|$)/.test(req.path)) res.set("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
   app.use(setupGate);
   app.use("/setup", setupRouter());
 
@@ -225,6 +246,8 @@ export function createApp() {
   app.use("/admin", adminRouter());
   app.use("/help", helpRouter());
   app.use("/m", modulePagesRouter());
+  app.use(seoRouter()); // token and pool pages, robots.txt, sitemaps (Settings → Search engines)
+  app.use(vaultMoveRouter()); // after a domain move: wallet vault from the old address (DM-102)
   app.use(publicPagesRouter());
   app.use(pagesRouter());
 
@@ -235,7 +258,12 @@ export function createApp() {
     if (res.locals.look.active && showHome(res)) return;
     if ((await getSetting("app.home").catch(() => "universe")) === "universe") {
       res.setHeader("Content-Security-Policy", universeCsp(res.getHeader("Content-Security-Policy")));
-      return res.render("universe", { title: "AMM universe" });
+      const origin = env.publicOrigin.replace(/\/+$/, "");
+      const description = "Live 3D map of every AMM pool on the XRP Ledger: liquidity, prices, money flows, new pools and the risk of each pool. Swap, trade and provide liquidity from your own wallet.";
+      return res.render("universe", {
+        title: "XRPL AMM universe: live pools, prices and liquidity", seoPages: await getSetting("seo.public_pages").catch(() => false),
+        seo: { canonical: `${origin}/`, robots: "index, follow, max-image-preview:large", description, ld: siteLd(origin, res.locals.app?.name || "XRPL TOOLS", description), type: "website" }
+      });
     }
     const modules = await moduleCards(Boolean(req.owner.connected)).catch(() => []);
     res.render("index", { title: "Home", modules, maintenance: await getSetting("app.maintenance_mode").catch(() => false) });

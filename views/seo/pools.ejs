@@ -1,0 +1,23 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Pools', null]] }) %>
+  <h1>XRPL AMM pools</h1>
+  <p class="lead">The XRP Ledger has its own automated market makers: <%= amount(counts.xrp) %> pools pair a token with XRP and <%= amount(counts.iou) %> pair two tokens (from 100 XRP of liquidity). The largest of each, with their fee and risk. See also the <a href="/pools/new">new pools of the last 24 hours</a> and <a href="/help/amm-universe">how AMM pools and the risk shield work</a>.</p>
+  <section class="card">
+    <h2>Largest XRP pools</h2>
+    <div class="table-scroll"><table class="seo-table"><thead><tr><th>Pool</th><th>Liquidity (XRP side)</th><th>Fee</th><th>Risk</th></tr></thead><tbody>
+      <% xrpPools.forEach(function (p) { %><tr><td><a href="<%= tokenPath(p) %>">XRP/<%= p.code %></a><% if (p.name && p.name.toUpperCase() !== String(p.code).toUpperCase()) { %> <span class="muted"><%= p.name %></span><% } %></td><td><%= compact(p.xrp) %></td><td><%= Number(p.fee.toFixed(3)) %>%</td><td><% if (RISK_WORDS[p.rk]) { %><span class="risk-<%= p.rk %>"><%= RISK_WORDS[p.rk] %></span><% } else { %>–<% } %></td></tr><% }) %>
+    </tbody></table></div>
+  </section>
+  <% if (iou.length) { %>
+  <section class="card">
+    <h2>Largest token/token pools</h2>
+    <div class="table-scroll"><table class="seo-table"><thead><tr><th>Pool</th><th>Value (XRP)</th><th>Fee</th><th>Risk</th></tr></thead><tbody>
+      <% iou.forEach(function (p) { %><tr><td><a href="<%= poolPath(p) %>"><%= p.code %>/<%= p.code2 %></a></td><td><%= compact(p.xrp * 2) %></td><td><%= Number(p.fee.toFixed(3)) %>%</td><td><% if (RISK_WORDS[p.rk]) { %><span class="risk-<%= p.rk %>"><%= RISK_WORDS[p.rk] %></span><% } else { %>–<% } %></td></tr><% }) %>
+    </tbody></table></div>
+  </section>
+  <% } %>
+  <%- include('_source', { at }) %>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

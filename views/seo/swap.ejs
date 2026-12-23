@@ -1,0 +1,21 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<main class="wrap seo narrow" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Swap', null]] }) %>
+  <h1>Swap XRP and RLUSD on the XRP Ledger</h1>
+  <p class="lead">Swap XRP for RLUSD and back, or any token that has an AMM pool, directly on the XRP Ledger's own exchange. <%= app.name %> prepares the transaction; you check it and sign it in your own wallet (Xaman, a WalletConnect wallet or a passkey wallet). Nothing is held for you.</p>
+  <% if (p && xrpUsd) { %><p class="seo-price"><strong>1 XRP = <%= amount(xrpUsd, 4) %> RLUSD</strong></p><% } %>
+  <div class="seo-cta"><% if (p) { %><a class="btn primary" href="/?pool=<%= p.id %>">Open the XRP/RLUSD swap</a><% } %><a class="btn" href="/tokens">Find another token</a></div>
+  <section class="card seo-text">
+    <h2>How a swap works</h2>
+    <ol>
+      <li>Connect your wallet.</li>
+      <li>Pick the amount. You see the price, the price impact and the minimum you get before you sign.</li>
+      <li>Sign in your wallet. The XRP Ledger settles the swap in a few seconds.</li>
+    </ol>
+    <p>Step by step, with slippage tolerance and the checks before you sign: <a href="/help/swap">Swap help</a>. How pools set the price: <a href="/help/amm-universe#price-slippage-and-fees">price impact and fees</a>.</p>
+    <p>A swap that would get less than the minimum fails on the ledger instead of filling at a worse price. You keep the full XRP Ledger transaction fee in view; it is a fraction of a cent.</p>
+  </section>
+  <p class="seo-note">Information only, not financial advice. Crypto assets are volatile.</p>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title><%= title %> · <%= app.name %></title>
+  <link rel="icon" href="/assets/logo/icon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="/css/app.css?v=<%= locals.assetV || '' %>">
+</head>
+<body>
+<main class="wrap page-narrow vault-move" id="vault-move-send" data-target="<%= target %>">
+  <h1>Move your saved wallet</h1>
+  <p class="lead"><%= app.name %> moved to <strong><%= targetHost %></strong>. This window hands the wallets saved in this browser to the new address.</p>
+  <div id="vm-state" class="card" role="status"><p class="muted">Looking for saved wallets in this browser…</p></div>
+  <ul id="vm-list" class="vm-list" hidden></ul>
+  <p id="vm-what" class="note" hidden>Only the encrypted vault is sent, exactly as it is stored: it still needs your passkey or PIN. Your seed is not shown and not sent in readable form. The copy here stays until you remove it.</p>
+  <div class="row"><button class="btn primary" type="button" id="vm-send" hidden>Send to <%= targetHost %></button><button class="btn" type="button" id="vm-close" hidden>Close this window</button></div>
+</main>
+<footer class="footer"><div class="wrap footer-inner">
+  <p class="credit">Created with <span class="heart" role="img" aria-label="love">❤️</span> for the XRP Community · powered by <a href="https://xrpl.army" target="_blank" rel="noopener noreferrer">xrpl.army</a></p>
+</div></footer>
+<script src="/js/seed_vault.js?v=<%= locals.assetV || '' %>"></script>
+<script src="/js/vault_move_send.js?v=<%= locals.assetV || '' %>"></script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<% const px = price(p), d = detail || {}, v1 = d.volume && d.volume['1d'], c1 = d.changes && d.changes['1d'], c7 = d.changes && d.changes['7d'], risk = RISK_WORDS[p.rk];
+   const icon = p.icon ? '/api/amm/icons/' + encodeURIComponent(p.icon) : null; %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Tokens', '/tokens'], [p.code, null]] }) %>
+  <header class="seo-head">
+    <% if (icon) { %><img class="seo-icon" src="<%= icon %>" alt="" width="56" height="56"><% } %>
+    <div>
+      <h1><%= label(p) %> price and AMM pool</h1>
+      <p class="muted">Token on the XRP Ledger · issuer <span class="mono"><%= p.issuer %></span></p>
+    </div>
+  </header>
+  <div class="seo-price">
+    <strong><%= px ? amount(px) : '–' %> XRP</strong>
+    <% if (c1 && pct(c1.price_pct)) { %><span class="chg <%= c1.price_pct >= 0 ? 'up' : 'down' %>"><%= pct(c1.price_pct) %> 24h</span><% } %>
+    <% if (c7 && pct(c7.price_pct)) { %><span class="chg <%= c7.price_pct >= 0 ? 'up' : 'down' %>"><%= pct(c7.price_pct) %> 7d</span><% } %>
+  </div>
+  <div class="seo-cta">
+    <a class="btn primary" href="/?pool=<%= p.id %>">Swap <%= p.code %></a>
+    <a class="btn" href="/?pool=<%= p.id %>&amp;tab=liquidity">Provide liquidity</a>
+    <a class="btn" href="/?pool=<%= p.id %>&amp;tab=order">Place an order</a>
+  </div>
+
+  <section class="seo-tiles" aria-label="Key numbers">
+    <div><small>Liquidity (XRP side)</small><b><%= compact(p.xrp) %> XRP</b></div>
+    <div><small><%= p.code %> in the pool</small><b><%= compact(p.token) %></b></div>
+    <% if (v1 && v1.xrp) { %><div><small>Volume 24h</small><b><%= compact(v1.xrp) %> XRP</b></div><% } %>
+    <% if (v1 && v1.trades) { %><div><small>Trades 24h</small><b><%= amount(v1.trades) %></b></div><% } %>
+    <% if (p.holders) { %><div><small>Holders</small><b><%= amount(p.holders) %></b></div><% } %>
+    <% if (p.mc) { %><div><small>Market value</small><b>$<%= compact(p.mc) %></b></div><% } %>
+    <div><small>Trading fee</small><b><%= Number(p.fee.toFixed(3)) %>%</b></div>
+    <% if (risk) { %><div><small>Risk shield</small><b class="risk-<%= p.rk %>"><%= risk %></b></div><% } %>
+  </section>
+
+  <% if (spark) { %><section class="card"><h2><%= p.code %> price in XRP, last 90 days</h2><%- spark %><p class="seo-note">Daily closing price of <%= p.code %> in XRP in its AMM pool.</p></section><% } %>
+
+  <section class="card seo-text">
+    <h2>About <%= p.code %> on the XRP Ledger</h2>
+    <% story.forEach(function (t) { %><p><%= t %></p><% }) %>
+  </section>
+
+  <% if (reasons.length) { %>
+  <section class="card">
+    <h2>Risk check</h2>
+    <p>The risk shield of <%= app.name %> reads the issuer's settings and who holds the pool's liquidity. Level: <b class="risk-<%= p.rk %>"><%= risk %> risk</b>.</p>
+    <ul class="reasons"><% reasons.forEach(function (r) { %><li class="<%= r.good ? 'good' : 'bad' %>"><span aria-hidden="true"><%= r.good ? '+' : '−' %></span> <%= r.text %></li><% }) %></ul>
+    <p><a href="/help/amm-universe#risk-shield">How the risk shield rates a pool</a></p>
+  </section>
+  <% } %>
+
+  <% if (d.slippage || (d.health && d.health.safe_trade_xrp)) { const s = d.slippage || {}, hs = d.health || {}; %>
+  <section class="card">
+    <h2>How much can you trade?</h2>
+    <p>The larger a swap against the pool, the more it moves the price. Expected slippage of a swap of this size, in XRP:</p>
+    <div class="table-scroll"><table class="seo-table"><thead><tr><th>Swap</th><th>Slippage</th></tr></thead><tbody>
+      <% [['100', s.slip_100], ['500', s.slip_500], ['1,000', s.slip_1000], ['5,000', s.slip_5000], ['10,000', s.slip_10000]].filter(function (x) { return x[1] !== undefined && x[1] !== null; }).forEach(function (x) { %><tr><td><%= x[0] %> XRP</td><td><%= (x[1] * 100).toFixed(2) %>%</td></tr><% }) %>
+    </tbody></table></div>
+    <% if (hs.safe_trade_xrp) { %><p>Trades up to about <b><%= compact(hs.safe_trade_xrp) %> XRP</b> move the price little<% if (hs.danger_trade_xrp) { %>; from about <b><%= compact(hs.danger_trade_xrp) %> XRP</b> the impact gets large<% } %>.</p><% } %>
+    <p><a href="/help/amm-universe#price-slippage-and-fees">Price impact and fees explained</a> · <a href="/help/swap">How to swap</a></p>
+  </section>
+  <% } %>
+
+  <% if (pairs.length) { %>
+  <section class="card">
+    <h2><%= p.code %> in token/token pools</h2>
+    <div class="table-scroll"><table class="seo-table"><thead><tr><th>Pool</th><th>Value (XRP)</th><th>Fee</th></tr></thead><tbody>
+      <% pairs.forEach(function (q) { %><tr><td><a href="<%= poolPath(q) %>"><%= q.code %>/<%= q.code2 %></a></td><td><%= compact(q.xrp * 2) %></td><td><%= Number(q.fee.toFixed(3)) %>%</td></tr><% }) %>
+    </tbody></table></div>
+  </section>
+  <% } %>
+
+  <% if (d.links && d.links.length) { %>
+  <section class="card">
+    <h2>Links published by the issuer</h2>
+    <p class="seo-note">From the issuer's xrp-ledger.toml. Not checked by us: make sure a site is the real one before you connect a wallet.</p>
+    <ul class="seo-links"><% d.links.slice(0, 8).forEach(function (l) { const u = l.url || l; if (!/^https:\/\//.test(u)) return; %><li><a href="<%= u %>" rel="nofollow noopener ugc" target="_blank"><%= (l.title ? l.title + " · " : "") + (l.host || u) %></a></li><% }) %></ul>
+  </section>
+  <% } %>
+
+  <section class="card">
+    <h2>Tokens of similar size</h2>
+    <p><%= label(p) %> is number <b><%= amount(rank) %></b> of <%= amount(count) %> XRP Ledger tokens by the XRP in their AMM pool (<a href="<%= rankPage %>">see the list</a>).</p>
+    <div class="table-scroll"><table class="seo-table"><thead><tr><th>#</th><th>Token</th><th>Liquidity (XRP)</th><th>Price (XRP)</th></tr></thead><tbody>
+      <% near.forEach(function (n) { const q = n.p, px = price(q); %><tr><td class="muted"><%= n.rank %></td><td><% if (q === p) { %><b><%= label(q) %></b><% } else { %><a href="<%= tokenPath(q) %>"><%= label(q) %></a><% } %></td><td><%= compact(q.xrp) %></td><td><%= px ? amount(px) : '–' %></td></tr><% }) %>
+    </tbody></table></div>
+  </section>
+  <% if (newsUrl) { %><p class="seo-more">Daily and weekly reports on the XRP Ledger AMM market: <a href="<%= newsUrl %>">XRPL market news</a></p><% } %>
+
+  <%- include('_source', { at }) %>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -1128,6 +1128,67 @@
     }
   };
 
+  // Domain move (DM-102): the encrypted rows go from the old site to the new one exactly as stored. The seed is never
+  // decrypted for this; each row stays bound to its passkey or PIN and to its rp_id.
+  const listRecords = () => withStore("readonly", (store, tx, finish) => {
+    const req = store.getAll();
+    req.onerror = () => finish(makeError("VAULT_STORAGE_READ_FAILED", req.error && req.error.message ? req.error.message : "Failed to read vault records"));
+    req.onsuccess = () => {
+      finish(null, Array.isArray(req.result) ? req.result : []);
+      try { tx.abort(); } catch {}
+    };
+  });
+
+  const B64U_RE = /^[A-Za-z0-9_-]*$/;
+  const ADDRESS_RE = /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/;
+  const HOST_RE = /^[a-z0-9.-]{1,253}$/;
+  const ISO_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
+  const b64uField = (v, max) => { const s = String(v ?? ""); return s.length <= max && B64U_RE.test(s) ? s : null; };
+  const textField = (v, max) => { const s = String(v ?? ""); return s.length <= max && !/[\u0000-\u001f]/.test(s) ? s : null; };
+
+  /** A clean copy of a vault row with known fields only, or null when anything is off. */
+  const cleanVaultRecord = (row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+    const strategy = normalizeVaultStrategy(row.vault_strategy);
+    if (strategy !== STRATEGY_PRF && strategy !== STRATEGY_PIN) return null;
+    const out = {
+      version: row.version === VAULT_VERSION ? VAULT_VERSION : null,
+      vault_strategy: strategy,
+      wallet_address: ADDRESS_RE.test(String(row.wallet_address || "")) ? String(row.wallet_address) : null,
+      credential_id: b64uField(row.credential_id, 1400),
+      credential_id_hash: /^[a-f0-9]{0,64}$/.test(String(row.credential_id_hash || "")) ? String(row.credential_id_hash || "") : null,
+      rp_id: HOST_RE.test(String(row.rp_id || "")) ? String(row.rp_id) : null,
+      prf_label: textField(row.prf_label, 120),
+      hkdf_info: textField(row.hkdf_info, 120),
+      pin_kdf: textField(row.pin_kdf, 40),
+      pin_iterations: Number.isInteger(row.pin_iterations) && row.pin_iterations >= 0 && row.pin_iterations <= 10_000_000 ? row.pin_iterations : null,
+      pin_salt_b64u: b64uField(row.pin_salt_b64u, 200),
+      salt_b64u: b64uField(row.salt_b64u, 200),
+      iv_b64u: b64uField(row.iv_b64u, 200),
+      ciphertext_b64u: b64uField(row.ciphertext_b64u, 1000),
+      created_at: ISO_RE.test(String(row.created_at || "")) ? row.created_at : nowIso(),
+      updated_at: nowIso(),
+      last_unlock_at: null,
+      migrated_from_manual_seed: row.migrated_from_manual_seed === true
+    };
+    if (Object.entries(out).some(([k, v]) => v === null && k !== "last_unlock_at")) return null;
+    if (!out.iv_b64u || !out.ciphertext_b64u) return null;
+    if (strategy === STRATEGY_PRF ? !out.salt_b64u : !out.pin_salt_b64u) return null;
+    return out;
+  };
+
+  /** Every encrypted row on this device (for the move to the new address). */
+  const exportVaultRecords = async () => (await listRecords()).map(cleanVaultRecord).filter(Boolean);
+
+  /** Stores a moved row. Never replaces a wallet that is already here. Returns { ok, imported, reason }. */
+  const importVaultRecord = async (row) => {
+    const clean = cleanVaultRecord(row);
+    if (!clean) return { ok: false, imported: false, reason: "invalid" };
+    if (await getRecord(clean.wallet_address)) return { ok: true, imported: false, reason: "exists", wallet_address: clean.wallet_address };
+    await putRecord(clean);
+    return { ok: true, imported: true, wallet_address: clean.wallet_address };
+  };
+
   const removeVault = async ({ walletAddress } = {}) => {
     const account = normalizeWalletAddress(walletAddress);
     if (!account) return { ok: true, removed: false };
@@ -1158,6 +1219,9 @@
     createPinVaultFromSeed,
     decryptSeedFromAssertion,
     decryptSeedWithPin,
+    exportVaultRecords,
+    importVaultRecord,
+    cleanVaultRecord,
     removeVault
   };
 })(typeof window !== "undefined" ? window : globalThis);

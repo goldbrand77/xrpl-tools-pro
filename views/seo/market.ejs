@@ -1,0 +1,24 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<% const d = detail || {}, v1 = d.volume && d.volume['1d'], c1 = d.changes && d.changes['1d']; %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['XRP/RLUSD', null]] }) %>
+  <h1>XRP/RLUSD price on the XRP Ledger</h1>
+  <div class="seo-price"><strong>1 XRP = <%= xrpUsd ? amount(xrpUsd, 4) : '–' %> RLUSD</strong><% if (c1 && pct(c1.price_pct)) { const c = -c1.price_pct; %><span class="chg <%= c >= 0 ? 'up' : 'down' %>"><%= pct(c) %> 24h</span><% } %></div>
+  <div class="seo-cta"><a class="btn primary" href="/?pool=<%= p.id %>">Swap XRP and RLUSD</a><a class="btn" href="<%= tokenPath(p) %>">RLUSD token page</a></div>
+  <section class="seo-tiles" aria-label="Key numbers">
+    <div><small>XRP in the pool</small><b><%= compact(p.xrp) %></b></div>
+    <div><small>RLUSD in the pool</small><b><%= compact(p.token) %></b></div>
+    <% if (v1 && v1.xrp) { %><div><small>Volume 24h</small><b><%= compact(v1.xrp) %> XRP</b></div><% } %>
+    <div><small>Trading fee</small><b><%= Number(p.fee.toFixed(3)) %>%</b></div>
+  </section>
+  <% if (spark) { %><section class="card"><h2>XRP in RLUSD, last 90 days</h2><%- spark %><p class="seo-note">Daily close in the XRP/RLUSD AMM pool.</p></section><% } %>
+  <section class="card seo-text">
+    <h2>XRP priced in dollars, on the ledger itself</h2>
+    <p>RLUSD is Ripple's US dollar stablecoin, issued on the XRP Ledger by <span class="mono"><%= p.issuer %></span>. Its AMM pool with XRP holds <%= amount(p.xrp) %> XRP and <%= amount(p.token) %> RLUSD; the ratio of the two sides is the price: one XRP is worth <%= xrpUsd ? amount(xrpUsd, 4) : '–' %> RLUSD here.</p>
+    <p>A swap against the pool moves that ratio: buying XRP with RLUSD takes XRP out of the pool and makes the next XRP a little dearer. Small swaps hardly notice it; large ones pay a higher average price. The pool's fee of <%= Number(p.fee.toFixed(3)) %>% goes to its liquidity providers.</p>
+    <p>Check the issuer before you buy RLUSD: only tokens from <span class="mono"><%= p.issuer %></span> are Ripple's RLUSD.</p>
+  </section>
+  <%- include('_source', { at }) %>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

@@ -1,7 +1,8 @@
-<%- include('partials/head', { styles: ['/css/universe.css'] }) %>
-<div class="uni" id="uni" data-wallet="<%= owner.connected ? owner.wallet_address : '' %>" data-network="<%= app.network || 'mainnet' %>">
+<%- include('partials/head', { styles: ['/css/universe.css'], preload: ['/vendor/3d-force-graph/3d-force-graph.min.js'] }) %>
+<div class="uni" id="uni" data-wallet="<%= owner.connected ? owner.wallet_address : '' %>" data-network="<%= app.network || 'mainnet' %>" data-graph-lib="/vendor/3d-force-graph/3d-force-graph.min.js?v=<%= locals.assetV || '' %>">
 <div id="graph" aria-label="3D map of the XRP Ledger AMM pools"></div>
 <div id="tags" aria-hidden="true"></div>
+<h1 class="sr">XRPL AMM universe: every AMM pool of the XRP Ledger, live</h1>
 
 <header class="bar">
   <a class="brand" href="/" aria-label="<%= app.name %>: AMM universe"><img class="logo" src="<%= (locals.look && look.logo) || '/assets/logo/logo.svg' %>" alt="" width="26" height="26"><strong><%= app.name %></strong> <span class="muted sub">AMM universe · XRPL mainnet</span></a>
@@ -128,5 +129,4 @@
 </div>
 <%- include('partials/nav_menu', { menuClass: 'uni-menu' }) %>
 <%- include('partials/connect_modal') %>
-<script src="/vendor/3d-force-graph/3d-force-graph.min.js?v=<%= locals.assetV || '' %>"></script>
 <%- include('partials/footer', { scripts: [{ src: '/js/universe/app.js', module: true }, { src: '/js/universe/wallet.js', module: true }] }) %>

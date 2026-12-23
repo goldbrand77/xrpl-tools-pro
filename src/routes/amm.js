@@ -16,7 +16,8 @@ const MIN_XRP = new Set(["100", "250", "500", "1000"]);
 const STEPS = new Set(["10", "30", "60"]);
 
 // Seconds an answer is kept. Kept short: the page also gets every trade through the live feed.
-const TTL = { pools: 60, pool: 30, focus: 60, clusters: 600, account: 60, fresh: 5, activity: 10, radar: 15, history: 300, offer: 30, order: 3 };
+const BROWSER_CACHE = new Set(["pools", "history"]); // market-wide data, the same for every visitor
+const TTL = { card: 600, seo: 1800, pools: 60, pool: 30, focus: 60, clusters: 600, account: 60, fresh: 5, activity: 10, radar: 15, history: 300, offer: 30, order: 3 };
 const MAX_ENTRIES = 400;
 
 /** Origin of the hub: the setting "amm.hub_url", else the module hub ("registry.url"). https only, except on this computer. */
@@ -65,9 +66,15 @@ export function hubPath(path, query = {}) {
 
 const cache = new Map(); // path → { at, status, body } or { wait: Promise }
 
+/** Headers for every call to the hub; our own apps add their key (AMM_HUB_KEY) for the larger limit. */
+export function hubHeaders(extra) {
+  const key = getEnv().ammHubKey;
+  return key ? { ...extra, "X-Hub-App-Key": key } : extra;
+}
+
 async function fromHub(path) {
   const res = await fetch(`${await hubOrigin()}/api/v1/amm${path}`, {
-    headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS)
+    headers: hubHeaders({ Accept: "application/json" }), redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS)
   });
   const len = Number(res.headers.get("content-length") || 0);
   if (len > MAX_BODY) throw new Error("the hub's answer is too long");
@@ -78,7 +85,7 @@ async function fromHub(path) {
 
 async function hubJsonPost(path, body) {
   const res = await fetch(`${await hubOrigin()}/api/v1/amm${path}`, {
-    method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: hubHeaders({ Accept: "application/json", "Content-Type": "application/json" }), body: JSON.stringify(body),
     redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS)
   });
   const text = await res.text();
@@ -109,6 +116,23 @@ async function cached(kind, path) {
   return wait;
 }
 
+/**
+ * The hub's answer as data, for pages this app renders itself (token and pool pages, sitemaps): the same cache as the
+ * browser's requests, parsed once per answer. Throws with .status when the hub answered with an error.
+ */
+/** A file from the hub's AMM API (a picture), through the same cache: { status, body }. */
+export async function hubFile(kind, path) {
+  const entry = await cached(kind, path);
+  return { status: entry.status, body: entry.body };
+}
+
+export async function hubData(kind, path) {
+  const entry = await cached(kind, path);
+  if (entry.status !== 200) throw Object.assign(new Error(`the hub answered ${entry.status}`), { status: entry.status });
+  if (!entry.json) entry.json = JSON.parse(entry.body.toString("utf8"));
+  return entry.json;
+}
+
 // Icons: kept in memory (about 5 KB each), at most ICON_MAX_BYTES together; missing ones for ICON_MISS_MS.
 const ICON_MAX_BYTES = 32 * 1024 * 1024;
 const ICON_MISS_MS = 10 * 60_000;
@@ -121,7 +145,7 @@ async function iconFromHub(file) {
   if (hit?.body) { icons.delete(file); icons.set(file, hit); return hit; } // most recently used last
   if (hit?.miss && Date.now() - hit.miss < ICON_MISS_MS) return null;
   const wait = (async () => {
-    const up = await fetch(`${await hubOrigin()}/api/v1/amm/icons/${encodeURIComponent(file)}`, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const up = await fetch(`${await hubOrigin()}/api/v1/amm/icons/${encodeURIComponent(file)}`, { headers: hubHeaders({}), redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
     const type = up.headers.get("content-type") || "";
     if (up.status === 404 || (up.ok && !/^image\/(webp|png|svg\+xml)/.test(type))) return null;
     if (!up.ok) throw new Error(`the hub answered with ${up.status}`);
@@ -181,7 +205,7 @@ async function openUpstream() {
   const ctl = new AbortController();
   upstream = ctl;
   try {
-    const res = await fetch(`${await hubOrigin()}/api/v1/amm/live`, { headers: { Accept: "text/event-stream" }, redirect: "error", signal: ctl.signal });
+    const res = await fetch(`${await hubOrigin()}/api/v1/amm/live`, { headers: hubHeaders({ Accept: "text/event-stream" }), redirect: "error", signal: ctl.signal });
     if (!res.ok || !res.body) throw new Error(`the hub answered with ${res.status}`);
     const reader = res.body.getReader();
     const text = new TextDecoder();
@@ -266,7 +290,9 @@ export function ammRouter() {
     if (!target) return res.status(404).json({ ok: false, error: "not found" });
     try {
       const a = await cached(target.kind, target.path);
-      res.status(a.status).type("application/json").set("Cache-Control", "no-store").send(a.body);
+      // Public market lists may stay in the browser as long as in our cache; anything about an account is never stored.
+      const keep = a.status === 200 && BROWSER_CACHE.has(target.kind) && !target.path.includes("&pools=") ? `public, max-age=${TTL[target.kind]}` : "no-store";
+      res.status(a.status).type("application/json").set("Cache-Control", keep).send(a.body);
     } catch (err) {
       logger.info({ err: err.message, path: target.path }, "[AMM] hub not reachable");
       res.status(502).json({ ok: false, error: "the AMM data is not available right now" });

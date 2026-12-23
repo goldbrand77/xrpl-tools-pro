@@ -19,7 +19,7 @@ import { RLUSD } from "../xrpl/market.js";
 import * as xaman from "../providers/xaman.js";
 import { REQUEST_TTL_SEC, LEDGER_WINDOW, XAMAN_LATE, advanceRequest, askWalletConnect, explorerTxUrl, isFinal, signMethod } from "../services/wallet_requests.js";
 import { finishIntent, passkeySigner, prepareFailed, startIntent } from "../webauthn/signing.js";
-import { hubOrigin } from "./amm.js";
+import { hubHeaders, hubOrigin } from "./amm.js";
 import { logger } from "../lib/logger.js";
 
 const ORDER_NO = /^\d{9}$/;
@@ -35,7 +35,7 @@ const PACKAGES = { basic: "Basic", professional: "Professional", individual: "In
 export async function hubJson(path, { method = "GET", body } = {}) {
   const res = await fetch(`${await hubOrigin()}/api/v1/amm${path}`, {
     method,
-    headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: hubHeaders({ Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) }),
     body: body ? JSON.stringify(body) : undefined,
     redirect: "error",
     signal: AbortSignal.timeout(15_000)

@@ -1,0 +1,19 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Pools', '/pools'], ['New pools', null]] }) %>
+  <h1>New AMM pools on the XRP Ledger</h1>
+  <p class="lead">Every AMM pool created on the XRP Ledger in the last 24 hours, newest first, with its first deposit and what happened since. Anyone can create a pool: most stay small, and some are made to look like other tokens. Check the issuer and the <a href="/help/amm-universe#risk-shield">risk</a> before you trade.</p>
+  <% if (!rows.length) { %><p class="muted">No new pool in the last 24 hours.</p><% } else { %>
+  <div class="table-scroll"><table class="seo-table"><thead><tr><th>Created (UTC)</th><th>Pool</th><th>First deposit</th><th>Now</th><th>LP providers</th><th>Trades (1st hour)</th></tr></thead><tbody>
+    <% rows.forEach(function (r) { const n = r.n, name = n.iou ? n.code + '/' + n.code2 : 'XRP/' + n.code; %><tr>
+      <td class="nowrap"><%= n.at.slice(5, 16).replace('T', ' ') %></td>
+      <td><% if (r.p) { %><a href="<%= r.p.iou ? poolPath(r.p) : tokenPath(r.p) %>"><%= name %></a><% } else { %><%= name %><% } %></td>
+      <td><%= n.xrp0 ? compact(n.xrp0) + ' XRP' : '–' %></td><td><%= n.xrp ? compact(n.xrp) + ' XRP' : '–' %></td>
+      <td><%= amount(n.depositors) %></td><td><%= amount(n.trades) %></td>
+    </tr><% }) %>
+  </tbody></table></div>
+  <% } %>
+  <p class="seo-note">Seen live by our own node. Pools below 100 XRP have no page of their own. Information only, not financial advice.</p>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

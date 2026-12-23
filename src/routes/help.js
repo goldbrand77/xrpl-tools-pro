@@ -1,6 +1,7 @@
 // Help wiki pages (R-7xx). Admin-only pages answer 404 for everyone else, as if they did not exist.
 import { Router } from "express";
 import { visiblePages, groupPages, fillPlaceholders, fillText, cliName } from "../help/wiki.js";
+import { pageSeo } from "./seo.js";
 
 export function helpRouter() {
   const r = Router();
@@ -12,10 +13,11 @@ export function helpRouter() {
     return { pages, values };
   };
 
-  r.get("/", (req, res) => {
+  r.get("/", async (req, res) => {
     const { pages, values } = context(req, res);
+    const seo = await pageSeo("/help", `How to use ${values.appName}: connect a wallet, swap, send and receive, read the AMM universe and its risk shield, and run your own install.`, [["Help", "/help"]]);
     res.render("help", {
-      title: "Help",
+      title: "Help", seo, seoPages: !!seo,
       groups: groupPages(pages),
       page: null,
       fill: (s) => fillText(s, values)
@@ -36,13 +38,14 @@ export function helpRouter() {
     });
   });
 
-  r.get("/:slug", (req, res, next) => {
+  r.get("/:slug", async (req, res, next) => {
     const { pages, values } = context(req, res);
     const i = pages.findIndex((p) => p.slug === req.params.slug);
     if (i < 0) return next();
     const page = pages[i];
+    const seo = page.admin ? undefined : await pageSeo(`/help/${page.slug}`, fillPlaceholders(page.description, values, false), [["Help", "/help"], [page.title, `/help/${page.slug}`]]);
     res.render("help", {
-      title: `${page.title} · Help`,
+      title: `${page.title} · Help`, seo, seoPages: !!seo,
       groups: groupPages(pages),
       page: { ...page, html: fillPlaceholders(page.html, values) },
       prev: pages[i - 1] || null,

@@ -7,6 +7,7 @@
     <a class="brand" href="/"><img class="brand-logo" src="<%= (locals.look && look.logo) || '/assets/logo/icon-64.png?v=' + (locals.assetV || '') %>" alt="" width="28" height="28"><span class="brand-name"><%= app.name %></span><% if (app.network && app.network !== 'mainnet') { %> <span class="badge warn"><%= app.network %></span><% } %></a>
     <nav class="nav">
       <% menu.forEach(function (m) { %><a href="<%= m.href %>" class="<%= here(m.href) ? 'active' : '' %>"<% if (m.href.startsWith('http')) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= m.label %></a><% }) %>
+      <% if (locals.seoPages) { %><a href="/tokens" class="<%= path.startsWith('/token') ? 'active' : '' %>">Tokens</a><a href="/pools" class="<%= path.startsWith('/pool') ? 'active' : '' %>">Pools</a><% } %>
       <% if (owner.connected) { %><a href="/account" class="<%= path === '/account' ? 'active' : '' %>">My Account</a><% } %>
       <% modules.forEach(function (m) { %><a href="<%= m.href %>" class="<%= path.startsWith(m.href) ? 'active' : '' %>"><%= m.label %></a><% }) %>
       <% if (locals.look && look.active) { %><a href="/get-app" class="<%= path === '/get-app' ? 'active' : '' %>">Get this App</a><% } %>

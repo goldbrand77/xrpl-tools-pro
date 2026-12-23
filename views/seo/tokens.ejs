@@ -1,0 +1,20 @@
+<%- include('../partials/head', { styles: ['/css/seo.css'] }) %>
+<%- include('../partials/header') %>
+<main class="wrap seo" id="main">
+  <%- include('_crumbs', { items: [['Home', '/'], ['Tokens', null]] }) %>
+  <h1>XRP Ledger tokens<%= page > 1 ? ', page ' + page : '' %></h1>
+  <p class="lead"><%= amount(count) %> tokens with an AMM pool of at least 100 XRP hold <%= compact(total) %> XRP of liquidity on the XRP Ledger. Sorted by the XRP in their pool. Open a token for its price, its pool, its holders and its risk check.</p>
+  <div class="table-scroll"><table class="seo-table"><thead><tr><th>#</th><th>Token</th><th>Price (XRP)</th><th>Liquidity (XRP)</th><th>Holders</th><th>Risk</th></tr></thead><tbody>
+    <% rows.forEach(function (p, i) { const px = price(p); %><tr>
+      <td class="muted"><%= (page - 1) * 100 + i + 1 %></td>
+      <td><a href="<%= tokenPath(p) %>"><%= label(p) %></a></td>
+      <td><%= px ? amount(px) : '–' %></td>
+      <td><%= compact(p.xrp) %></td>
+      <td><%= p.holders ? amount(p.holders) : '–' %></td>
+      <td><% if (RISK_WORDS[p.rk]) { %><span class="risk-<%= p.rk %>"><%= RISK_WORDS[p.rk] %></span><% } else { %>–<% } %></td>
+    </tr><% }) %>
+  </tbody></table></div>
+  <% if (pages > 1) { %><nav class="pager" aria-label="Pages"><% if (page > 1) { %><a rel="prev" href="<%= page === 2 ? '/tokens' : '/tokens/page/' + (page - 1) %>">Previous</a><% } %><span>Page <%= page %> of <%= pages %></span><% if (page < pages) { %><a rel="next" href="/tokens/page/<%= page + 1 %>">Next</a><% } %></nav><% } %>
+  <%- include('_source', { at }) %>
+</main>
+<%- include('../partials/footer', { scripts: [] }) %>

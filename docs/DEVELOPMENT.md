@@ -40,6 +40,7 @@ Any Redis works. If the Redis server is shared with another app, use a separate 
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `PUBLIC_URL` | yes | The URL users open, e.g. `https://tools.example.com`. **Passkeys are bound to this host.** Must be https in production. |
+| `PREVIOUS_PUBLIC_URL` | no | Only after moving the site to a new address: the old one. It then answers every page with a 301 to `PUBLIC_URL`, serves `/.well-known/webauthn` (so the old passkeys work on the new address in Chrome, Edge and Safari) and `/vault-move` (users bring their saved wallet over, still encrypted). Passkeys stay registered for the old domain. See [help: Moving to a new address](/help/settings#moving-to-a-new-address). |
 | `MYSQL_HOST/PORT/USER/PASSWORD/DB` | yes | |
 | `REDIS_URL`, `REDIS_PREFIX` | yes | Defaults: `redis://127.0.0.1:6379/0`, `xt:` |
 | `SESSION_SECRET` | yes | ≥ 32 chars: `openssl rand -base64 48` |

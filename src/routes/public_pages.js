@@ -11,6 +11,7 @@ import { TOPICS, LIMITS, validateSupport, createSupportMessage } from "../servic
 import { videosOnline } from "./pages.js";
 import { cookieTable } from "../site/cookies.js";
 import { logger } from "../lib/logger.js";
+import { pageSeo } from "./seo.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const LEGAL_DIR = path.join(ROOT, "legal");
@@ -75,6 +76,7 @@ export function renderLegal(name, s, publicUrl) {
     representative: Boolean(s["legal.representative"]) && s["legal.eu_uk"] !== false,
     video: Boolean(s["site.video"]),
     checkin: Boolean(s["hub.checkin"]),
+    stats: getEnv().statsToHub,
     extra: Boolean(extra)
   };
   const values = {
@@ -114,7 +116,9 @@ export function publicPagesRouter() {
       const s = await getSettings();
       if (!legalPages(s).some((p) => p.name === name)) return next();
       const doc = renderLegal(name, { ...s, "site.video": await videosOnline().catch(() => false) }, getEnv().publicUrl);
-      return res.render("legal", { title: doc.title, doc });
+      const plain = String(doc.description || "").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[e]); // the page shows it as HTML
+      const seo = await pageSeo(`/${name}`, plain || `${doc.title} of ${s["app.name"] || "this site"}.`, [[doc.title, `/${name}`]], "website");
+      return res.render("legal", { title: doc.title, doc, seo, seoPages: !!seo });
     });
   }
 

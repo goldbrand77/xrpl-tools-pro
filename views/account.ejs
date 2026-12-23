@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <%- include('partials/header') %>
-<main class="wrap" id="account-page" data-wallet="<%= owner.wallet_address %>" data-provider="<%= owner.provider %>">
+<main class="wrap" id="account-page" data-wallet="<%= owner.wallet_address %>" data-provider="<%= owner.provider %>" data-vault-move="<%= locals.vaultMoveFrom || '' %>">
   <div class="row"><h1>My Account</h1><span class="badge" id="w-live" hidden>live</span></div>
   <p class="notice ok hidden" id="welcome">Welcome! Your passkey wallet is ready.</p>
 

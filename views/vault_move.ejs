@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main class="wrap page-narrow vault-move" id="vault-move" data-source="<%= source %>">
+  <h1>Move your saved wallet</h1>
+  <p class="lead">Did you save a wallet in this browser while <%= app.name %> was at <strong><%= sourceHost %></strong>? Bring it here. It stays encrypted the whole way.</p>
+  <ol class="vm-steps">
+    <li>A small window of <%= sourceHost %> opens and shows the wallets saved there.</li>
+    <li>You send them here. They arrive encrypted, as they were stored.</li>
+    <li>You unlock each one once with your passkey (or PIN). Only a wallet that unlocks is kept.</li>
+  </ol>
+  <div class="row"><button class="btn primary" type="button" id="vm-open">Get my saved wallets from <%= sourceHost %></button></div>
+  <p id="vm-status" class="status" role="status"></p>
+  <ul id="vm-rows" class="vm-list" hidden></ul>
+  <form id="vm-pin" class="card" hidden>
+    <label for="vm-pin-input">PIN of this wallet vault</label>
+    <input id="vm-pin-input" type="password" inputmode="numeric" autocomplete="off" minlength="6" maxlength="64" required>
+    <div class="row"><button class="btn primary" type="submit">Unlock</button><button class="btn" type="button" id="vm-pin-cancel">Cancel</button></div>
+  </form>
+  <p class="note">Nothing leaves your browser: the old and the new address hand the encrypted vault from window to window. The copy at <%= sourceHost %> stays until you remove it there. Firefox and some older browsers can't use a passkey of <%= sourceHost %> here: unlock with your PIN, or open the wallet once in Chrome, Edge or Safari and add a new passkey in My Account.</p>
+</main>
+<%- include('partials/footer', { scripts: [{ src: '/js/vault_move.js', module: true }] }) %>

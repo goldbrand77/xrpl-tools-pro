@@ -5,13 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="<%= csrfToken %>">
   <title><%= title ? `${title} · ${app.name}` : app.name %></title>
+  <% const seo = locals.seo; %>
+  <meta name="description" content="<%= seo ? seo.description : (app.description || '') %>">
+  <% if (seo) { %><link rel="canonical" href="<%= seo.canonical %>">
+  <meta name="robots" content="<%= seo.robots %>">
+  <meta property="og:site_name" content="<%= app.name %>">
+  <meta property="og:type" content="<%= seo.type || 'website' %>">
+  <meta property="og:title" content="<%= title || app.name %>">
+  <meta property="og:description" content="<%= seo.description %>">
+  <meta property="og:url" content="<%= seo.canonical %>">
+  <meta property="og:image" content="<%= seo.image || seo.canonical.replace(/^(https?:\/\/[^/]+).*$/, '$1') + '/assets/social.png' %>">
+  <% if (seo.imageAlt) { %><meta property="og:image:alt" content="<%= seo.imageAlt %>"><% } %>
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<%= title || app.name %>">
+  <meta name="twitter:description" content="<%= seo.description %>">
+  <% (seo.ld || []).forEach(function (o) { %><script type="application/ld+json"><%- JSON.stringify(o).replace(/</g, '\\u003c') %></script>
+  <% }) } %>
   <% if (locals.look && look.logo) { %><link rel="icon" href="<%= look.logo %>">
   <% } else { %><link rel="icon" href="/assets/logo/logo.svg" type="image/svg+xml">
   <link rel="icon" href="/assets/logo/icon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="/assets/logo/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/assets/logo/icon-180.png"><% } %>
   <link rel="stylesheet" href="/css/app.css?v=<%= locals.assetV || '' %>">
-  <% if (typeof styles !== 'undefined') { styles.forEach(function (s) { %><link rel="stylesheet" href="<%= s %>?v=<%= locals.assetV || '' %>">
+  <% if (typeof preload !== 'undefined') { preload.forEach(function (s) { %><link rel="preload" href="<%= s %>?v=<%= locals.assetV || '' %>" as="script" fetchpriority="low">
+  <% }) } %>  <% if (typeof styles !== 'undefined') { styles.forEach(function (s) { %><link rel="stylesheet" href="<%= s %>?v=<%= locals.assetV || '' %>">
   <% }) } %><% if (locals.look && look.version) { %><link rel="stylesheet" href="/theme.css?v=<%= look.version %>"><% } %>
 </head>
 <body>

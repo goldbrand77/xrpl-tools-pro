@@ -30,7 +30,8 @@ export async function getWebAuthnConfig() {
   return {
     enabled: !!s["webauthn.enabled"],
     onboardingOnly: !!s["webauthn.onboarding_only"],
-    rpId: String(s["webauthn.rp_id"] || env.publicHost || "").toLowerCase(),
+    // after a domain move the passkeys stay registered for the old domain (related origins, DM-101)
+    rpId: String(s["webauthn.rp_id"] || env.previousHost || env.publicHost || "").toLowerCase(),
     rpName: String(s["webauthn.rp_name"] || s["app.name"] || "XRPL TOOLS"),
     expectedOrigin: String(s["webauthn.expected_origin"] || env.publicOrigin || ""),
     requireUv: !!s["webauthn.require_uv"],

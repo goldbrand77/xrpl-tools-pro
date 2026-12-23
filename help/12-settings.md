@@ -52,6 +52,16 @@ Passkeys let people log in with a fingerprint, their face or the PIN of their de
 
 > Don't change **Domain of the passkeys** on a running site. All existing passkeys stop working, and wallets protected by them can't be opened any more.
 
+### Moving to a new address
+
+Keep the old domain and its certificate, and set two lines in the server's `.env`: `PUBLIC_URL` to the new address and `PREVIOUS_PUBLIC_URL` to the old one. Then:
+
+- the old address sends every page to the same page on the new one (301), so links and search results keep working;
+- passkeys stay registered for the old domain, and the old address tells browsers they may be used on the new one (Chrome, Edge and Safari; Firefox users add a new passkey once);
+- wallets saved in a browser move with **My Account → Security → Move it here** (or `/vault-move`): a small window of the old address hands over the encrypted vault, and each wallet is kept after it unlocks once. The old copy stays.
+
+Also add the new address in the Xaman developer console and in WalletConnect (Reown) before the switch.
+
 ## Passkey wallet
 
 People can create a wallet in their browser. Its secret key is encrypted on their device; your server never sees it. See [Passkey wallet](/help/passkey-wallet).
@@ -75,6 +85,16 @@ Swap needs an XRPL node that can calculate a transaction in advance (`simulate`)
 ## Support
 
 Switches the [support form](/support) on or off and limits how many messages one visitor can send per hour. You read them under **Admin → Messages**.
+
+## Search engines
+
+**Public market pages** adds pages that search engines can find: a page for every token with an AMM pool of at least 100 XRP (`/token/…`), one for every token/token pool (`/pool/…`), the lists `/tokens`, `/pools` and `/pools/new`, the XRP/RLUSD market and a swap page. Each page has its own title, description and structured data, and the site gets a sitemap (`/sitemap.xml`). The text of every page is written from live ledger numbers; nothing is copied from other sites.
+
+Help and legal pages then get their own search engine tags too, and every help page is in the sitemap. It is **off** by default. Switch it on only for your main public site: if many sites show the same pages, search engines treat them as copies.
+
+- **Minimum XRP to index:** pages of smaller pools stay reachable but ask search engines not to list them (`noindex`). Pools with a high risk level are never listed.
+- **News site:** the address of your own news site about the XRP Ledger market, if you have one. Token pages link to it.
+- `/robots.txt` always keeps search engines out of the admin panel, My Account, the wallet and the API.
 
 ## Module hub
 

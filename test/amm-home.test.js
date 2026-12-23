@@ -62,10 +62,12 @@ test("pool lists are cached: many visitors, one request to the hub", async () =>
   const a = await newAgent(), b = await newAgent();
   const all = await Promise.all([a.get("/api/amm/pools?min_xrp=500"), b.get("/api/amm/pools?min_xrp=500"), a.get("/api/amm/pools?min_xrp=500")]);
   for (const r of all) assert.deepEqual([r.status, r.body.url], [200, "/api/v1/amm/pools?min_xrp=500"]);
+  assert.equal(all[0].headers["cache-control"], "public, max-age=60", "the market list may stay in the browser for a minute");
   assert.deepEqual(asked, ["/api/v1/amm/pools?min_xrp=500"]);
   assert.equal((await a.get("/api/amm/registry")).status, 404);
   assert.equal((await a.get("/api/amm/pools?min_xrp=3")).status, 404);
   assert.deepEqual(asked, ["/api/v1/amm/pools?min_xrp=500"]);
+  assert.equal((await a.get(`/api/amm/accounts/${ADDR}`)).headers["cache-control"], "no-store", "account data never");
 });
 
 test("icons pass with their image type, other names are refused", async () => {

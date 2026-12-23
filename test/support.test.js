@@ -142,16 +142,31 @@ describe("legal pages", () => {
 });
 
 describe("asset caching", () => {
-  test("css and js links carry a version stamp; files are revalidated", async () => {
+  test("css and js links carry a version stamp; stamped files are cached for a year, others revalidated", async () => {
     const { assetVersion } = await import("../src/app.js");
     const v = assetVersion();
     assert.match(v, /^[0-9a-f]{10}$/);
+    // every folder level counts: a change in a sub-folder (js/universe) or a vendored library changes the stamp
+    const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "xt-av-"));
+    fs.mkdirSync(path.join(root, "public/js/universe"), { recursive: true });
+    fs.writeFileSync(path.join(root, "public/js/universe/app.js"), "a");
+    const before = assetVersion(root);
+    fs.writeFileSync(path.join(root, "public/js/universe/app.js"), "b");
+    assert.notEqual(assetVersion(root), before);
+    fs.rmSync(root, { recursive: true, force: true });
     const agent = await newAgent();
     const res = await agent.get("/").expect(200);
     assert.match(res.text, new RegExp(`href="/css/app.css\\?v=${v}"`));
     assert.match(res.text, new RegExp(`src="/js/menu.js\\?v=${v}"`));
     const css = await agent.get(`/css/app.css?v=${v}`).expect(200);
-    assert.match(css.headers["cache-control"], /max-age=0/);
-    assert.ok(css.headers.etag);
+    assert.equal(css.headers["cache-control"], "public, max-age=31536000, immutable");
+    for (const p of ["/css/app.css", "/css/app.css?v=0000000000", "/js/universe/trade.js"]) {
+      const r = await agent.get(p).expect(200);
+      assert.equal(r.headers["cache-control"], "no-cache", p);
+      assert.ok(r.headers.etag, p);
+    }
+    const big = await agent.get(`/css/app.css?v=${v}`).set("Accept-Encoding", "gzip").expect(200);
+    assert.equal(big.headers["content-encoding"], "gzip", "styles are compressed");
   });
 });

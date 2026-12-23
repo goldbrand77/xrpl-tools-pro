@@ -131,6 +131,8 @@ async function applySendAvailability() {
     }
     if (!vaultMeta?.found || !vaultMeta.vault_ready) {
       reason = "The key of this passkey wallet is stored in the browser where you created it. Open this site in that browser to send.";
+      const from = document.getElementById("account-page")?.dataset.vaultMove;
+      if (from) reason += ` Saved it at ${from}? Open /vault-move to bring it here.`;
     }
   }
   if (!reason && !summary.activated) reason = "Activate the wallet first: receive at least the base reserve.";

@@ -30,6 +30,11 @@
         <% if (!own('/help')) { %><a href="/help"<%- path === '/help' || path.startsWith('/help/') ? ' aria-current="page"' : '' %>>Help</a><% } %>
         <% if (app.support !== false && !own('/support')) { %><a href="/support"<%- path === '/support' ? ' aria-current="page"' : '' %>>Support</a><% } %>
       </nav>
+      <% if (locals.seoPages) { %>
+      <nav class="mm-nav mm-markets" aria-label="Markets">
+        <% [['Tokens', '/tokens'], ['Pools', '/pools'], ['New pools', '/pools/new'], ['XRP/RLUSD', '/markets/xrp-rlusd'], ['Swap', '/swap']].forEach(function (m) { %><a href="<%= m[1] %>"<%- path === m[1] ? ' aria-current="page"' : '' %>><%= m[0] %></a><% }) %>
+      </nav>
+      <% } %>
       <% if (locals.menuClass) { %>
       <nav class="mm-legal" aria-label="Legal">
         <% (app.legal || [{ name: 'terms', title: 'Terms of Service' }, { name: 'privacy', title: 'Privacy Policy' }]).forEach(function (p) { %><a href="/<%= p.name %>"><%= p.title %></a><% }) %>

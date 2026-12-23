@@ -1,0 +1,1 @@
+<nav class="crumbs" aria-label="Breadcrumb"><% items.forEach(function (it, i) { %><% if (i) { %><span aria-hidden="true">›</span><% } %><% if (it[1]) { %><a href="<%= it[1] %>"><%= it[0] %></a><% } else { %><span aria-current="page"><%= it[0] %></span><% } %><% }) %></nav>

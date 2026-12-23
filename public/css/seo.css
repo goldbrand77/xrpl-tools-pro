@@ -1,0 +1,43 @@
+/* Public pages for search engines (src/routes/seo.js). No script; works with the theme colors of app.css. */
+.seo { padding-top: 18px; padding-bottom: 32px; }
+.seo.narrow { max-width: 760px; }
+.seo h1 { font-size: 28px; line-height: 1.25; margin: 6px 0 8px; }
+.seo h2 { font-size: 18px; margin: 0 0 10px; }
+.seo .lead { font-size: 16px; line-height: 1.6; color: var(--text); max-width: 760px; }
+.seo .nowrap { white-space: nowrap; }
+.crumbs { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+.seo-head { display: flex; align-items: center; gap: 14px; }
+.seo-icon { border-radius: 50%; background: var(--panel); flex: none; }
+.seo-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.seo-price strong { font-size: 26px; }
+.chg { font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.chg.up { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.chg.down { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.seo-cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px; }
+.seo-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.seo-tiles > div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.seo-tiles small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.seo-tiles b { font-size: 18px; }
+.spark { display: block; width: 100%; height: auto; max-height: 200px; }
+.spark .line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark .fill { stroke: none; opacity: 0.12; }
+.spark.up .line { stroke: var(--ok); } .spark.up .fill { fill: var(--ok); }
+.spark.down .line { stroke: var(--bad); } .spark.down .fill { fill: var(--bad); }
+.seo-text p, .seo-text li { line-height: 1.65; }
+.reasons { list-style: none; padding: 0; margin: 8px 0 0; }
+.reasons li { padding: 4px 0; line-height: 1.5; }
+.reasons li span { display: inline-block; width: 1em; font-weight: 700; }
+.reasons .good span { color: var(--ok); } .reasons .bad span { color: var(--bad); }
+.risk-0 { color: var(--ok); } .risk-1 { color: var(--warn); } .risk-2 { color: var(--bad); }
+.table-scroll { overflow-x: auto; }
+.seo-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.seo-table th, .seo-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.seo-table th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: nowrap; }
+.seo-table td:not(:nth-child(2)) { font-variant-numeric: tabular-nums; }
+.seo-links { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.pager { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 18px 0; }
+.seo-note { font-size: 10px; line-height: 1.5; color: var(--muted); margin-top: 18px; }
+.home-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+@media (max-width: 640px) { .seo h1 { font-size: 22px; } .seo-price strong { font-size: 22px; } }
+.seo .mono, .seo-text p, .seo-head p { overflow-wrap: anywhere; }
+.seo-more { margin: 18px 0 0; }

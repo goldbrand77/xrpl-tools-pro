@@ -35,6 +35,10 @@ Our representative in the European Union or the United Kingdom: {{representative
 
 **Security.** To limit abuse, such as too many login attempts, your IP address is held in memory for a short time and then discarded. Where we log actions, such as admin changes and support messages, we store only a short one-way hash of the IP address, never the address itself. Our web server may keep technical access logs for a short time to detect attacks.
 
+{{#if stats}}
+**Visitor statistics.** We count views of our public pages without cookies and without any script in your browser. Our server notes the page address, the name of the site a visit came from (for example a search engine, never the full address of the page), whether you use a phone, tablet or desktop, and whether the request comes from a search engine crawler. To count visitors per day, it makes a one-way hash of your IP address and browser with a random value that changes every day and is then deleted; the hash is kept only inside a counter that cannot be read back, and neither your IP address nor your browser details are stored. Only the totals are kept, for up to 400 days, on our own servers.
+{{/if}}
+
 **Support messages.** If you use the support form, we store what you enter: topic, name (optional), email address, subject and message, and your wallet address if you are logged in. We use it only to answer you.
 
 You do not have to give us this data, but without it we cannot log you in or answer you. We do not make automated decisions about you and do not build profiles.

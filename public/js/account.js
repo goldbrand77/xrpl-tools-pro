@@ -25,6 +25,8 @@ async function loadVault() {
   } else {
     target.textContent = "No wallet vault on this device. Xaman/WalletConnect accounts sign in their wallet app; passkey wallets sign only on the device where they were created.";
     target.className = "muted small";
+    const from = page.dataset.vaultMove;
+    if (from) target.append(" ", el("a", { href: "/vault-move", text: `Saved it at ${from}? Move it here.` }));
   }
 }
 

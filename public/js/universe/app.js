@@ -173,6 +173,15 @@ const nodeColor = (n) => (n.pool?.isNew ? "#fde68a" : n.kind === "sun" ? "#0b102
   : n.kind === "acct" ? (n.locked ? "#fbbf24" : "#a78bfa") : poolColor(n.pool));
 const LINK_COLORS = { cluster: "#fb923c", vote: "#7c6fd6", lp: "#8b7cf6", own: "#38bdf8", issue: "#fbbf24", pair: "#e879f9", tx: "#2dd4bf" };
 
+// The 3D library (1.6 MB) loads after the page: menus, cookie notice and text never wait for it (SEO-106).
+await new Promise((ok, fail) => {
+  if (window.ForceGraph3D) return ok();
+  const s = document.createElement("script");
+  s.src = $("uni").dataset.graphLib;
+  s.onload = ok;
+  s.onerror = () => fail(new Error("the 3D map could not be loaded"));
+  document.head.append(s);
+});
 const graph = new ForceGraph3D($("graph"), { controlType: "orbit" })
   .backgroundColor("#05070d")
   .showNavInfo(false)
@@ -1595,6 +1604,15 @@ panelDefaults();
 
 if (location.hostname === "localhost") window.__amm = { graph, dragFollow, dragEnd, unpin, addArc, arcs, addPulse, pulses }; // on this computer only: lets the headless check read and move nodes
 await loadUniverse(Number($("min-xrp").value)).catch(showError);
+// Deep link from the token and pool pages: /?pool=<AMM account>&tab=swap|order|liquidity
+{
+  const q = new URLSearchParams(location.search), id = q.get("pool");
+  if (id && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(id)) {
+    const tab = ["swap", "order", "liquidity"].includes(q.get("tab")) ? q.get("tab") : null;
+    if (tab) wantTab = tab;
+    go({ type: "pool", id });
+  }
+}
 loadMine();
 requestAnimationFrame(drawTags);
 connect();

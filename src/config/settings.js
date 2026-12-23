@@ -11,6 +11,7 @@ export const GROUPS = Object.freeze([
   { id: "vault", title: "Passkey wallet", description: "Wallets that people create in their browser. The secret key stays on their device.", help: "/help/settings#passkey-wallet" },
   { id: "payments", title: "Send and receive", description: "XRP payments under My Account. People sign them in their own wallet.", help: "/help/settings#send-and-receive" },
   { id: "swap", title: "Swap", description: "Swap XRP and RLUSD under My Account, on the exchange of the XRP Ledger. People sign in their own wallet.", help: "/help/settings#swap" },
+  { id: "seo", title: "Search engines", description: "Public pages for every token and pool, sitemaps and robots.txt.", help: "/help/settings#search-engines" },
   { id: "support", title: "Support", description: "The form where visitors write to you.", help: "/help/settings#support" },
   { id: "legal", title: "Legal pages", description: "Your answers fill the legal pages. The texts are templates, not legal advice.", help: "/help/legal-pages" },
   { id: "agent", title: "Coding agent", module: "coding-agent", description: "Claude Code or Codex builds your pages. Choose the agent and connect it.", help: "/help/coding-agent" },
@@ -45,6 +46,9 @@ export const DEFINITIONS = Object.freeze([
   { key: "app.icon_url", group: "general", type: T.url, label: "Icon for wallet apps", env: "APP_ICON_URL", default: "", help: "Public https address of an image. Empty: the standard logo." },
   { key: "price.show", group: "general", type: T.bool, label: "Show the XRP price", env: "PRICE_SHOW", default: true, help: "On Home, My Account and the admin overview. Price in RLUSD, from the XRP Ledger." },
   { key: "app.home", group: "general", type: T.enum, label: "Home page", env: "APP_HOME", default: "universe", options: ["universe", "classic"], labels: { universe: "AMM universe (live map of the XRPL AMM pools)", classic: "Classic (name, description and modules)" }, help: "The AMM universe reads its data from the module hub. A published Website Builder home page comes first." },
+  { key: "seo.public_pages", group: "seo", type: T.bool, label: "Token and pool pages", env: "SEO_PUBLIC_PAGES", default: false, help: "A public page for every token and pool of the AMM universe (/tokens, /token/…, /pools), listed in the sitemap. Leave it off unless this site should be found for token searches: many sites with the same pages compete with each other.", more: ["How it works", "/help/settings#search-engines"] },
+  { key: "seo.news_url", group: "seo", type: T.url, label: "News site", env: "SEO_NEWS_URL", default: "", help: "Public https address of a news site about the XRP Ledger market that belongs to you. Token pages link to it. Empty: no link." },
+  { key: "seo.min_xrp", group: "seo", type: T.int, label: "Indexed from (XRP)", env: "SEO_MIN_XRP", default: 1000, min: 100, max: 1000000, help: "Only pools with at least this much XRP and without high risk are shown to search engines. Smaller pools still have a page, marked noindex." },
   { key: "app.maintenance_mode", group: "general", type: T.bool, label: "Maintenance mode", env: "APP_MAINTENANCE_MODE", default: false, help: "New logins and sending pause for everyone except admins." },
 
   // Connect
