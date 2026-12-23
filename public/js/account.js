@@ -1,5 +1,5 @@
 // My Account, Security tab: passkeys (list / add / revoke) and the device vault. Balance and payments: wallet.js.
-import { api, apiOk, el, loadSeedVault, loadWebAuthnBrowser, passkeyErrorMessage } from "./api.js";
+import { api, apiOk, el, loadSeedVault, loadWebAuthnBrowser, passkeyErrorMessage, showPasskeyStoreHint } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 const page = $("account-page");
@@ -71,6 +71,7 @@ async function addPasskey() {
 }
 
 $("btn-add-passkey").addEventListener("click", addPasskey);
+showPasskeyStoreHint($("pk-store-hint"));
 if (new URLSearchParams(location.search).get("welcome") === "1") $("welcome").classList.remove("hidden");
 
 (async () => {

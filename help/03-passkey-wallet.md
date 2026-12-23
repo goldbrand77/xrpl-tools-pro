@@ -23,6 +23,19 @@ Then activate it: send it at least the base reserve (currently 1 XRP on mainnet)
 
 Some devices or browsers can't unlock the vault with the passkey alone (they lack a feature called *PRF*). Then the site asks you to set a **vault PIN** at step 3. From then on, signing needs the passkey **and** the PIN. If you forget the PIN, your seed backup still restores the wallet (see below).
 
+## Browsers without a passkey store
+
+Some browsers have no place of their own to keep passkeys, for example Firefox and Opera on Linux. They can only ask
+for a **security key** (a USB or NFC key). The site then shows a note before the passkey step. You can:
+
+- use a **password manager with passkeys** as a browser extension (for example Bitwarden or KeePassXC): the browser
+  hands the passkey step to it;
+- use a security key, or your phone if the browser offers it;
+- connect with **Xaman** or **WalletConnect** instead.
+
+Don't use browser tools that fake the passkey answer (developer extensions that ask you to paste a response): a wallet
+made through them is not protected by a real passkey.
+
 ## One device only
 
 The encrypted seed is stored in this browser only. It is not uploaded, and it is not synced to your other devices, even if your passkey is.

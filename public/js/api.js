@@ -86,6 +86,39 @@ export async function loadSeedVault() {
   return window.XRPLToolsSeedVault;
 }
 
+/**
+ * A note for browsers without a passkey store of their own (Firefox and Opera on Linux, for example): there the
+ * browser can only ask for a security key. Empty when the browser has one, or can't tell.
+ */
+export async function passkeyStoreHint() {
+  const PKC = globalThis.PublicKeyCredential;
+  if (!PKC) return "This browser can't use passkeys. Connect with Xaman or WalletConnect, or use another browser.";
+  let store = null;
+  let phone = null;
+  try {
+    if (typeof PKC.getClientCapabilities === "function") {
+      const c = await PKC.getClientCapabilities();
+      store = c.passkeyPlatformAuthenticator ?? c.userVerifyingPlatformAuthenticator ?? null;
+      phone = c.hybridTransport ?? null;
+    }
+  } catch { /* older browsers: ask the older way */ }
+  if (store === null) {
+    try { store = await PKC.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { store = null; }
+  }
+  if (store !== false) return "";
+  return "This browser has no passkey store of its own, so it may ask for a security key. Use a password manager with "
+    + "passkeys (for example Bitwarden or KeePassXC), a security key" + (phone ? ", or your phone" : "")
+    + ". Or connect with Xaman or WalletConnect.";
+}
+
+/** Fills a note element with the hint above (and shows it) when this browser needs it. */
+export async function showPasskeyStoreHint(node) {
+  if (!node) return;
+  const text = await passkeyStoreHint();
+  node.textContent = text;
+  node.classList.toggle("hidden", !text);
+}
+
 /** Human message for passkey / vault errors. */
 export function passkeyErrorMessage(err, fallback = "Passkey step failed.") {
   const name = String(err?.name || "");

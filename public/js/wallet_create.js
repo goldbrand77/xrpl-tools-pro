@@ -1,6 +1,6 @@
 // Passkey wallet onboarding ceremony:
 // start -> generate wallet in browser -> prove ownership -> seed backup -> passkey -> device vault -> complete.
-import { api, apiOk, loadXrpl, loadSeedVault, loadWebAuthnBrowser, passkeyErrorMessage } from "./api.js";
+import { api, apiOk, loadXrpl, loadSeedVault, loadWebAuthnBrowser, passkeyErrorMessage, showPasskeyStoreHint } from "./api.js";
 import { reportVaultEvent } from "./signer.js";
 
 const $ = (id) => document.getElementById(id);
@@ -175,6 +175,7 @@ $("seed-ack").addEventListener("change", (e) => {
 });
 $("btn-passkey").addEventListener("click", () => busy(createPasskey));
 $("btn-pin").addEventListener("click", () => busy(createPinVault));
+showPasskeyStoreHint($("passkey-hint"));
 $("btn-complete").addEventListener("click", () => busy(complete));
 $("btn-reset").addEventListener("click", async () => {
   await api("/onboarding/reset", { method: "POST", body: {} });

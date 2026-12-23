@@ -1,5 +1,5 @@
 // Connect modal: Xaman, WalletConnect, passkey login, create passkey wallet.
-import { api, apiOk, sleep, el, loadWebAuthnBrowser, passkeyErrorMessage } from "./api.js";
+import { api, apiOk, sleep, el, loadWebAuthnBrowser, passkeyErrorMessage, showPasskeyStoreHint } from "./api.js";
 
 const $ = (sel) => document.querySelector(sel);
 const modal = $("#connect-modal");
@@ -54,6 +54,7 @@ async function openModal() {
     show("create", !!cfg.webauthn?.ready && !!cfg.webauthn?.wallet_enabled);
     const any = cfg.xaman?.enabled || cfg.walletconnect?.enabled || cfg.webauthn?.ready;
     $("#connect-none").classList.toggle("hidden", !!any);
+    if (cfg.webauthn?.ready) showPasskeyStoreHint($("#connect-passkey-hint"));
   } catch {
     $("#connect-none").classList.remove("hidden");
   }
