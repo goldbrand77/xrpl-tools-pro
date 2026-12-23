@@ -54,7 +54,7 @@ Passkeys let people log in with a fingerprint, their face or the PIN of their de
 
 ### Moving to a new address
 
-Keep the old domain and its certificate, and set two lines in the server's `.env`: `PUBLIC_URL` to the new address and `PREVIOUS_PUBLIC_URL` to the old one. Then:
+Keep the old domain registered, point the new one at your server, and run `sudo xrpl-tools move new.example.com` on the server (details in the install guide, "Moving to a new address"). Then:
 
 - the old address sends every page to the same page on the new one (301), so links and search results keep working;
 - passkeys stay registered for the old domain, and the old address tells browsers they may be used on the new one (Chrome, Edge and Safari; Firefox users add a new passkey once);

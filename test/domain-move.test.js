@@ -29,6 +29,9 @@ test("old address: every page moves with one 301 to the same path and query", as
     assert.equal(r.status, 301, p);
     assert.equal(r.headers.location, NEW + p, p);
   }
+  // nginx may pass the name with a port, or without the public port of the old address
+  assert.equal((await a.get("/tokens").set("Host", OLD + ":8443").redirects(0)).status, 301, "old name with a port");
+  assert.notEqual((await a.get("/tokens").set("Host", "new.example.com").redirects(0)).status, 301, "another name stays");
   const post = await a.post("/api/v1/anything").set("Host", OLD).send({});
   assert.equal(post.status, 421, "no writes on the old address");
 });

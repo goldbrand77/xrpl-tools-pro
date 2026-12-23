@@ -12,9 +12,11 @@ const KEPT_PREFIXES = ["/js/", "/css/", "/assets/", "/vendor/"];
 const KEPT_PATHS = new Set(["/vault-move", "/.well-known/webauthn", "/healthz", "/readyz", "/favicon.ico", "/theme.css"]);
 
 const hostOf = (origin) => (origin ? new URL(origin).host.toLowerCase() : "");
+// Host names only: nginx passes $host (no port), so an old address with a port still matches.
+const nameOf = (host) => String(host || "").toLowerCase().replace(/:\d+$/, "");
 export const onOldHost = (req) => {
-  const old = hostOf(getEnv().previousOrigin);
-  return !!old && String(req.headers.host || "").toLowerCase() === old;
+  const old = getEnv().previousHost;
+  return !!old && nameOf(req.headers.host) === old.toLowerCase();
 };
 
 /** Early in the stack: requests for the old address. Everything but the kept paths moves (301, same path). */

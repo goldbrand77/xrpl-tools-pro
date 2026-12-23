@@ -70,6 +70,7 @@ Next, in **Admin → Settings**:
 | `sudo xrpl-tools update` | Installs the newest release: checks it against the hub's signed release list, backup first, then health check, and automatic rollback if it fails. The same as **Admin → Updates → Update**. |
 | `sudo xrpl-tools update v0.7.0` | Installs a specific release |
 | `sudo xrpl-tools rollback` | Back to the previous release |
+| `sudo xrpl-tools move new.example.com` | Moves the site to a new address (see below) |
 | `sudo xrpl-tools restart` | Restarts the app |
 | `sudo xrpl-tools setup-code` | New setup code (only before an admin exists) |
 | `sudo xrpl-tools uninstall` | Removes XRPL TOOLS (asks you to type the domain; makes a backup first). `--keep-data` keeps the database and keys, so running the installer again brings everything back. |
@@ -106,6 +107,9 @@ The app listens only on `127.0.0.1`; nginx is the only way in.
 | `--xrpl-node wss://…` | XRPL node to start with (you can change it in the admin panel later) |
 | `--no-checkin` | No daily check-in with the module hub (you can change it in the admin panel later) |
 | `--extra-domain NAME` | Another name for the same site, also on the certificate |
+| `--previous-domain NAME` | The address the site had before a move (`none` ends it). Set by itself when `--domain` changes |
+| `--old-site app` / `own` | Who serves the previous domain: `app` (default) the installer, `own` you (for example a landing page) |
+| `--behind-cloudflare` / `--no-cloudflare` | The domain runs through Cloudflare: nginx takes the visitor's address from Cloudflare's header, only from Cloudflare's addresses |
 | `--no-firewall` | Don't touch ufw |
 | `--port N` | Internal app port (default 5890) |
 | `--staging` | Let's Encrypt test certificate (for trying the installer) |
@@ -113,6 +117,33 @@ The app listens only on `127.0.0.1`; nginx is the only way in.
 | `--local` | Only this computer, no domain: `http://localhost:PORT`, nothing reachable from the network |
 | `--progress-file FILE` | Also write the progress as JSON lines to FILE (for tools that follow the install) |
 | `--yes` | Don't ask, use the defaults |
+
+## Moving to a new address
+
+1. Point the new domain's DNS at this server. If it runs through Cloudflare, set it to **DNS only** until the move
+   is done (the installer checks the domain and asks Let's Encrypt for a certificate), then back to **Proxied**.
+2. Add the new address in the Xaman developer console and in WalletConnect (Reown) as an allowed origin.
+3. Run `sudo xrpl-tools move new.example.com` (add `--behind-cloudflare` if the new domain runs through
+   Cloudflare). It keeps the release that runs now, makes a backup first, and:
+   - sets `PUBLIC_URL` to the new address and `PREVIOUS_PUBLIC_URL` to the old one;
+   - gets a certificate for the new domain and writes its nginx site;
+   - keeps an nginx site for the old domain. The app answers every page there with a 301 to the same page on the
+     new address, serves `/.well-known/webauthn` (old passkeys work on the new address in Chrome, Edge and Safari)
+     and `/vault-move` (users bring wallets saved in their browser over, still encrypted).
+4. Everything is saved: later updates keep the new address.
+
+The old domain must stay registered, with its certificate, for as long as people may come from it (at least a year).
+To serve the old domain yourself (for example a landing page that keeps a few paths for the app), use
+`--old-site own`: the installer then never touches its nginx site. That site must still send `/.well-known/webauthn`
+and `/vault-move` (and the `/js/`, `/css/` and `/assets/` files that page uses) to the app.
+`sudo xrpl-tools update --previous-domain none` ends the move.
+
+### Your own nginx lines
+
+The installer writes the app's nginx site again on every update. To add your own lines to it (for example a path
+served from a folder, or headers for one file), put them in a `.conf` file in `/etc/nginx/xrpl-tools.d/`. They go
+inside the site's `server` block, before the app's `location /`, and updates never change them. Check with
+`sudo nginx -t` and load with `sudo systemctl reload nginx`.
 
 ## Troubleshooting
 

@@ -23,6 +23,7 @@ LIB="/var/lib/xrpl-tools"   # for --help; the real paths are set after the optio
 DOMAIN=""; EMAIL=""; VERSION=""; REPO=""; SOURCE=""; COMMIT=""; XRPL_NODE=""; EXTRA_DOMAINS=""; PORT=""; INSTANCE=""
 TLS="letsencrypt"; STAGING=0; SKIP_DNS=0; FIREWALL=1; ASSUME_YES=0; HUB=0; PUBLIC_PORT=""; CHECKIN=1
 LOCAL=0; PROGRESS_FILE=""; STEP_NO=0
+PREVIOUS_DOMAIN=""; OLD_SITE=""; CLOUDFLARE=""; MOVED=0
 
 # --- output ---------------------------------------------------------------------------------------
 if [[ -t 1 ]]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=""; G=""; Y=""; R=""; N=""; fi
@@ -67,6 +68,14 @@ Usage: sudo bash install.sh --domain <name> --email <address> [options]
   --commit HASH          Refuse the release unless its tag points at this commit (used by updates)
   --xrpl-node URL        Primary XRPL node (default wss://s2.ripple.com; change later in the admin panel)
   --extra-domain NAME    Another name served by the same site (repeatable), e.g. a registry hub name
+  --previous-domain NAME The address this site had before a move (\`none\` ends it). A new --domain on an
+                         existing site sets it to the old domain by itself. The old address then sends
+                         every page to the new one (301) and keeps the passkeys and the wallet move.
+  --old-site app|own     Who serves the previous domain: app (default) = this installer keeps an nginx site
+                         for it that leads to the app; own = you serve it yourself (e.g. a landing page),
+                         the installer never touches its nginx file
+  --behind-cloudflare    The domain runs through Cloudflare: nginx takes the visitor's address from
+                         Cloudflare's header (only from Cloudflare's addresses). --no-cloudflare undoes it
   --hub                  Registry hub mode: publish the signed module list of $LIB/repositories
   --no-tls               HTTP only (test VMs). Never on a public server.
   --public-port PORT     With --no-tls: public port in PUBLIC_URL (test VMs behind port forwarding)
@@ -93,6 +102,10 @@ while [[ $# -gt 0 ]]; do
     --commit) COMMIT="${2:-}"; shift 2 ;;
     --xrpl-node) XRPL_NODE="${2:-}"; shift 2 ;;
     --extra-domain) EXTRA_DOMAINS="${EXTRA_DOMAINS:+$EXTRA_DOMAINS }${2:-}"; shift 2 ;;
+    --previous-domain) PREVIOUS_DOMAIN="${2:-}"; [[ -n "$PREVIOUS_DOMAIN" ]] || die "--previous-domain needs a name (or none)"; shift 2 ;;
+    --old-site) OLD_SITE="${2:-}"; shift 2 ;;
+    --behind-cloudflare) CLOUDFLARE=1; shift ;;
+    --no-cloudflare) CLOUDFLARE=0; shift ;;
     --hub) HUB=1; shift ;;
     --no-checkin) CHECKIN=0; shift ;;
     --no-tls) TLS="none"; shift ;;
@@ -142,7 +155,7 @@ CLI="/usr/local/bin/$SLUG"
 PREV_RELEASE=""; CURRENT_RELEASE=""
 if [[ -f "$CONF_FILE" ]]; then
   # shellcheck disable=SC1090
-  source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE" | sed 's/^/CONF_/')
+  source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE|PREVIOUS_DOMAIN|OLD_SITE|CLOUDFLARE)=' "$CONF_FILE" | sed 's/^/CONF_/')
   DOMAIN="${DOMAIN:-${CONF_DOMAIN:-}}"; EMAIL="${EMAIL:-${CONF_EMAIL:-}}"; REPO="${REPO:-${CONF_REPO:-}}"
   EXTRA_DOMAINS="${EXTRA_DOMAINS:-${CONF_EXTRA_DOMAINS:-}}"; PUBLIC_PORT="${PUBLIC_PORT:-${CONF_PUBLIC_PORT:-}}"
   [[ "$HUB" == 1 ]] || HUB="${CONF_HUB:-0}"
@@ -215,6 +228,25 @@ else
   [[ -z "$EMAIL" && "$LE_ACCOUNT" == 1 ]] || [[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "Not a valid e-mail address: $EMAIL"
 fi
 for d in $EXTRA_DOMAINS; do [[ "$d" =~ $NAME_RE ]] || die "Not a valid domain: $d"; done
+# Domain move (a site that changes its address keeps the old one as "previous": 301 to the new address,
+# passkeys and the wallet move stay there). A new --domain on an existing site is such a move.
+OLD_PREVIOUS="${CONF_PREVIOUS_DOMAIN:-}"
+PREVIOUS_DOMAIN="${PREVIOUS_DOMAIN,,}"
+if [[ -z "$PREVIOUS_DOMAIN" ]]; then
+  PREVIOUS_DOMAIN="$OLD_PREVIOUS"
+  if [[ -n "${CONF_DOMAIN:-}" && "${CONF_DOMAIN,,}" != "$DOMAIN" && "$LOCAL" != 1 ]]; then PREVIOUS_DOMAIN="${CONF_DOMAIN,,}"; MOVED=1; fi
+fi
+[[ "$PREVIOUS_DOMAIN" == "none" ]] && PREVIOUS_DOMAIN=""
+OLD_SITE="${OLD_SITE:-${CONF_OLD_SITE:-app}}"
+[[ "$OLD_SITE" == "app" || "$OLD_SITE" == "own" ]] || die "--old-site must be app or own"
+CLOUDFLARE="${CLOUDFLARE:-${CONF_CLOUDFLARE:-0}}"
+if [[ -n "$PREVIOUS_DOMAIN" ]]; then
+  [[ "$LOCAL" != 1 ]] || die "A personal install has no domain to move from."
+  [[ "$PREVIOUS_DOMAIN" =~ $NAME_RE || ( "$TLS" == "none" && "$PREVIOUS_DOMAIN" == "localhost" ) ]] || die "Not a valid domain: $PREVIOUS_DOMAIN"
+  [[ "$PREVIOUS_DOMAIN" != "$DOMAIN" ]] || die "--previous-domain is the site's own domain ($DOMAIN)"
+  for d in $EXTRA_DOMAINS; do [[ "$d" != "$PREVIOUS_DOMAIN" ]] || die "$d can't be an extra name and the previous domain at once"; done
+fi
+[[ "$CLOUDFLARE" == 0 || "$LOCAL" != 1 ]] || die "--behind-cloudflare is for server installs"
 [[ "$PORT" =~ ^[0-9]+$ && "$PORT" -ge 1024 && "$PORT" -le 65535 ]] || die "--port must be 1024-65535"
 [[ -z "$PUBLIC_PORT" || "$PUBLIC_PORT" =~ ^[0-9]+$ ]] || die "--public-port must be a number"
 [[ -z "$SOURCE" || -f "$SOURCE/package.json" ]] || die "--source $SOURCE is not an XRPL TOOLS checkout"
@@ -374,6 +406,12 @@ env_set() { # env_set KEY VALUE (keeps the file, replaces or appends one line)
   { [[ -f "$ENV_FILE" ]] && grep -vE "^$1=" "$ENV_FILE" || true; printf '%s=%s\n' "$1" "$2"; } > "$tmpf"
   chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv "$tmpf" "$ENV_FILE"
 }
+env_unset() { # env_unset KEY (removes the line, if there is one)
+  [[ -f "$ENV_FILE" ]] && grep -qE "^$1=" "$ENV_FILE" || return 0
+  local tmpf; tmpf="$(mktemp "$ETC/.env.XXXXXX")"
+  grep -vE "^$1=" "$ENV_FILE" > "$tmpf" || true
+  chown root:"$APP_USER" "$tmpf"; chmod 0640 "$tmpf"; mv "$tmpf" "$ENV_FILE"
+}
 if [[ "$LOCAL" == 1 ]]; then
   PUBLIC_URL="http://localhost:$PORT"
 elif [[ "$TLS" == "none" ]]; then
@@ -392,6 +430,12 @@ env_set NODE_ENV production
 env_set PORT "$PORT"
 env_set BIND_HOST 127.0.0.1
 env_set PUBLIC_URL "$PUBLIC_URL"
+if [[ -n "$PREVIOUS_DOMAIN" ]]; then
+  [[ "$TLS" == "none" ]] && PREVIOUS_URL="http://$PREVIOUS_DOMAIN${PUBLIC_PORT:+:$PUBLIC_PORT}" || PREVIOUS_URL="https://$PREVIOUS_DOMAIN"
+  env_set PREVIOUS_PUBLIC_URL "$PREVIOUS_URL"
+else
+  env_unset PREVIOUS_PUBLIC_URL
+fi
 if [[ "$LOCAL" == 1 ]]; then env_set TRUST_PROXY false; env_set XT_LOCAL 1; else env_set TRUST_PROXY loopback; env_set XT_LOCAL 0; fi
 env_set MYSQL_SOCKET "$MYSQL_SOCK"
 env_set MYSQL_HOST localhost
@@ -433,6 +477,9 @@ PUBLIC_PORT=$PUBLIC_PORT
 LOCAL=$LOCAL
 CURRENT_RELEASE=$CURRENT_RELEASE
 PREV_RELEASE=$PREV_RELEASE
+PREVIOUS_DOMAIN=$PREVIOUS_DOMAIN
+OLD_SITE=$OLD_SITE
+CLOUDFLARE=$CLOUDFLARE
 EOF
   chmod 0640 "$CONF_FILE"; chown root:"$APP_USER" "$CONF_FILE"
 }
@@ -519,18 +566,38 @@ else
 step "Configuring nginx for $DOMAIN${EXTRA_DOMAINS:+ $EXTRA_DOMAINS}"
 SITE="/etc/nginx/sites-available/$SLUG-$DOMAIN.conf"
 ENABLED="/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf"
+# The site of the previous domain (after a move). With --old-site app the installer writes it, so it is ours.
+OLD_SITE_FILE=""; [[ -n "$PREVIOUS_DOMAIN" ]] && OLD_SITE_FILE="/etc/nginx/sites-available/$SLUG-$PREVIOUS_DOMAIN.conf"
+ours_too=""; [[ -n "$OLD_SITE_FILE" && "$OLD_SITE" == "app" ]] && ours_too="/$SLUG-$PREVIOUS_DOMAIN.conf"
 for name in $DOMAIN $EXTRA_DOMAINS; do
-  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$name([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -v "/$SLUG-$DOMAIN.conf" || true)"
+  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$name([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -v "/$SLUG-$DOMAIN.conf" | { if [[ -n "$ours_too" ]]; then grep -vF "$ours_too"; else cat; fi; } || true)"
   [[ -z "$clash" ]] || die "nginx already serves $name in: $clash. Not changing other sites."
 done
-render_site() { # render_site TEMPLATE
-  sed -e "s#@SERVER_NAMES@#$DOMAIN $EXTRA_DOMAINS#g" -e "s#@DOMAIN@#$DOMAIN#g" -e "s#@PORT@#$PORT#g" -e "s#@ACME_ROOT@#$ACME_ROOT#g" \
-    "$REL/deploy/nginx/$1" > "$SITE.new"
-  mv "$SITE.new" "$SITE"
-  ln -sfn "$SITE" "$ENABLED"
+# Behind Cloudflare: the visitor's address comes from Cloudflare's header, trusted only from Cloudflare's ranges.
+CF_SNIPPET="/etc/nginx/snippets/$SLUG-cloudflare-real-ip.conf"
+SITE_EXTRA_DIR="/etc/nginx/$SLUG.d"
+if [[ ! -d "$SITE_EXTRA_DIR" ]]; then
+  install -d -m 0755 "$SITE_EXTRA_DIR"
+  printf '%s\n' "# Your own nginx lines for the XRPL TOOLS site go into *.conf files in this folder (inside its server block," \
+    "# before the app's location /). install.sh and updates never change them. Test with: nginx -t" > "$SITE_EXTRA_DIR/README"
+fi
+if [[ "$CLOUDFLARE" == 1 ]]; then
+  install -d /etc/nginx/snippets
+  install -m 0644 "$REL/deploy/nginx/cloudflare-real-ip.conf" "$CF_SNIPPET"
+fi
+render_site() { # render_site TEMPLATE [FILE SERVER_NAMES CERT_NAME]
+  local file="${2:-$SITE}" names="${3:-$DOMAIN $EXTRA_DOMAINS}" cert="${4:-$DOMAIN}" realip="" extra="" enabled
+  enabled="/etc/nginx/sites-enabled/$(basename "$file")"
+  [[ "$CLOUDFLARE" == 1 ]] && realip="include $CF_SNIPPET;"
+  # Your own nginx lines for the site (e.g. paths served from elsewhere): kept across updates, main site only.
+  [[ "$file" == "$SITE" ]] && extra="include $SITE_EXTRA_DIR/*.conf;"
+  sed -e "s#@SERVER_NAMES@#$names#g" -e "s#@DOMAIN@#$cert#g" -e "s#@PORT@#$PORT#g" -e "s#@ACME_ROOT@#$ACME_ROOT#g" \
+    -e "s#@REAL_IP@#$realip#g" -e "s#@SITE_EXTRA@#$extra#g" "$REL/deploy/nginx/$1" > "$file.new"
+  mv "$file.new" "$file"
+  ln -sfn "$file" "$enabled"
   if ! nginx -t >/dev/null 2>&1; then
     nginx -t || true
-    rm -f "$ENABLED"
+    rm -f "$enabled"
     die "nginx config test failed; our site was disabled again, nothing else changed."
   fi
   systemctl reload nginx
@@ -568,6 +635,40 @@ else
   certbot "${cert_args[@]}" >/dev/null || die "Let's Encrypt failed (see /var/log/letsencrypt/letsencrypt.log)."
   render_site https.conf
   ok "HTTPS with Let's Encrypt$([[ $STAGING == 1 ]] && echo ' (staging)'), renews automatically"
+fi
+[[ "$CLOUDFLARE" == 1 ]] && ok "Behind Cloudflare: visitor addresses from CF-Connecting-IP (Cloudflare's ranges only)"
+[[ "$CLOUDFLARE" != 1 && -f "$CF_SNIPPET" ]] && { rm -f "$CF_SNIPPET"; ok "Cloudflare address rule removed"; }
+
+# Previous domain (after a move): the app answers it (301 to the new address, passkeys, wallet move).
+if [[ -n "$PREVIOUS_DOMAIN" && "$OLD_SITE" == "app" ]]; then
+  step "Keeping $PREVIOUS_DOMAIN (previous address) pointing to this site"
+  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$PREVIOUS_DOMAIN([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -vF "/$SLUG-$PREVIOUS_DOMAIN.conf" | grep -vF "/$SLUG-$DOMAIN.conf" || true)"
+  [[ -z "$clash" ]] || die "nginx already serves $PREVIOUS_DOMAIN in: $clash. If that site is yours, run again with --old-site own."
+  if [[ "$TLS" == "none" ]]; then
+    render_site http-only.conf "$OLD_SITE_FILE" "$PREVIOUS_DOMAIN" "$PREVIOUS_DOMAIN"
+  else
+    if [[ ! -f "/etc/letsencrypt/live/$PREVIOUS_DOMAIN/fullchain.pem" ]]; then
+      render_site http-acme.conf "$OLD_SITE_FILE" "$PREVIOUS_DOMAIN" "$PREVIOUS_DOMAIN"
+      old_args=(certonly --webroot -w "$ACME_ROOT" --cert-name "$PREVIOUS_DOMAIN" -d "$PREVIOUS_DOMAIN" --agree-tos --no-eff-email
+                --non-interactive --keep-until-expiring --deploy-hook "systemctl reload nginx")
+      [[ -n "$EMAIL" ]] && old_args+=(--email "$EMAIL")
+      [[ "$STAGING" == 1 ]] && old_args+=(--staging)
+      certbot "${old_args[@]}" >/dev/null || die "Let's Encrypt failed for $PREVIOUS_DOMAIN (see /var/log/letsencrypt/letsencrypt.log)."
+    fi
+    render_site https.conf "$OLD_SITE_FILE" "$PREVIOUS_DOMAIN" "$PREVIOUS_DOMAIN"
+  fi
+  ok "$PREVIOUS_DOMAIN sends every page to $PUBLIC_URL (301) and keeps passkeys and the wallet move"
+elif [[ -n "$PREVIOUS_DOMAIN" ]]; then
+  ok "$PREVIOUS_DOMAIN is served by your own nginx site (--old-site own); the installer leaves it alone"
+fi
+# The previous domain was given up: remove its site if the installer wrote it (never a site of your own).
+if [[ -n "$OLD_PREVIOUS" && "$OLD_PREVIOUS" != "$PREVIOUS_DOMAIN" && "$OLD_PREVIOUS" != "$DOMAIN" ]]; then
+  f="/etc/nginx/sites-available/$SLUG-$OLD_PREVIOUS.conf"
+  if [[ -f "$f" ]] && head -1 "$f" | grep -q '^# XRPL TOOLS'; then
+    rm -f "/etc/nginx/sites-enabled/$SLUG-$OLD_PREVIOUS.conf" "$f"
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx
+    ok "$OLD_PREVIOUS is no longer served by this site"
+  fi
 fi
 fi
 
@@ -624,6 +725,7 @@ for d in "${old[@]}"; do rm -rf "$d"; done
 # --- setup code ------------------------------------------------------------------------------------
 step "Done"
 info "Site:     $PUBLIC_URL"
+[[ -n "$PREVIOUS_DOMAIN" ]] && info "Moved from: $PREVIOUS_URL (every page answers 301 to $PUBLIC_URL)"
 info "Version:  $VERSION"
 info "Manage:   $SLUG status | logs | update | backup | doctor | setup-code"
 # Inside an if condition a non-zero exit does not fire the ERR trap (exit 2 = setup closed).

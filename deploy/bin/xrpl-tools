@@ -31,7 +31,7 @@ FAILED=0
 need_root() { [[ $EUID -eq 0 ]] || die "Run with sudo: sudo $SLUG $*"; }
 [[ -f "$CONF_FILE" ]] || die "No XRPL TOOLS install found ($CONF_FILE missing). Run install.sh first."
 # shellcheck disable=SC1090
-source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE)=' "$CONF_FILE")
+source <(grep -E '^(DOMAIN|EMAIL|REPO|EXTRA_DOMAINS|TLS|HUB|PORT|PUBLIC_PORT|LOCAL|CURRENT_RELEASE|PREV_RELEASE|PREVIOUS_DOMAIN|OLD_SITE|CLOUDFLARE)=' "$CONF_FILE")
 PORT="${PORT:-5890}"; LOCAL="${LOCAL:-0}"
 # Address of the site; a personal install (install.sh --local) has no domain and no nginx.
 site_url() {
@@ -54,6 +54,12 @@ $SLUG — manage this XRPL TOOLS install ($DOMAIN)
                       The tag's commit must match the hub's signed release list.
          [--source DIR] Update from a local copy instead of git
          [--signed-only] Refuse a tag that is not in the signed release list
+  move NEW_DOMAIN     Move the site to a new address (same release). The old address answers every page
+       [--old-site app|own]  with a 301 to the new one and keeps passkeys and the wallet move. own: you serve
+       [--behind-cloudflare] the old domain yourself (e.g. a landing page); the installer leaves it alone.
+                      The new domain's DNS must point here; see help: Settings → Moving to a new address.
+  update ... [--domain D] [--previous-domain D|none] [--old-site app|own] [--behind-cloudflare|--no-cloudflare]
+                      Address options for the installer; saved, so later updates keep them.
   rollback            Switch back to the previous release
   hub-key             Public key of this registry hub (hub installs only)
   module list         Modules this hub publishes (hub installs only)
@@ -325,6 +331,15 @@ cmd_uninstall() {
       warn "nginx config test fails without our site (another config problem?): left it in place. Check: nginx -t"
     fi
   fi
+  # After a move: the previous domain's site, only if the installer wrote it (never a site of your own).
+  local old="/etc/nginx/sites-available/$SLUG-${PREVIOUS_DOMAIN:-}.conf"
+  if [[ -n "${PREVIOUS_DOMAIN:-}" && -f "$old" ]] && head -1 "$old" | grep -q '^# XRPL TOOLS'; then
+    rm -f "/etc/nginx/sites-enabled/$SLUG-$PREVIOUS_DOMAIN.conf" "$old"
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx
+    ok "nginx site of the previous domain $PREVIOUS_DOMAIN removed"
+  fi
+  rm -f "/etc/nginx/snippets/$SLUG-cloudflare-real-ip.conf"
+  [[ -d "/etc/nginx/$SLUG.d" ]] && ! compgen -G "/etc/nginx/$SLUG.d/*.conf" >/dev/null && rm -rf "/etc/nginx/$SLUG.d"
 
   if [[ "$keep" != 1 ]]; then
     if [[ "$TLS" != none && -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
@@ -376,11 +391,24 @@ release_commit() {
   (cd "$BASE/current" && as_app "$NODE" --dns-result-order=ipv4first scripts/release-check.js "$1")
 }
 
+# Move the site to a new address, on the release that runs now (the installer keeps everything else).
+cmd_move() {
+  need_root move
+  local new="${1:-}"; shift || true
+  [[ "$new" =~ ^[a-z0-9.-]+$ ]] || die "Usage: $SLUG move NEW_DOMAIN [--old-site app|own] [--behind-cloudflare]"
+  [[ "$new" != "$DOMAIN" ]] || die "$DOMAIN is already this site's address."
+  echo "Moving $DOMAIN → $new. $DOMAIN will send every page to $new (301) and keep passkeys and the wallet move."
+  cmd_update "$(basename "$(current)")" --domain "$new" "$@"
+}
+
 cmd_update() {
   need_root update
   local tag="" source="" tmp commit="" signed=0 actual rc
+  local site=() # address options for the installer (domain move); they make it run even on the same release
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --domain|--previous-domain|--old-site) [[ -n "${2:-}" ]] || die "$1 needs a value"; site+=("$1" "$2"); shift 2 ;;
+      --behind-cloudflare|--no-cloudflare) site+=("$1"); shift ;;
       --source) source="${2:-}"; shift 2 ;;
       --commit) commit="${2:-}"; shift 2; [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "--commit needs a full 40-character commit hash" ;;
       --signed-only) signed=1; shift ;;
@@ -394,7 +422,7 @@ cmd_update() {
       tag="$(git ls-remote --tags --refs "$REPO" 'v*' | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
       [[ -n "$tag" ]] || die "No release tags found in $REPO"
     fi
-    [[ "$BASE/releases/$tag" == "$(current)" ]] && { ok "Already on $tag."; return 0; }
+    [[ "$BASE/releases/$tag" == "$(current)" && ${#site[@]} -eq 0 ]] && { ok "Already on $tag."; return 0; }
     tmp="$(mktemp -d)"
     # shellcheck disable=SC2064  # expanded on purpose: tmp is local and gone when the trap runs
     trap "rm -rf '$tmp'" EXIT
@@ -420,14 +448,15 @@ cmd_update() {
     # It clones the tag again: --commit makes it check that clone too (releases since v0.3.0 know it).
     local pin=()
     grep -q -- '--commit)' "$tmp/src/install.sh" && pin=(--commit "$actual")
-    bash "$tmp/src/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" "${pin[@]}" --yes
+    [[ ${#site[@]} -eq 0 ]] || grep -q -- '--previous-domain)' "$tmp/src/install.sh" || die "The installer of $tag can't change the address. Use a newer release."
+    bash "$tmp/src/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" "${pin[@]}" "${site[@]}" --yes
   else
     [[ -f "$source/package.json" ]] || die "$source is not an XRPL TOOLS checkout"
     [[ -n "$tag" ]] || tag="$(sed -n 's/^ *"version": *"\([^"]*\)".*/v\1/p' "$source/package.json" | head -1)"
     [[ -n "$tag" ]] || die "No version in $source/package.json: pass the tag, e.g. update v1.2.3 --source $source"
     echo "Updating from $source as $tag"
     cmd_backup
-    bash "$source/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" --source "$source" --yes
+    bash "$source/install.sh" ${INSTANCE:+--instance "$INSTANCE"} --version "$tag" --source "$source" "${site[@]}" --yes
   fi
 }
 
@@ -486,6 +515,7 @@ main() {
     setup-code) cmd_setup_code ;;
     backup) cmd_backup ;;
     update) shift; cmd_update "$@" ;;
+    move) shift; cmd_move "$@" ;;
     rollback) cmd_rollback ;;
     hub-key) cmd_hub_key ;;
     module) shift; cmd_module "$@" ;;
