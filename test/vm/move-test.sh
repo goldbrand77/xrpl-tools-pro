@@ -12,7 +12,8 @@ OLD="old.test:$HTTPP"; NEW="new.test:$HTTPP"
 step() { printf '\n== %s\n' "$*"; }
 fail() { echo "FAILED: $*"; exit 1; }
 cleanup() { [[ "${KEEP_VM:-0}" == 1 ]] && { echo "KEEP_VM=1: VM $NAME left running"; return; }; "$VM" down "$NAME" >/dev/null 2>&1 || true; }
-trap cleanup EXIT
+OUT="$(mktemp)"
+trap 'cleanup; rm -f "$OUT"' EXIT
 # status, Location and body of one request to the VM's nginx for a host name
 code() { curl -s -o /dev/null -w "%{http_code}" -H "Host: $1" "http://127.0.0.1:$HTTPP$2"; }
 loc() { curl -s -o /dev/null -w "%{redirect_url}" -H "Host: $1" "http://127.0.0.1:$HTTPP$2"; }
@@ -42,6 +43,15 @@ vm bash -c 'echo "ADMIN_WALLETS=rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh" >> /etc/xrpl
 for _ in $(seq 1 30); do [[ "$(code "$OLD" /readyz)" == 200 ]] && break; sleep 2; done
 [[ "$(code "$OLD" /readyz)" == 200 ]] || fail "old.test not ready"
 [[ "$(code "$OLD" /tokens)" != 301 ]] || fail "old.test redirects before the move"
+
+step "a site of someone else on the new name stops the move before anything changes"
+vm bash -c 'printf "server {\n    listen 80;\n    server_name other.test new.test;\n    location / { return 200 \"other\"; }\n}\n" > /etc/nginx/sites-available/other.conf && ln -sf /etc/nginx/sites-available/other.conf /etc/nginx/sites-enabled/other.conf && nginx -t 2>/dev/null && systemctl reload nginx'
+if vm xrpl-tools move new.test --source /root/src > "$OUT" 2>&1; then fail "the move ran over another site of new.test"; fi
+grep -q "nginx already serves new.test in: /etc/nginx/sites-enabled/other.conf" "$OUT" || { cat "$OUT" | tail -5; fail "no clear clash message"; }
+vm grep -qx "PUBLIC_URL=http://$OLD" /etc/xrpl-tools/env || fail "the stopped move changed PUBLIC_URL"
+vm grep -qx "DOMAIN=old.test" /etc/xrpl-tools/install.conf || fail "the stopped move changed install.conf"
+[[ "$(code "$OLD" /tokens)" != 301 ]] || fail "old.test redirects after the stopped move"
+vm bash -c 'rm -f /etc/nginx/sites-enabled/other.conf /etc/nginx/sites-available/other.conf && systemctl reload nginx'
 
 step "move to new.test"
 vm xrpl-tools move new.test --source /root/src | tail -4
@@ -79,6 +89,13 @@ step "--previous-domain none ends the move; the operator's old site stays"
 vm xrpl-tools update --source /root/src --previous-domain none | tail -1
 vm bash -c '! grep -q "^PREVIOUS_PUBLIC_URL=" /etc/xrpl-tools/env && grep -qx "PREVIOUS_DOMAIN=" /etc/xrpl-tools/install.conf' || fail "the previous address is still set"
 vm test -f /etc/nginx/sites-available/xrpl-tools-old.test.conf || fail "the operator's old site was removed"
+
+step "--old-site app stops while the operator's file serves the old name"
+vm bash -c 'printf "server {\n    listen 80;\n    server_name old.test;\n    location / { return 200 \"landing\"; }\n}\n" > /etc/nginx/sites-available/landing.conf && ln -sf /etc/nginx/sites-available/landing.conf /etc/nginx/sites-enabled/landing.conf && rm -f /etc/nginx/sites-enabled/xrpl-tools-old.test.conf /etc/nginx/sites-available/xrpl-tools-old.test.conf && nginx -t 2>/dev/null && systemctl reload nginx'
+if vm xrpl-tools update --source /root/src --previous-domain old.test --old-site app > "$OUT" 2>&1; then fail "--old-site app ran over the operator's site"; fi
+grep -q "If that site is yours, run again with --old-site own" "$OUT" || { tail -5 "$OUT"; fail "no clear clash message for the old name"; }
+vm grep -qx "PREVIOUS_DOMAIN=" /etc/xrpl-tools/install.conf || fail "the stopped run changed install.conf"
+vm bash -c 'rm -f /etc/nginx/sites-enabled/landing.conf /etc/nginx/sites-available/landing.conf && systemctl reload nginx'
 
 step "a move with --old-site app writes the old site; ending the move removes it again"
 vm xrpl-tools update --source /root/src --previous-domain old.test --old-site app | tail -1

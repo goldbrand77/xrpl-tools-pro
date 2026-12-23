@@ -252,6 +252,27 @@ fi
 [[ -z "$SOURCE" || -f "$SOURCE/package.json" ]] || die "--source $SOURCE is not an XRPL TOOLS checkout"
 [[ -z "$COMMIT" || "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "--commit needs a full 40-character commit hash"
 [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.]+)?$ ]] || die "--version must look like v1.2.3"
+# Other nginx sites that already serve one of our names: checked before anything changes, so a clash leaves
+# the install as it was. -R: the files in sites-enabled are links (grep -r would skip them).
+nginx_serving() { # nginx_serving NAME EXCLUDED_FILE_NAMES... → the other files that serve NAME
+  local name="${1//./\\.}" f; shift
+  { grep -RlsE "server_name[^;]*[[:space:]]$name([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null || true; } \
+    | while read -r f; do
+        local skip=0 x; for x in "$@"; do [[ "$(basename "$f")" == "$x" ]] && skip=1; done
+        [[ "$skip" == 1 ]] || echo "$f"
+      done
+}
+if [[ "$LOCAL" != 1 ]]; then
+  ours=("$SLUG-$DOMAIN.conf"); [[ -n "$PREVIOUS_DOMAIN" && "$OLD_SITE" == "app" ]] && ours+=("$SLUG-$PREVIOUS_DOMAIN.conf")
+  for name in $DOMAIN $EXTRA_DOMAINS; do
+    clash="$(nginx_serving "$name" "${ours[@]}" | tr '\n' ' ')"
+    [[ -z "$clash" ]] || die "nginx already serves $name in: $clash. Not changing other sites."
+  done
+  if [[ -n "$PREVIOUS_DOMAIN" && "$OLD_SITE" == "app" ]]; then
+    clash="$(nginx_serving "$PREVIOUS_DOMAIN" "${ours[@]}" | tr '\n' ' ')"
+    [[ -z "$clash" ]] || die "nginx already serves $PREVIOUS_DOMAIN in: $clash. If that site is yours, run again with --old-site own."
+  fi
+fi
 
 mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 disk_mb=$(df -Pm / | awk 'NR==2 {print $4}')
@@ -568,11 +589,6 @@ SITE="/etc/nginx/sites-available/$SLUG-$DOMAIN.conf"
 ENABLED="/etc/nginx/sites-enabled/$SLUG-$DOMAIN.conf"
 # The site of the previous domain (after a move). With --old-site app the installer writes it, so it is ours.
 OLD_SITE_FILE=""; [[ -n "$PREVIOUS_DOMAIN" ]] && OLD_SITE_FILE="/etc/nginx/sites-available/$SLUG-$PREVIOUS_DOMAIN.conf"
-ours_too=""; [[ -n "$OLD_SITE_FILE" && "$OLD_SITE" == "app" ]] && ours_too="/$SLUG-$PREVIOUS_DOMAIN.conf"
-for name in $DOMAIN $EXTRA_DOMAINS; do
-  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$name([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -v "/$SLUG-$DOMAIN.conf" | { if [[ -n "$ours_too" ]]; then grep -vF "$ours_too"; else cat; fi; } || true)"
-  [[ -z "$clash" ]] || die "nginx already serves $name in: $clash. Not changing other sites."
-done
 # Behind Cloudflare: the visitor's address comes from Cloudflare's header, trusted only from Cloudflare's ranges.
 CF_SNIPPET="/etc/nginx/snippets/$SLUG-cloudflare-real-ip.conf"
 SITE_EXTRA_DIR="/etc/nginx/$SLUG.d"
@@ -642,8 +658,6 @@ fi
 # Previous domain (after a move): the app answers it (301 to the new address, passkeys, wallet move).
 if [[ -n "$PREVIOUS_DOMAIN" && "$OLD_SITE" == "app" ]]; then
   step "Keeping $PREVIOUS_DOMAIN (previous address) pointing to this site"
-  clash="$(grep -rlsE "server_name[^;]*[[:space:]]$PREVIOUS_DOMAIN([[:space:]]|;)" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | grep -vF "/$SLUG-$PREVIOUS_DOMAIN.conf" | grep -vF "/$SLUG-$DOMAIN.conf" || true)"
-  [[ -z "$clash" ]] || die "nginx already serves $PREVIOUS_DOMAIN in: $clash. If that site is yours, run again with --old-site own."
   if [[ "$TLS" == "none" ]]; then
     render_site http-only.conf "$OLD_SITE_FILE" "$PREVIOUS_DOMAIN" "$PREVIOUS_DOMAIN"
   else
