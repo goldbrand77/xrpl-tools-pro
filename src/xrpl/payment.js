@@ -4,7 +4,7 @@
 import { xrpToDrops, dropsToXrp, getBalanceChanges, isValidClassicAddress } from "xrpl";
 import { creditMemo, memoText } from "./memo.js";
 import { request, nodeStatus } from "./client.js";
-import { TF_FILL_OR_KILL, fromUnits, toUnits } from "./swap.js";
+import { TF_FILL_OR_KILL, fromUnits, ledgerAmount, toUnits } from "./swap.js";
 
 export const ABS_MAX_DROPS = 100_000_000_000n; // 100k XRP hard ceiling, admins can only lower it
 const LSF_REQUIRE_DEST_TAG = 0x00020000;
@@ -167,10 +167,11 @@ export function evaluateLedgerTx(result, expected) {
   if (!result) return { state: "pending" };
   const tx = result.tx_json || result;
   if (!result.validated) return { state: "pending" };
+  const amount = ledgerAmount(tx); // API v2 gives DeliverMax instead of Amount
   const same = tx.TransactionType === "Payment"
     && tx.Account === expected.Account
     && tx.Destination === expected.Destination
-    && typeof tx.Amount === "string" && tx.Amount === expected.Amount
+    && typeof amount === "string" && amount === expected.Amount
     && (tx.DestinationTag ?? null) === (expected.DestinationTag ?? null)
     && !(Number(tx.Flags || 0) & TF_PARTIAL_PAYMENT);
   if (!same) return { state: "mismatch", code: "TX_MISMATCH" };

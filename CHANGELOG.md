@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1 (2026-12-24)
+
+- Fixed: a sent payment that was fine on the ledger could show "The signed transaction is not the payment you approved". Nodes answering in API version 2 name the amount `DeliverMax` instead of `Amount`; the checks for payments and for the swap fee now read both.
+
 ## v0.7.0 (2026-12-20)
 
 - **Only for yourself** (`install.sh --local`): XRPL TOOLS on an Ubuntu 22.04 / 24.04 computer without a domain, at `http://localhost:5890`. Nothing is reachable from the network: no nginx, no certificate, firewall unchanged, the app listens on 127.0.0.1 only and answers only requests for `localhost`. The module hub works as on a server.
