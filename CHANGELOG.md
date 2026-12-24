@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.2 (2026-12-25)
+
+- A pool link (`/?pool=…&tab=swap`, used by the token and pool pages and the Telegram trade buttons) now opens the **main universe**: the camera flies to the pool, a blue ring marks it, and its card opens on the chosen tab. Everything works as on the home page (fee voters, your wallet's lines, dragging a planet with its connections). Closing the card removes the ring; the pool's own holder view is one click on the planet. A pool too small for the map's size filter still opens its own view.
+
 ## v0.8.1 (2026-12-24)
 
 - Fixed: the AMM universe could stop drawing its lines (LP holders, fee voters, your wallet) and planets could no longer be dragged, mostly when opened with a pool link (`/?pool=…`). Pools created on the ledger since the hub started were added with lines by address while the map was switching views, and the 3D graph stopped at an address it could not find. New pools, wallet lines and holder cluster lines now point at their planets directly.

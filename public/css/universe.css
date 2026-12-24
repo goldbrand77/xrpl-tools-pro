@@ -377,6 +377,9 @@ html:has(.uni) .foot-drop { bottom: 100%; top: auto; }
 .uni .myplanet .lbl { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; background: rgba(5, 7, 13, .78); border: 1px solid #f472b6; color: #fbcfe8; font-size: 12px; font-weight: 700; white-space: nowrap; }
 @keyframes my-pulse { 50% { transform: scale(1.12); opacity: .65; } }
 @media (prefers-reduced-motion: reduce) { .uni .myplanet .ring { animation: none; } }
+.uni .pickplanet { position: absolute; left: 0; top: 0; width: var(--s, 24px); height: var(--s, 24px); pointer-events: none; will-change: transform; }
+.uni .pickplanet .ring { position: absolute; inset: -22%; border-radius: 50%; border: 2px solid #7dd3fc; box-shadow: 0 0 16px rgba(56, 189, 248, .8), inset 0 0 10px rgba(56, 189, 248, .45); animation: my-pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .uni .pickplanet .ring { animation: none; } }
 .uni .tag.mine .ico { border-radius: 50%; box-shadow: 0 0 0 2px #fbbf24, 0 0 12px rgba(251, 191, 36, .65); }
 .uni .tag.mine .lbl { border-color: rgba(251, 191, 36, .75); color: #fde68a; }
 .uni .my-dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #f472b6; box-shadow: 0 0 0 2px #f9a8d4, 0 0 10px #f472b6; vertical-align: 1px; }

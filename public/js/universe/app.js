@@ -142,6 +142,7 @@ const featuredText = (p) => (p.ft === 2
 const featMark = (p) => (p.ft === 2 && p.fl > 1 ? "♛" : "★");
 const featChip = (p) => (p.ft === 2 ? (p.fl > 1 ? `♛ featured · level ${p.fl}` : "★ featured · paid") : "★ featured");
 let showLp = true, colorBy = "size", minLog = 0, maxLog = 1, fitted = false, seq = 0;
+let picked = null, pickFly = false; // a pool picked by a link (/?pool=…): ringed on the main universe while its card is open
 const norm = (xrp) => Math.max(0, Math.min(1, (Math.log10(Math.max(xrp, 1)) - minLog) / (maxLog - minLog || 1)));
 const healthColor = (s) => (s === undefined || s === null ? "#475569" : `hsl(${Math.round(1.2 * s)}, 75%, 52%)`);
 const poolColor = (p) => (colorBy === "health" ? healthColor(p.h) : colorBy === "score" ? healthColor(p.sc) : colorBy === "risk" ? (p.rt && KIND[p.rt] ? KIND[p.rt].color : p.rk === undefined ? "#475569" : RISK[p.rk].color) : p.iou ? `hsl(${300 - 40 * norm(p.xrp)}, 70%, 62%)` : `hsl(${190 - 150 * norm(p.xrp)}, 85%, ${55 + 10 * norm(p.xrp)}%)`);
@@ -219,7 +220,10 @@ const graph = new ForceGraph3D($("graph"), { controlType: "orbit" })
   .onNodeDragEnd(dragEnd)
   .onNodeRightClick(unpin)
   .onBackgroundClick(() => { if (view?.mode === "universe") $("card").hidden = true; })
-  .onEngineStop(() => { if (!fitted) { fitted = true; graph.zoomToFit(1200, 40); } });
+  .onEngineStop(() => {
+    if (pickFly && picked && view?.mode === "universe") { pickFly = false; flyTo(universe.nodeOf.get(picked), 1200); } // once more, now the layout has settled
+    else if (!fitted) { fitted = true; graph.zoomToFit(1200, 40); }
+  });
 graph.d3Force("charge").strength(-22);
 graph.d3Force("center", null); // the fixed sun / centre node anchor the picture; a centring force would push free nodes away
 graph.cameraPosition({ x: 0, y: 0, z: 900 });
@@ -566,6 +570,14 @@ const sinceText = (t) => (Date.now() - t > 23 * 3600_000 ? "24 h" : `since ${new
 /** Open a pool on a tab of its trading panel (Liquidity for votes and the auction slot). */
 let wantTab = null;
 function openPoolTab(id, tab) { wantTab = tab; go({ type: "pool", id }); }
+/** A pool picked by a link, on the main universe: ringed, the camera flies to it (and again once the layout settles), its card opens with the tab. */
+function pickPool(p, tab) {
+  picked = p.id; wantTab = tab;
+  fitted = true; // no zoom to the whole universe over it
+  pickFly = true;
+  flyTo(universe.nodeOf.get(p.id), 1400);
+  showPoolCard(p);
+}
 
 /**
  * Chances for the user: gaps between pool and order book in their pools (after the fee), their fee votes and the
@@ -1326,6 +1338,8 @@ const sunEl = h("div", { class: "sun" }, h("div", { class: "corona" }), h("div",
 tagLayer.append(sunEl);
 const myEl = h("div", { class: "myplanet", style: "display:none" }, h("span", { class: "ring" }), h("span", { class: "lbl" }, "My XRPL"));
 tagLayer.append(myEl);
+const pickEl = h("div", { class: "pickplanet", style: "display:none" }, h("span", { class: "ring" }));
+tagLayer.append(pickEl);
 function tagEl(p) {
   let el = tagFor.get(p);
   if (el) return el;
@@ -1408,6 +1422,16 @@ function drawTags() {
     myEl.style.setProperty("--s", `${size}px`);
     myEl.style.transform = `translate(${(mp.s.x - size / 2).toFixed(1)}px, ${(mp.s.y - size / 2).toFixed(1)}px)`;
   } else myEl.style.display = "none";
+
+  // the pool a link picked: a ring on the main universe while its card is open
+  const pn = !focus && picked && universe?.nodeOf.get(picked);
+  const pp = pn && screenOf(pn, cam, fwd, rx, ry, rz);
+  if (pp && onScreen(pp.s)) {
+    const size = Math.max(18, 2 * pp.rs + 6);
+    pickEl.style.display = "";
+    pickEl.style.setProperty("--s", `${size}px`);
+    pickEl.style.transform = `translate(${(pp.s.x - size / 2).toFixed(1)}px, ${(pp.s.y - size / 2).toFixed(1)}px)`;
+  } else pickEl.style.display = "none";
 
   const cand = [];
   for (const p of view.pools) {
@@ -1598,7 +1622,7 @@ function openPanel(which) {
 $("m-mem").addEventListener("click", () => openPanel(mobile.matches && $("memory").classList.contains("m-open") ? null : "mem"));
 $("m-card").addEventListener("click", () => openPanel(mobile.matches && !$("card").hidden ? null : "card"));
 // whenever the card opens (a planet was tapped), the ledger brain makes room
-new MutationObserver(() => { if (mobile.matches && !$("card").hidden) $("memory").classList.remove("m-open"); syncToggles(); })
+new MutationObserver(() => { if ($("card").hidden) picked = null; if (mobile.matches && !$("card").hidden) $("memory").classList.remove("m-open"); syncToggles(); })
   .observe($("card"), { attributes: true, attributeFilter: ["hidden"] });
 // the ledger brain starts open on desktop, closed on phones
 const panelDefaults = () => { $("memory").classList.toggle("m-open", !mobile.matches); syncToggles(); };
@@ -1612,8 +1636,10 @@ await loadUniverse(Number($("min-xrp").value)).catch(showError);
   const q = new URLSearchParams(location.search), id = q.get("pool");
   if (id && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(id)) {
     const tab = ["swap", "order", "liquidity"].includes(q.get("tab")) ? q.get("tab") : null;
-    if (tab) wantTab = tab;
-    go({ type: "pool", id });
+    // On the main universe: the pool ringed, the camera on it, its card open with the tab. Only a pool below the size
+    // filter (not a planet here) opens its own pool view.
+    if (universe?.nodeOf.has(id)) pickPool(poolOf(id), tab);
+    else { if (tab) wantTab = tab; go({ type: "pool", id }); }
   }
 }
 loadMine();
