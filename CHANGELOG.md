@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.8.0 (2026-12-22)
+## v0.8.0 (2026-12-24)
 
 - **AMM universe on the home page**: every AMM pool of the XRP Ledger as a planet in a 3D map, sized by its liquidity, with live trades as sparks. Search by token, code or address; filters for size, fee voters and money flow; with "reduce motion" the map moves without animation. Data comes from the module hub and our own XRPL nodes.
 - **Pool card**: liquidity, holders, trading fee, the largest LP holders, wallet clusters among them, analytics from the hub (health, depth, slippage, 24 h change) and a **risk shield** from the issuer's settings on the ledger and the LP structure (low, medium, high; stablecoins, bridged assets and gateway currencies marked separately; lookalike token codes flagged). Facts, not financial advice. Click the issuer or pool address to open it in the universe; the icon behind it copies the full address.
