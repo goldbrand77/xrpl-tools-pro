@@ -13,7 +13,7 @@
 set -Eeuo pipefail
 
 XT_INSTALLER_VERSION="0.8.0"
-DEFAULT_VERSION="v0.8.0"
+DEFAULT_VERSION="v0.8.1"
 DEFAULT_REPO="https://github.com/goldbrand77/xrpl-tools-pro.git"
 NODE_VERSION="24.24.0"
 NODE_SHA256_X64="e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"

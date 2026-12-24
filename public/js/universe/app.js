@@ -443,7 +443,7 @@ async function loadClusters(p, my) {
   // links in the picture: between holders that are both shown
   const data = graph.graphData(), byId = new Map(data.nodes.map((n) => [n.id, n]));
   c.clusters.forEach((cl, i) => { cl.n = i + 1; for (const a of cl.accounts) { const n = byId.get(`a:${a}`); if (n) n.cluster = cl; } });
-  const extra = c.links.filter((l) => byId.has(`a:${l.a}`) && byId.has(`a:${l.b}`)).map((l) => ({ source: `a:${l.a}`, target: `a:${l.b}`, kind: "cluster", why: l.why }));
+  const extra = c.links.filter((l) => byId.has(`a:${l.a}`) && byId.has(`a:${l.b}`)).map((l) => ({ source: byId.get(`a:${l.a}`), target: byId.get(`a:${l.b}`), kind: "cluster", why: l.why }));
   if (extra.length) graph.graphData({ nodes: data.nodes, links: [...data.links, ...extra] });
   if (box?.isConnected) box.replaceWith(clusterSection(c));
   for (const cl of c.clusters) for (const a of cl.accounts) {
@@ -530,7 +530,8 @@ function placeMine() {
   universe.mine = universe.mineNode = node;
   if (!mine) return;
   const linked = new Set();
-  const link = (id, kind, share) => { if (!universe.nodeOf.has(id) || linked.has(id)) return; linked.add(id); universe.links.push({ source: node.id, target: id, kind, share, mine: true }); };
+  // node objects, not ids: a line added after the graph read its data must never need a lookup (see addNewPool)
+  const link = (id, kind, share) => { if (!universe.nodeOf.has(id) || linked.has(id)) return; linked.add(id); universe.links.push({ source: node, target: universe.nodeOf.get(id), kind, share, mine: true }); };
   for (const x of mine.a.positions) link(x.p, "lp", Math.max(x.share, 0.002));
   for (const x of mine.a.holdings) if (x.p) link(x.p, "own");
   for (const x of mine.a.issued) if (x.p) link(x.p, "issue");
@@ -1200,7 +1201,9 @@ function addNewPool(r, live) {
   if (!universe || universe.nodeOf.has(p.id)) return;
   const u = Math.random() * 2 * Math.PI, v = Math.acos(2 * Math.random() - 1), R = 560;
   const node = { id: p.id, kind: "pool", pool: p, x: R * Math.sin(v) * Math.cos(u), y: R * Math.sin(v) * Math.sin(u), z: R * Math.cos(v) };
-  const link = { source: "XRP", target: p.id, kind: "liq", pool: p };
+  // Node objects, not ids: the graph may still hold these arrays when the view changes (the ?pool= link opens a pool
+  // right after the universe), and a line by id that it never resolved throws "node not found" and stops the layout.
+  const link = { source: universe.sun, target: node, kind: "liq", pool: p };
   universe.nodes.push(node); universe.links.push(link); universe.nodeOf.set(p.id, node); universe.linkOf.set(p.id, link); universe.pools.push(p);
   if (view?.mode === "universe") { graph.graphData({ nodes: universe.nodes, links: universe.links }); view.pools = universe.pools; }
   if (live) setTimeout(() => addPulse({ p: p.id, x: 1 }), 600);

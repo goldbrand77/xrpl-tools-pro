@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.1 (2026-12-24)
+
+- Fixed: the AMM universe could stop drawing its lines (LP holders, fee voters, your wallet) and planets could no longer be dragged, mostly when opened with a pool link (`/?pool=…`). Pools created on the ledger since the hub started were added with lines by address while the map was switching views, and the 3D graph stopped at an address it could not find. New pools, wallet lines and holder cluster lines now point at their planets directly.
+
 ## v0.8.0 (2026-12-24)
 
 - **AMM universe on the home page**: every AMM pool of the XRP Ledger as a planet in a 3D map, sized by its liquidity, with live trades as sparks. Search by token, code or address; filters for size, fee voters and money flow; with "reduce motion" the map moves without animation. Data comes from the module hub and our own XRPL nodes.
