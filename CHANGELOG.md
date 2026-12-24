@@ -21,6 +21,10 @@
 - Installer: the check for other nginx sites that already serve the install's names now finds them (it skipped the links in `sites-enabled`) and runs before anything changes, so a clash leaves the install as it was.
 - For operators: new table `swap_log` columns for pools (migration 015); new settings `amm.hub_url` (empty: the module hub), `seo.public_pages`, `seo.min_xrp` and `seo.news_url`; new env values `PREVIOUS_PUBLIC_URL`, `AMM_HUB_KEY` (higher hub limits for an approved app) and `STATS_TO_HUB` (page view counts for the hub's statistics, off by default; no cookie, no IP address is sent). Third-party: 3d-force-graph 1.81.4 (MIT), vendored in `public/vendor/`; compression 1.8.2 (MIT).
 
+## v0.7.1 (2026-12-24)
+
+- Fixed: a sent payment that was fine on the ledger could show "The signed transaction is not the payment you approved". Nodes answering in API version 2 name the amount `DeliverMax` instead of `Amount`; the checks for payments and for the swap fee now read both. (Hotfix for production on top of v0.7.0; the same fix is in v0.8.0.)
+
 ## v0.7.0 (2026-12-20)
 
 - **Only for yourself** (`install.sh --local`): XRPL TOOLS on an Ubuntu 22.04 / 24.04 computer without a domain, at `http://localhost:5890`. Nothing is reachable from the network: no nginx, no certificate, firewall unchanged, the app listens on 127.0.0.1 only and answers only requests for `localhost`. The module hub works as on a server.
