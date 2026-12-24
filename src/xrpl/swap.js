@@ -194,6 +194,17 @@ const SWAP_KEYS = new Set(["TransactionType", "Account", "TakerGets", "TakerPays
 const FEE_KEYS = new Set(["TransactionType", "Account", "Destination", "DestinationTag", "Amount", "Flags", "Memos",
   "Fee", "Sequence", "LastLedgerSequence", "SigningPubKey", "TxnSignature", "NetworkID", "hash"]);
 
+/**
+ * The amount of a Payment read from the ledger. In API version 2 the node gives it as DeliverMax and leaves Amount out;
+ * version 1 gives both. Both present but different: null (never counts as a match).
+ */
+export function ledgerAmount(tx) {
+  if (!tx) return null;
+  const a = tx.Amount, d = tx.DeliverMax;
+  if (a !== undefined && d !== undefined) return JSON.stringify(a) === JSON.stringify(d) ? a : null;
+  return a ?? d ?? null;
+}
+
 const sameAmount = (a, b) => {
   if (typeof a === "string" || typeof b === "string") return typeof a === "string" && typeof b === "string" && BigInt(a) === BigInt(b);
   return !!a && !!b && a.currency === b.currency && a.issuer === b.issuer && toUnits(a.value) === toUnits(b.value) && toUnits(a.value) !== null;
@@ -264,8 +275,8 @@ const sameTrust = (tx, expected) => !!tx && !!expected && tx.TransactionType ===
   && sameAmount(tx.LimitAmount, expected.LimitAmount) && plainFlags(withoutInnerFlag(tx).Flags) === plainFlags(withoutInnerFlag(expected).Flags);
 const trustInScope = (tx, expected) => !!tx && Object.keys(tx).every((k) => TRUST_KEYS.has(k)) && sameTrust(tx, expected) && fixedOk(tx, expected);
 
-const sameFee = (tx, expected) => tx.Account === expected.Account && tx.Destination === expected.Destination && typeof tx.Amount === "string"
-  && sameAmount(tx.Amount, expected.Amount) && Number(tx.DestinationTag ?? -1) === Number(expected.DestinationTag ?? -1)
+const sameFee = (tx, expected) => tx.Account === expected.Account && tx.Destination === expected.Destination && typeof ledgerAmount(tx) === "string"
+  && sameAmount(ledgerAmount(tx), expected.Amount) && Number(tx.DestinationTag ?? -1) === Number(expected.DestinationTag ?? -1)
   && plainFlags(withoutInnerFlag(tx).Flags) === 0;
 
 const bothOrNone = (a, b, same) => (a ? !!b && same(a, b) : !b);

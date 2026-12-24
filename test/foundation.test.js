@@ -112,6 +112,9 @@ describe("http security", () => {
     assert.ok([200, 503].includes(r.status));
     assert.equal(r.body.checks.mysql.ok, true);
     assert.equal(r.body.checks.redis.ok, true);
+    // the node's address is never in the public answer
+    assert.equal(r.body.checks.xrpl.url, undefined);
+    assert.doesNotMatch(JSON.stringify(r.body.checks.xrpl), /wss?:\/\//);
   });
 
   test("CSRF: state-changing request without token is refused", async () => {

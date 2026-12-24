@@ -153,6 +153,10 @@ describe("transactions", () => {
     assert.ok(!sw.batchInScope({ ...prepared, RawTransactions: [prepared.RawTransactions[1], prepared.RawTransactions[0]] }, prepared), "fee first");
     assert.ok(!sw.batchInScope({ ...prepared, Memos: [] }, prepared), "extra field outside");
     assert.ok(sw.sameBatch(inner(0, { Sequence: 9 }), prepared), "on the ledger only the content counts");
+    const v2fee = (amount) => { const t = inner(1, { DeliverMax: amount }); delete t.RawTransactions[1].RawTransaction.Amount; return t; };
+    assert.ok(sw.sameBatch(v2fee(prepared.RawTransactions[1].RawTransaction.Amount), prepared), "API v2: fee as DeliverMax");
+    assert.ok(!sw.sameBatch(v2fee("250001"), prepared), "API v2: more fee");
+    assert.equal(sw.ledgerAmount({ Amount: "5", DeliverMax: "6" }), null, "both but different");
     const ids = sw.innerHashes(prepared);
     assert.match(ids.swap, /^[0-9A-F]{64}$/);
     assert.notEqual(ids.swap, ids.fee);

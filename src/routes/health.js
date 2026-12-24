@@ -32,9 +32,10 @@ export function healthRouter() {
         return {};
       }),
       check(async () => {
-        const s = await nodeStatus();
-        if (!s.connected) throw new Error(s.last_error || "not connected");
-        return { mode: s.mode, url: s.url, server_state: s.server_state, validated_ledger: s.validated_ledger };
+        // Public answer: no node address and no error text with one (Admin → Overview has the details).
+        const s = await nodeStatus().catch(() => ({ connected: false }));
+        if (!s.connected) throw new Error("XRPL node not reachable (details in Admin → Overview)");
+        return { mode: s.mode, server_state: s.server_state, validated_ledger: s.validated_ledger };
       })
     ]);
     const ok = mysql.ok && redis.ok && xrpl.ok;

@@ -123,6 +123,15 @@ describe("ledger verification", () => {
     assert.deepEqual(evaluateLedgerTx(ledgerTx({}, { TransactionResult: "tecNO_DST_INSUF_XRP" }), expected), { state: "failed", code: "tecNO_DST_INSUF_XRP", ledger_index: 480 });
   });
 
+  test("API version 2 (DeliverMax instead of Amount) is read the same way", () => {
+    const v2 = (over = {}) => { const t = ledgerTx(over); delete t.tx_json.Amount; return t; };
+    assert.equal(evaluateLedgerTx(v2({ DeliverMax: "2000000" }), expected).state, "success");
+    assert.equal(evaluateLedgerTx(v2({ DeliverMax: "1999999" }), expected).state, "mismatch");
+    assert.equal(evaluateLedgerTx(v2(), expected).state, "mismatch", "no amount at all");
+    assert.equal(evaluateLedgerTx(ledgerTx({ DeliverMax: "2000000" }), expected).state, "success", "API v1 gives both");
+    assert.equal(evaluateLedgerTx(ledgerTx({ DeliverMax: "1" }), expected).state, "mismatch", "both but different");
+  });
+
   test("api v1 shape (tx fields at top level) is understood", () => {
     const { tx_json, ...rest } = ledgerTx();
     assert.equal(evaluateLedgerTx({ ...rest, ...tx_json }, expected).state, "success");
