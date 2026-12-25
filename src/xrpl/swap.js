@@ -169,8 +169,12 @@ export function tokenValue(units) {
 }
 const amountOf = (isXrp, units, token) => (isXrp ? BigInt(units).toString() : { currency: token.currency, issuer: token.issuer, value: tokenValue(units) });
 
-/** The swap: sell exactly `inUnits`, get at least `minOut`. */
-export function swapTx({ account, direction, inUnits, minOut, token, pair = null }) {
+/**
+ * The swap: sell exactly `inUnits`, get at least `minOut`. route: { paths, out_units } of a route swap (token -> token
+ * through the paths the ledger found): then a Payment to the user's own account (routeTx) instead of an offer.
+ */
+export function swapTx({ account, direction, inUnits, minOut, token, pair = null, route = null }) {
+  if (route) return routeTx({ account, pair, inUnits, outUnits: route.out_units, minOut, paths: route.paths });
   const s = sidesOf({ direction, token, pair });
   return {
     TransactionType: "OfferCreate",
@@ -217,12 +221,14 @@ export { plainFlags, feeOk, fixedOk };
 
 /** The essentials of the approved swap: account, both amounts, flags. Used to read the ledger, like Send does. */
 export function sameSwap(tx, expected) {
+  if (expected?.TransactionType === "Payment") return sameRoute(tx, expected);
   return !!tx && !!expected && tx.TransactionType === "OfferCreate" && !tx.OfferSequence && tx.Account === expected.Account
     && sameAmount(tx.TakerGets, expected.TakerGets) && sameAmount(tx.TakerPays, expected.TakerPays) && plainFlags(tx.Flags) === plainFlags(expected.Flags);
 }
 
 /** Before signing: a prepared or signed transaction is exactly the approved swap, with no other field. */
 export function swapInScope(tx, expected) {
+  if (expected?.TransactionType === "Payment") return routeInScope(tx, expected);
   if (!tx || !expected || !Object.keys(tx).every((k) => SWAP_KEYS.has(k))) return false;
   return sameSwap(tx, expected) && feeOk(tx) && fixedOk(tx, expected);
 }
@@ -265,7 +271,9 @@ export function batchParts(tx) {
   const trust = list[0]?.TransactionType === "TrustSet" ? list.shift() : null;
   const swap = list.shift();
   const fee = list[0]?.TransactionType === "Payment" ? list.shift() : null;
-  if (list.length || swap?.TransactionType !== "OfferCreate" || (!trust && !fee)) return null;
+  // The swap: an offer, or a route swap (a Payment to the account itself; the fee payment goes to another account).
+  const swapOk = swap?.TransactionType === "OfferCreate" || (swap?.TransactionType === "Payment" && swap.Destination === tx.Account);
+  if (list.length || !swapOk || (fee && fee.Destination === tx.Account) || (!trust && !fee)) return null;
   return { trust, swap, fee };
 }
 
@@ -332,8 +340,8 @@ export function swapChanges(meta, { account, direction, token, pair = null, netw
 export function quoteFromSimulation(result, { account, direction, token, pair = null }) {
   const code = String(result?.engine_result || result?.meta?.TransactionResult || "");
   const named = pair ? pair.get : token; // the token named in the messages below: the one the swap buys
-  if (code === "tecKILLED") return { code: "NO_LIQUIDITY", error: "Not enough on the market for this amount right now." };
-  if (code === "tecUNFUNDED_OFFER") return { code: "INSUFFICIENT_FUNDS", error: "Your account doesn't hold enough for this swap." };
+  if (KILLED_CODES.has(code)) return { code: "NO_LIQUIDITY", error: "Not enough on the market for this amount right now." };
+  if (code === "tecUNFUNDED_OFFER" || code === "tecUNFUNDED_PAYMENT") return { code: "INSUFFICIENT_FUNDS", error: "Your account doesn't hold enough for this swap." };
   if (code === "tecINSUF_RESERVE_OFFER" || code === "tecINSUF_RESERVE_LINE") return { code: "RESERVE", error: `Not enough XRP for the reserve of a new ${tokenName(named)} trust line.` };
   if (code === "tecFROZEN") return { code: "FROZEN", error: pair ? "One of the two tokens is frozen by its issuer." : `Your ${tokenName(named)} is frozen by its issuer.` };
   if (code === "tecNO_LINE" || code === "tecNO_AUTH" || code === "tecNO_LINE_INSUF_RESERVE") return { code: "TRUST_LINE", error: `The issuer of ${tokenName(named)} must approve your trust line first, or the reserve for it is missing.` };
@@ -344,6 +352,12 @@ export function quoteFromSimulation(result, { account, direction, token, pair = 
   return { expected_out_units: ch.out_units, spent_units: ch.in_units };
 }
 
+/**
+ * Results that mean "the price moved, nothing was swapped": a fill-or-kill offer that could not be filled, or a route
+ * swap that would deliver less than its least amount (tecPATH_PARTIAL) or found no route any more (tecPATH_DRY).
+ */
+export const KILLED_CODES = new Set(["tecKILLED", "tecPATH_PARTIAL", "tecPATH_DRY"]);
+
 /** A validated swap: success (with what really moved), killed (price moved), failed, mismatch or pending. */
 export function evaluateSwap(result, expected, { direction, token, pair = null }) {
   if (!result?.validated) return { state: "pending" };
@@ -351,7 +365,7 @@ export function evaluateSwap(result, expected, { direction, token, pair = null }
   if (!sameSwap(tx, expected)) return { state: "mismatch", code: "TX_MISMATCH" };
   const code = String(result.meta?.TransactionResult || "");
   const ledger_index = result.ledger_index ?? null;
-  if (code === "tecKILLED") return { state: "killed", code, ledger_index };
+  if (KILLED_CODES.has(code)) return { state: "killed", code, ledger_index };
   if (code !== "tesSUCCESS") return { state: "failed", code, ledger_index };
   const ch = swapChanges(result.meta, { account: expected.Account, direction, token, pair, networkFeeDrops: BigInt(tx.Fee || 0) });
   return { state: "success", ledger_index, in_units: ch.in_units, out_units: ch.out_units };
@@ -477,26 +491,7 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
   if (sim.error) return sim;
   const expected = sim.expected_out_units;
   const min = minOutUnits(expected, limitBps);
-  if (isPair(direction)) {
-    // Token -> token: the platform fee is paid in XRP, from the XRP value of what the user gives.
-    const giveXrpDrops = BigInt(Math.floor(Number(amountUnits) * (Number(giveXrpPerToken) || 0)));
-    const feeDrops = platformFeeDrops({ direction, amountUnits, feeBps: fee.bps, giveXrpDrops });
-    return {
-      direction,
-      amount_units: BigInt(amountUnits),
-      in_units: inUnits,
-      expected_out_units: expected,
-      min_out_units: min,
-      net_expected_units: expected,
-      net_min_units: min,
-      give_xrp_drops: giveXrpDrops,
-      fee_bps: fee.bps,
-      fee_drops: feeDrops,
-      limit_bps: limitBps,
-      impact_bps: priceImpactBps({ direction, inUnits: Number(inUnits), outUnits: Number(expected), marketPrice }),
-      price: Number(expected) / Number(inUnits) // tokens got per token given
-    };
-  }
+  if (isPair(direction)) return { ...pairQuote({ amountUnits, expected, limitBps, fee, marketPrice, giveXrpPerToken }), traded: tradedOf(res?.result?.meta ?? res?.meta) };
   const feeDrops = isXrpIn(direction) ? platformFeeDrops({ direction, amountUnits, feeBps: fee.bps }) : platformFeeDrops({ direction, amountUnits, expectedOutUnits: expected, feeBps: fee.bps });
   const xrpIn = isXrpIn(direction);
   return {
@@ -516,6 +511,210 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
   };
 }
 
+/**
+ * Token -> token quote from what the swap gets (`expected`): the platform fee is paid in XRP, from the XRP value of what
+ * the user gives. Shared by the pool swap, the offer through the ledger's XRP bridge and the route swap.
+ */
+export function pairQuote({ amountUnits, expected, limitBps, fee = { bps: 0 }, marketPrice = null, giveXrpPerToken = null }) {
+  const direction = PAIR_DIRECTION;
+  const inUnits = BigInt(amountUnits);
+  const min = minOutUnits(expected, limitBps);
+  const giveXrpDrops = BigInt(Math.floor(Number(amountUnits) * (Number(giveXrpPerToken) || 0)));
+  const feeDrops = platformFeeDrops({ direction, amountUnits, feeBps: fee.bps, giveXrpDrops });
+  return {
+    direction,
+    amount_units: inUnits,
+    in_units: inUnits,
+    expected_out_units: expected,
+    min_out_units: min,
+    net_expected_units: expected,
+    net_min_units: min,
+    give_xrp_drops: giveXrpDrops,
+    fee_bps: fee.bps,
+    fee_drops: feeDrops,
+    limit_bps: limitBps,
+    impact_bps: priceImpactBps({ direction, inUnits: Number(inUnits), outUnits: Number(expected), marketPrice }),
+    price: Number(expected) / Number(inUnits) // tokens got per token given
+  };
+}
+
+// ---------- route swaps (Sprint 13) ----------
+// Any token for any other token, also without a pool that holds both: a Payment to the user's own account with the
+// paths the node's path finding found (through XRP, other currencies, AMM pools and order books). The user pays at most
+// SendMax (the amount typed), gets at least DeliverMin (tfPartialPayment: never less, the ledger refuses with
+// tecPATH_PARTIAL). Paths come only from our own quote, never from the page.
+
+export const TF_PARTIAL_PAYMENT = 0x00020000;
+const MAX_PATHS = 6; // rippled takes at most 6 paths ...
+const MAX_PATH_STEPS = 8; // ... of at most 8 steps each
+const CURRENCY_RE = /^(?:[A-Za-z0-9?!@#$%^&*<>(){}[\]|]{3}|[0-9A-F]{40})$/;
+
+/** A token from the page: { currency, issuer } with a valid code (not XRP) and issuer, or null. */
+export function parseToken(t) {
+  const currency = String(t?.currency || "");
+  const issuer = String(t?.issuer || "");
+  if (!CURRENCY_RE.test(currency) || currency.toUpperCase() === "XRP" || /^0{40}$/.test(currency)) return null;
+  if (!isValidClassicAddress(issuer)) return null;
+  return { currency: /^[0-9a-f]{40}$/i.test(currency) ? currency.toUpperCase() : currency, issuer };
+}
+
+/** Paths as the ledger takes them: only account, currency and issuer per step, limited in size. null when not valid. */
+export function cleanPaths(paths) {
+  if (!Array.isArray(paths) || paths.length > MAX_PATHS) return null;
+  const out = [];
+  for (const path of paths) {
+    if (!Array.isArray(path) || !path.length || path.length > MAX_PATH_STEPS) return null;
+    const steps = [];
+    for (const st of path) {
+      const step = {};
+      if (st?.account !== undefined) { if (!isValidClassicAddress(String(st.account))) return null; step.account = String(st.account); }
+      if (st?.currency !== undefined) { const c = String(st.currency); if (c !== "XRP" && !CURRENCY_RE.test(c)) return null; step.currency = c; }
+      if (st?.issuer !== undefined) { if (!isValidClassicAddress(String(st.issuer))) return null; step.issuer = String(st.issuer); }
+      if (!Object.keys(step).length) return null;
+      steps.push(step);
+    }
+    out.push(steps);
+  }
+  return out;
+}
+
+/** The route swap: a Payment to the account itself, at most `inUnits` of the given token, at least `minOut` of the other. */
+export function routeTx({ account, pair, inUnits, outUnits, minOut, paths }) {
+  const tx = {
+    TransactionType: "Payment",
+    Account: account,
+    Destination: account,
+    Amount: amountOf(false, outUnits, pair.get),
+    SendMax: amountOf(false, inUnits, pair.give),
+    DeliverMin: amountOf(false, minOut, pair.get),
+    Flags: TF_PARTIAL_PAYMENT,
+    Memos: [creditMemo("Swapped")]
+  };
+  if (paths?.length) tx.Paths = paths;
+  return tx;
+}
+
+const ROUTE_KEYS = new Set(["TransactionType", "Account", "Destination", "Amount", "DeliverMax", "SendMax", "DeliverMin", "Paths", "Flags", "Memos",
+  "Fee", "Sequence", "LastLedgerSequence", "SigningPubKey", "TxnSignature", "NetworkID", "hash"]);
+const samePaths = (a, b) => JSON.stringify(cleanPaths(a ?? []) ?? "x") === JSON.stringify(cleanPaths(b ?? []) ?? "y");
+
+/** Reading the ledger: the approved route swap (to itself, same amounts, same paths, same flags). */
+function sameRoute(tx, expected) {
+  return !!tx && !!expected && tx.TransactionType === "Payment" && tx.Account === expected.Account && tx.Destination === expected.Account
+    && tx.DestinationTag === undefined && sameAmount(ledgerAmount(tx), expected.Amount) && sameAmount(tx.SendMax, expected.SendMax)
+    && sameAmount(tx.DeliverMin, expected.DeliverMin) && samePaths(tx.Paths, expected.Paths)
+    && (plainFlags(tx.Flags) & ~TF_INNER_BATCH) === (plainFlags(expected.Flags) & ~TF_INNER_BATCH);
+}
+
+/** Before signing: exactly the approved route swap, no other field, and no step in the paths beyond what we found. */
+function routeInScope(tx, expected) {
+  if (!tx || !expected || !Object.keys(tx).every((k) => ROUTE_KEYS.has(k))) return false;
+  if (tx.Paths !== undefined && JSON.stringify(cleanPaths(tx.Paths)) !== JSON.stringify(tx.Paths)) return false;
+  return sameRoute(tx, expected) && feeOk(tx) && fixedOk(tx, expected);
+}
+
+const codeOf = (c) => tokenName({ currency: c });
+/** What a path passes through, by name: ["FUZZY", "XRP", "RLUSD"]. The first path the ledger found. */
+export function hopsOf(paths, pair) {
+  const mid = [];
+  for (const st of paths?.[0] || []) {
+    if (st.currency === undefined) continue;
+    const name = st.currency === "XRP" ? "XRP" : codeOf(st.currency);
+    if (mid[mid.length - 1] !== name) mid.push(name);
+  }
+  const [g, t] = [tokenName(pair.give), tokenName(pair.get)];
+  return [g, ...mid.filter((n, i) => !(i === 0 && n === g) && !(i === mid.length - 1 && n === t)), t];
+}
+
+/**
+ * Where a (simulated) swap traded, read from the ledger entries it changed: venues "AMM" and/or "order book" (an AMM
+ * pool trades through its own account, which carries an AMMID), and xrp: whether XRP moved on the way (an XRP pool's
+ * balance or an offer for XRP), i.e. the ledger bridged through XRP.
+ */
+export function tradedOf(meta) {
+  const v = new Set();
+  let xrp = false;
+  for (const n of meta?.AffectedNodes || []) {
+    const e = n.ModifiedNode || n.DeletedNode;
+    if (!e) continue;
+    const f = e.FinalFields || {};
+    if (e.LedgerEntryType === "AMM" || (e.LedgerEntryType === "AccountRoot" && f.AMMID)) {
+      v.add("AMM");
+      if (e.LedgerEntryType === "AccountRoot" && e.PreviousFields?.Balance !== undefined) xrp = true;
+    }
+    if (e.LedgerEntryType === "Offer") {
+      v.add("order book");
+      const x = { ...f, ...(e.PreviousFields || {}) };
+      if (typeof x.TakerGets === "string" || typeof x.TakerPays === "string") xrp = true;
+    }
+  }
+  return { venues: [...v], xrp };
+}
+export const venuesOf = (meta) => tradedOf(meta).venues;
+
+/** The richest alternative of a ripple_path_find answer: { paths, out_units } or null. */
+export function bestAlternative(result, pair) {
+  let best = null;
+  for (const a of result?.alternatives || []) {
+    const d = a?.destination_amount;
+    if (!d || typeof d !== "object" || d.currency !== pair.get.currency || d.issuer !== pair.get.issuer) continue;
+    const out = toUnits(d.value);
+    const paths = cleanPaths(a.paths_computed || []);
+    if (!out || out <= 0n || !paths) continue;
+    if (!best || out > best.out_units) best = { paths, out_units: out };
+  }
+  return best;
+}
+
+/** Network fee for a quote (`simulate` needs one: without it a busy node may refuse). null when the ledger is too busy. */
+async function quoteFee(request) {
+  const fees = await request({ command: "fee" });
+  const open = BigInt(fees?.result?.drops?.open_ledger_fee || fees?.drops?.open_ledger_fee || 12);
+  if (open > MAX_NETWORK_FEE_DROPS) return null;
+  return (open > 12n ? open : 12n).toString();
+}
+
+/**
+ * Route quote: the node's path finding for exactly `amountUnits` of the given token (send_max) and as much as possible
+ * of the other one (destination_amount -1). receiver: the user, or the bought token's issuer when the user has no trust
+ * line for it yet (path finding needs an account that can hold the token; the trust line is set in the same Batch).
+ * With the user as receiver the route is simulated as well, for the exact amount. Returns
+ * { expected_out_units, paths, hops, venues, simulated } or { error, code }.
+ */
+export async function quoteRoute({ request, account, receiver = account, amountUnits, pair }) {
+  let found;
+  try {
+    found = (await request({
+      command: "ripple_path_find",
+      source_account: account,
+      destination_account: receiver,
+      destination_amount: { currency: pair.get.currency, issuer: pair.get.issuer, value: "-1" },
+      send_max: amountOf(false, amountUnits, pair.give)
+    }))?.result;
+  } catch (err) {
+    if (NO_SIMULATE.has(err?.data?.error) || err?.data?.error === "tooBusy") return { code: "ROUTE_UNSUPPORTED", error: "The XRPL node can't search routes right now." };
+    throw err;
+  }
+  const best = bestAlternative(found, pair);
+  if (!best) return { code: "NO_ROUTE", error: `The XRP Ledger found no route from ${tokenName(pair.give)} to ${tokenName(pair.get)} for this amount right now.` };
+  const route = { paths: best.paths, hops: hopsOf(best.paths, pair), venues: [] };
+  if (receiver !== account) return { ...route, expected_out_units: best.out_units, simulated: false };
+  const fee = await quoteFee(request);
+  if (!fee) return { code: "NETWORK_BUSY", error: "The XRP Ledger is very busy right now. Please try again in a minute." };
+  const probe = { ...routeTx({ account, pair, inUnits: amountUnits, outUnits: best.out_units, minOut: 1n, paths: best.paths }), Fee: fee };
+  let res;
+  try {
+    res = await request({ command: "simulate", tx_json: probe });
+  } catch (err) {
+    if (NO_SIMULATE.has(err?.data?.error)) return { ...route, expected_out_units: best.out_units, simulated: false };
+    throw err;
+  }
+  const sim = quoteFromSimulation(res?.result ?? res, { account, direction: PAIR_DIRECTION, pair });
+  if (sim.error) return sim;
+  const meta = (res?.result ?? res)?.meta;
+  return { ...route, venues: venuesOf(meta), expected_out_units: sim.expected_out_units, simulated: true };
+}
+
 /** A quote in the shape the page gets: plain strings, no BigInt. */
 export function publicQuote(q) {
   if (isPair(q.direction)) {
@@ -525,6 +724,7 @@ export function publicQuote(q) {
       give: { amount: fromUnits(q.amount_units), currency: tokenName(g), issuer: g.issuer },
       get: { expected: fromUnits(q.net_expected_units), minimum: fromUnits(q.net_min_units > 0n ? q.net_min_units : 0n), currency: tokenName(t), issuer: t.issuer },
       pool: q.pool,
+      route: q.via ? { via: q.via, hops: q.route?.hops || [tokenName(g), tokenName(t)], venues: q.route?.venues || [] } : null,
       price_get_per_give: Number(q.price.toPrecision(8)),
       give_xrp: q.give_xrp_drops > 0n ? fromUnits(q.give_xrp_drops) : null,
       limit_bps: q.limit_bps,

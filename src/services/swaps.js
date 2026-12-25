@@ -69,7 +69,7 @@ export async function readPairAccount(account, give, get) {
   const [summary, fig, l1, i1, l2, i2] = await Promise.all([pay.accountSummary(account), pay.ledgerFigures(),
     linesWith(account, give.issuer), issuerOf(give.issuer), same ? null : linesWith(account, get.issuer), same ? null : issuerOf(get.issuer)]);
   const [lines2, issuer2] = same ? [l1, i1] : [l2, i2];
-  if (!i1 || !issuer2) throw Object.assign(new Error("An issuer of this pool's tokens does not exist on this network."), { code: "POOL_NOT_FOUND" });
+  if (!i1 || !issuer2) throw Object.assign(new Error("An issuer of these tokens does not exist on this network."), { code: "POOL_NOT_FOUND" });
   return {
     summary,
     reserveInc: fig.reserveInc,
@@ -239,9 +239,10 @@ export { getJson, setJson };
 export async function logSwapStart({ swapUid, userId, wallet, provider, quote }) {
   try {
     await query(
-      `INSERT INTO swap_log (swap_uid, user_id, wallet_address, provider, direction, token_currency, token_issuer, pool_account, amount_in, expected_out, min_out, limit_bps, fee_bps, fee_xrp, fee_status, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
-      [swapUid, userId, wallet, provider, quote.direction, quote.token?.currency || null, quote.token?.issuer || null, quote.pool || null, sw.fromUnits(quote.amount_units), sw.fromUnits(quote.expected_out_units), sw.fromUnits(quote.min_out_units),
+      `INSERT INTO swap_log (swap_uid, user_id, wallet_address, provider, direction, token_currency, token_issuer, pool_account, get_currency, get_issuer, via, amount_in, expected_out, min_out, limit_bps, fee_bps, fee_xrp, fee_status, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
+      [swapUid, userId, wallet, provider, quote.direction, quote.token?.currency || null, quote.token?.issuer || null, quote.pool || null,
+        quote.pair?.get.currency || null, quote.pair?.get.issuer || null, quote.via || (quote.pair ? "POOL" : null), sw.fromUnits(quote.amount_units), sw.fromUnits(quote.expected_out_units), sw.fromUnits(quote.min_out_units),
         quote.limit_bps, quote.fee_bps || 0, quote.fee_drops > 0n ? sw.fromUnits(quote.fee_drops) : null, quote.fee_drops > 0n ? "PENDING" : "NONE"]
     );
   } catch (err) {

@@ -72,6 +72,8 @@ function swapView(p, risk) {
   const st = { side: "buy", info: null, quote: null, quoteAt: 0, asking: 0, timer: null, typing: null, pending: null, stopped: false, vault: null, limit: 50 };
   // Token/token pool: "buy" gives the second token for the first (p.code2 -> p.code), "sell" the other way round.
   const pair = !!p.iou;
+  // A route card (Sprint 13): two tokens without a pool that holds both; the XRP Ledger finds the route.
+  const route = !!p.route;
   const el = h("div", { class: "trade-swap" });
   const off = h("p", { class: "trade-off", hidden: true });
   const sideBuy = h("button", { type: "button", class: "tside buy", "aria-pressed": "true" }, pair ? `${p.code2} → ${p.code}` : `Buy ${p.code}`);
@@ -130,7 +132,7 @@ function swapView(p, risk) {
       have.textContent = `You hold: ${fmt(g.balance)} ${g.name}`;
       quick.replaceChildren(...SELL_SHARES.map((s) => h("button", { type: "button", onclick: () => setAmount(cut6(s === 100 ? g.balance : (num(g.balance) * s) / 100)) }, `${s} %`)));
       calm.textContent = `Calm size: up to about ${fmt(g.calm)} ${g.name} moves this pool's price less than 1 %.`;
-      calm.hidden = !(num(g.calm) > 0);
+      calm.hidden = route || !(num(g.calm) > 0);
       return;
     }
     have.textContent = st.side === "buy" ? `Available: ${fmt(i.xrp_available)} XRP` : `You hold: ${fmt(i.token_balance)} ${p.code}`;
@@ -153,6 +155,7 @@ function swapView(p, risk) {
   sideBuy.addEventListener("click", () => setSide("buy"));
   sideSell.addEventListener("click", () => setSide("sell"));
   slip.addEventListener("input", () => { st.limit = Number(slip.value); slipOut.textContent = pct(st.limit); schedule(); });
+  if (route) setSide("sell"); // a route card opens as "pay the first token, get the second"
   amount.addEventListener("input", () => schedule());
   amount.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
   impactOk.addEventListener("change", () => { updateGo(); schedule(0); });
@@ -164,7 +167,9 @@ function swapView(p, risk) {
   }
 
   async function loadInfo() {
-    const res = await api(`/swap/info?pool=${encodeURIComponent(p.id)}${pair ? "&pair=1" : ""}`);
+    const res = await api(route
+      ? `/swap/info?route=1&give=${encodeURIComponent(`${p.cur}:${p.issuer}`)}&get=${encodeURIComponent(`${p.cur2}:${p.issuer2}`)}`
+      : `/swap/info?pool=${encodeURIComponent(p.id)}${pair ? "&pair=1" : ""}`);
     if (st.stopped) return;
     if (!res.ok) { setOff(res.error || "Trading is not available right now."); return; }
     st.info = res;
@@ -176,7 +181,7 @@ function swapView(p, risk) {
     }
     if (!reason && res.activated === false) reason = "Activate the wallet first: receive at least the base reserve.";
     if (!reason && res.token_frozen) reason = `${p.code} is frozen for your account by its issuer.`;
-    if (!reason && pair && !res.usable) reason = res.unusable_reason || "Swaps are not offered in this pool.";
+    if (!reason && pair && !res.usable) reason = res.unusable_reason || (route ? "This swap is not offered." : "Swaps are not offered in this pool.");
     if (!reason && pair) { const f = (res.tokens || []).find((t) => t.frozen); if (f) reason = `${f.name} is frozen for your account by its issuer.`; }
     if (!reason) reason = xamanRefuses(p, risk, res);
     setOff(reason);
@@ -200,7 +205,8 @@ function swapView(p, risk) {
     const n = ++st.asking;
     const g = pair ? giveTok() : null;
     if (pair && !g) return;
-    const res = await api("/swap/quote", { method: "POST", body: { pool: p.id, direction: direction(), amount: v, limit_bps: st.limit, impact_confirmed: impactOk.checked, ...(g ? { give: { currency: g.currency, issuer: g.issuer } } : {}) } });
+    const t = route ? getTok() : null;
+    const res = await api("/swap/quote", { method: "POST", body: { ...(route ? { route: true, get: { currency: t.currency, issuer: t.issuer } } : { pool: p.id }), direction: direction(), amount: v, limit_bps: st.limit, impact_confirmed: impactOk.checked, ...(g ? { give: { currency: g.currency, issuer: g.issuer } } : {}) } });
     if (st.stopped || n !== st.asking) return;
     if (!res.ok) {
       clearQuote();
@@ -220,10 +226,10 @@ function swapView(p, risk) {
     const [a, b] = pair ? [q.give.currency, q.get.currency] : ["XRP", p.code];
     const rows = [
       ["At least", `${fmt(q.get.minimum)} ${q.get.currency}`],
-      ["Price", per ? `1 ${a} = ${fmt(per, 6)} ${b}` : "–"],
+      ["Price", per ? `1 ${a} = ${fmt(per, per < 0.01 ? 10 : 6)} ${b}` : "–"],
       ["", per ? `1 ${b} = ${fmt(1 / per, 8)} ${a}` : ""],
       ["Price impact", q.impact_bps === null ? "–" : pct(q.impact_bps)],
-      ["Pool fee", st.info?.trading_fee_bps !== undefined ? `${fmt(st.info.trading_fee_bps / 100, 3)} %, in the price` : "in the price"]
+      q.route ? ["Route", routeText(q.route)] : ["Pool fee", st.info?.trading_fee_bps !== undefined ? `${fmt(st.info.trading_fee_bps / 100, 3)} %, in the price` : "in the price"]
     ];
     if (q.platform_fee) rows.push(["Platform fee", pair ? `${q.platform_fee.xrp} XRP, paid in XRP` : `${q.platform_fee.xrp} XRP`]);
     if (pair && q.give_xrp) rows.push(["Value", `about ${fmt(q.give_xrp)} XRP`]);
@@ -232,10 +238,13 @@ function swapView(p, risk) {
     if (q.impact_bps > 500) impact.className = "bad"; else if (q.impact_bps > 100) impact.className = "warn";
     notes.replaceChildren(...[
       res.trust_line ? h("p", { class: "note" }, `You have no ${pair ? q.get.currency : p.code} trust line yet: it is set in the same transaction (0.2 XRP stay locked as reserve while it exists).`) : null,
-      pair ? h("p", { class: "note" }, "The XRP Ledger fills this at the best price it finds: this pool, the order book, or both tokens' XRP pools in a row. The quote above is the ledger's own dry run.") : null,
+      route ? h("p", { class: "note" }, q.route?.via === "PATHS"
+        ? `Route found by the XRP Ledger's path finding. The ledger picks the final route when it applies the swap: you pay at most ${fmt(q.give.amount)} ${q.give.currency} and get at least ${fmt(q.get.minimum)} ${q.get.currency}, or nothing happens.`
+        : "The XRP Ledger fills this as one offer, bridged through XRP where that gives the better price. The quote above is the ledger's own dry run.")
+        : pair ? h("p", { class: "note" }, "The XRP Ledger fills this at the best price it finds: this pool, the order book, or both tokens' XRP pools in a row. The quote above is the ledger's own dry run.") : null,
       ...(res.warnings || []).map((w) => h("p", { class: "note warn" }, w.message)),
       ...(res.errors || []).filter((e) => e.code !== "IMPACT_CONFIRM").map((e) => h("p", { class: "note bad" }, e.message)),
-      h("p", { class: "note" }, `All at once at this limit or nothing (fill or kill). Memo: ${res.memo}.`)].filter(Boolean));
+      h("p", { class: "note" }, q.route?.via === "PATHS" ? `At least the amount above or nothing. Memo: ${res.memo}.` : `All at once at this limit or nothing (fill or kill). Memo: ${res.memo}.`)].filter(Boolean));
     impactBox.hidden = !(q.impact_bps > 500);
     if (impactBox.hidden) impactOk.checked = false;
     st.quote.can = res.can_swap || ((res.errors || []).every((e) => e.code === "IMPACT_CONFIRM") && impactOk.checked);
@@ -355,6 +364,12 @@ function statusLine(el) {
 }
 
 /** Facts from the risk shield, right above the button; high risk and lookalikes need a tick. */
+/** "FUZZY → XRP → RLUSD · AMM + order book" */
+function routeText(r) {
+  const venues = (r.venues || []).join(" + ");
+  return `${(r.hops || []).join(" → ")}${venues ? ` · ${venues}` : ""}`;
+}
+
 function riskWarning(p, risk) {
   if (!risk.reasons?.length && !risk.confirm) return h("div", { hidden: true });
   const box = h("div", { class: `trade-risk ${risk.level === 2 ? "bad" : "warn"}` },

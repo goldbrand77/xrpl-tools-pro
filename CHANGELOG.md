@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.9.0 (2026-12-25)
+
+- **Any token to any token (route swaps)**: in the AMM universe, a pair search without a direct pool (for example `FUZZY/RLUSD`) now offers **Swap FUZZY → RLUSD · best route by the XRP Ledger**. The swap card compares the ledger's path finding with one offer bridged through XRP and uses the one that pays more. The card shows the route (for example *FUZZY → XRP → RLUSD · order book*), price, price impact and the least you get. A route through paths is a payment to your own wallet: you pay at most the amount typed and get at least the minimum, or nothing happens. A missing trust line and the platform fee, if any, go into the same transaction, so you sign once. At least one of the two tokens needs an XRP pool. The swap log keeps the token bought and the way the swap went (database migration 016).
+
 ## v0.8.4 (2026-12-25)
 
 - **Scam reports in the risk shield**: tokens reported as a scam in the [xrpl.to](https://xrpl.to) token database are marked **high risk** with the reason, and the data source is linked ("Data by xrpl.to") on the pool card, in the trade panel and on token and pool pages. Xaman refuses to sign for tokens on its scam list and shows a red screen without a way on; with a Xaman wallet, Swap and Order now stay closed for those tokens and say why. Other wallets can still trade after ticking that they checked the token. Withdrawing liquidity stays possible. (Needs a module hub that sends the new reason.)

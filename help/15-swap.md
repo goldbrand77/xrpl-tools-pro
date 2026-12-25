@@ -107,6 +107,17 @@ The swap is blocked if:
 
 Every swap carries a short public memo, *Swapped with XRPL TOOLS by xrpl.army*. Swaps appear in your history (**My Account → History**) with the label **Swap**: what you gave and what you got, or **not filled**.
 
+## Any token to any token
+
+In the AMM universe you can swap one token for another even when no pool holds both. Type the pair in the search, for example `FUZZY/RLUSD`. If there is no direct pool, the first result is **Swap FUZZY → RLUSD · best route by the XRP Ledger**. It opens a swap card for the two tokens. Each code stands for the token with the largest XRP pool.
+
+The XRP Ledger finds the route itself: through XRP, other currencies, AMM pools and order books. The server compares two ways and the card shows the better one:
+
+- **One offer**, bridged through XRP where that pays more. It fills at once at your limit or not at all, like every other swap.
+- **A route along the paths the ledger found**: a payment from your wallet to your own wallet in the other token. You pay at most the amount you typed and get at least the amount under **At least**. If the ledger can't deliver that much, nothing happens and only the network fee is used.
+
+The **Route** line shows the steps, for example *FUZZY → XRP → RLUSD · order book*. The ledger picks the final route at the moment it applies the swap. What is guaranteed is the most you pay and the least you get. A missing trust line for the token you get is set in the same transaction, and so is the platform fee, if there is one. At least one of the two tokens needs an XRP pool, because the swap's value in XRP decides the limit per swap and the fee.
+
 ## Good to know
 
 - RLUSD is issued by Ripple, not by this site. Its issuer can freeze RLUSD and can take it back from an account ("clawback"), for example on a court order. This is a feature of RLUSD, and the same in every wallet and app.

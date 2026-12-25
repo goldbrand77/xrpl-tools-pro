@@ -351,6 +351,7 @@ function go(step, { push = true } = {}) {
   const top = history[history.length - 1];
   if (replayOn) tmLive(); // a pool or account view always shows the present
   if (push && !(top && top.type === step.type && top.id === step.id)) history.push(step);
+  if (step.type === "route") return openRoute(step);
   if (step.type === "pool" && !poolOf(step.id)) return openUnknownPool(step.id);
   return step.type === "pool" ? openPool(poolOf(step.id)) : openAccount(step.id);
 }
@@ -395,6 +396,27 @@ function focusGraph(center, extraNodes, extraLinks) {
   for (const n of nodes) if (n.pool) nodeOf.set(n.pool.id, n);
   for (const [id, n] of nodeOf) { const l = { source: "XRP", target: n.id, kind: "liq", pool: n.pool }; links.push(l); linkOf.set(id, l); }
   return { nodes, links, nodeOf, linkOf, sun, pools: [...nodeOf.values()].map((n) => n.pool) };
+}
+
+// --- route view (Sprint 13): any token for any other token, the XRP Ledger finds the route -----------------------
+function openRoute(step) {
+  const [a, b] = String(step.id).split(">").map(poolOf);
+  if (!a || !b) return showUniverse(true);
+  seq++;
+  const both = view.nodeOf.get(a.id) && view.nodeOf.get(b.id);
+  if (both) graph.zoomToFit(900, 60, (n) => n.pool?.id === a.id || n.pool?.id === b.id || n.kind === "sun");
+  focusBar(`${a.code} → ${b.code}`, "route swap · no pool holds both tokens");
+  // The swap view's token/token mode, without a pool: give a, get b.
+  const rp = { route: true, iou: true, id: step.id, code: a.code, code2: b.code, cur: a.cur, issuer: a.issuer, cur2: b.cur, issuer2: b.issuer, icon: a.icon, icon2: b.icon };
+  // Risk: the bought token's notice; Xaman refuses both ways when either token is reported as a scam.
+  const ra = tradeRisk(a), rb = tradeRisk(b);
+  const risk = { ...rb, reported: !!(ra.reported || rb.reported) };
+  if (ra.reported && !rb.reported) risk.reasons = [...(rb.reasons || []), `${a.code}: ${RISK_TEXT.reported}`];
+  card(h("div", { class: "c-head" }, h("h2", {}, pairIcons(rp, 34), `${a.code} → ${b.code}`, h("span", { class: "chip" }, "route")),
+    h("p", { class: "c-sub" }, "No pool holds both tokens. The XRP Ledger finds the best route: through XRP, other currencies, AMM pools and order books.")),
+  tradePanel(rp, risk, { tab: "swap" }),
+  sec("The two tokens", null, rows([[`${a.code} in XRP`, poolLink(a, `XRP/${a.code}`)], [`${b.code} in XRP`, poolLink(b, `XRP/${b.code}`)]])),
+  h("p", { class: "note" }, "Route and amounts: the XRP Ledger's path finding and dry run. For information only, not financial advice."));
 }
 
 // --- pool view ------------------------------------------------------------------------------------------------
@@ -1067,6 +1089,20 @@ function searchPools(query, limit = 12) {
   out.sort((m, n) => n[0] - m[0] || tvlOf(n[1]) - tvlOf(m[1]));
   return out.slice(0, limit).map(([, p]) => p);
 }
+/**
+ * Route swaps (Sprint 13): "A/B" without a pool that holds both. Each code resolves to its largest XRP pool (the token
+ * most people mean); the XRP Ledger finds the route between them. null when a code has no XRP pool or both are one token.
+ */
+function routeFor(query) {
+  const toks = query.trim().toLowerCase().split(/[\s/\-,|:>]+/).filter(Boolean);
+  if (toks.length !== 2 || toks.includes("xrp")) return null;
+  const best = (t) => pools.filter((p) => !p.iou && p.code.toLowerCase() === t).sort((a, b) => b.xrp - a.xrp)[0] || null;
+  const [a, b] = toks.map(best);
+  if (!a || !b || a.id === b.id) return null;
+  const direct = iouPools.some((p) => (p.issuer === a.issuer && p.cur === a.cur && p.issuer2 === b.issuer && p.cur2 === b.cur) || (p.issuer === b.issuer && p.cur === b.cur && p.issuer2 === a.issuer && p.cur2 === a.cur));
+  return direct ? null : { give: a, get: b };
+}
+const routeId = (a, b) => `${a.id}>${b.id}`;
 let found = [], active = -1;
 function closeResults() { $("search-results").hidden = true; $("search").setAttribute("aria-expanded", "false"); $("search").removeAttribute("aria-activedescendant"); active = -1; }
 function pick(i) {
@@ -1075,6 +1111,7 @@ function pick(i) {
   closeResults();
   $("search").blur();
   if (r.account) { go({ type: "account", id: r.account }); return; }
+  if (r.route) { $("search").value = `${r.route.give.code} → ${r.route.get.code}`; go({ type: "route", id: routeId(r.route.give, r.route.get) }); return; }
   $("search").value = pairName(r);
   go({ type: "pool", id: r.id });
 }
@@ -1084,8 +1121,13 @@ function showResults() {
   if (!raw) { closeResults(); return; }
   found = searchPools(raw);
   if (isAddress(raw) && !found.some((p) => p.id === raw)) found.push({ account: raw });
+  const rt = routeFor(raw);
+  if (rt) found.unshift({ route: rt });
   active = found.length ? 0 : -1;
-  list.replaceChildren(...(found.length ? found.map((r, i) => h("li", { id: `sr-${i}`, role: "option", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
+  list.replaceChildren(...(found.length ? found.map((r, i) => r.route ? h("li", { id: `sr-${i}`, role: "option", class: "route", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
+    pairIcons({ iou: true, icon: r.route.give.icon, icon2: r.route.get.icon }, 22),
+    h("span", {}, `Swap ${r.route.give.code} → ${r.route.get.code}`, h("small", {}, "no direct pool · best route by the XRP Ledger")),
+    h("span", { class: "k" }, "route")) : h("li", { id: `sr-${i}`, role: "option", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
     r.account ? h("span", { class: "ph", style: "width:22px;height:22px;background:#f472b6" }) : pairIcons(r, 22),
     r.account ? h("span", {}, "Open account", h("small", {}, r.account))
       : h("span", {}, pairName(r), h("small", {}, [r.name, r.iou ? "token/token pool" : null, `issuer ${short(r.issuer)}`].filter(Boolean).join(" · "))),
