@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.3 (2026-12-25)
+
+- Fixed: **Cancel** under a Xaman QR code (Swap, Order, Liquidity, featured pool payment) did nothing once the request was already opened on the phone, for example after the 60-second timeout. Xaman can't cancel an opened request, because it can still be signed there. The card now says so, asks you to decline it in Xaman, and offers **Stop waiting here**, which frees the card (a later signature still goes through and shows in your history). A request that was already signed says so and waits for the ledger's answer.
+
 ## v0.8.2 (2026-12-25)
 
 - A pool link (`/?pool=…&tab=swap`, used by the token and pool pages and the Telegram trade buttons) now opens the **main universe**: the camera flies to the pool, a blue ring marks it, and its card opens on the chosen tab. Everything works as on the home page (fee voters, your wallet's lines, dragging a planet with its connections). Closing the card removes the ring; the pool's own holder view is one click on the planet. A pool too small for the map's size filter still opens its own view.

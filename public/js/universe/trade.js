@@ -270,7 +270,7 @@ function swapView(p, risk) {
     if (start.provider === "XAMAN") {
       progress.replaceChildren(...[h("img", { src: start.qr, alt: "QR code for Xaman", width: "180", height: "180" }),
         start.open_url ? h("a", { href: start.open_url, target: "_blank", rel: "noopener noreferrer" }, "Open in Xaman") : null,
-        h("button", { type: "button", class: "linkish", onclick: cancelPending }, "Cancel")].filter(Boolean));
+        cancelLink(`/swap/cancel/${start.swap_id}`, () => stopWaiting(start.swap_id))].filter(Boolean));
       progress.hidden = false;
       setStatus("Scan the QR code with Xaman or open the request on your phone.");
     } else {
@@ -305,9 +305,13 @@ function swapView(p, risk) {
     await poll(swapId);
   }
 
-  async function cancelPending() {
-    if (!st.pending?.id) return;
-    await api(`/swap/cancel/${st.pending.id}`, { method: "POST", body: {} });
+  /** Stop following a request Xaman can't cancel any more: the card is free again, the ledger has the last word. */
+  function stopWaiting(id) {
+    if (st.pending?.id !== id) return;
+    st.pending = null;
+    progress.hidden = true;
+    setStatus(STOPPED, "warn");
+    updateGo();
   }
 
   async function poll(id) {
@@ -317,6 +321,7 @@ function swapView(p, risk) {
       if (!first) await sleep(2000);
       first = false;
       const res = await api(`/swap/status/${id}`);
+      if (st.pending?.id !== id) return; // stopped waiting meanwhile
       if (!res.ok) { if (res.status === 404) return done({ status: "failed", message: "The request is no longer known. Check your account before trying again." }); continue; }
       if (res.status === "submitted") progress.hidden = true;
       if (res.final) return done(res);
@@ -358,6 +363,29 @@ function riskWarning(p, risk) {
   return box;
 }
 
+const STOPPED = "Stopped waiting here. If you still sign the open request in Xaman, it goes through and shows in your history.";
+
+/**
+ * The Cancel link under a Xaman QR code. Xaman refuses to cancel a request that is already open on the phone (after
+ * the 60 seconds it may still be signed): then the card says so and offers to stop waiting here. stop() frees the card.
+ */
+function cancelLink(url, stop) {
+  const btn = h("button", { type: "button", class: "linkish" }, "Cancel");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const res = await api(url, { method: "POST", body: {} });
+    if (res.ok && res.canceled) { btn.textContent = "Canceling…"; return; } // the next status check closes it
+    if (!res.ok && res.status !== 409) { btn.disabled = false; btn.textContent = "Cancel (try again)"; return; }
+    const note = h("p", { class: "note warn" }, res.ok
+      ? "Xaman can't cancel a request that is already open on your phone. Decline it in Xaman: until then it can still be signed."
+      : "It was already signed: the ledger's answer comes here.");
+    const off = h("button", { type: "button", class: "linkish" }, "Stop waiting here");
+    off.addEventListener("click", stop);
+    btn.replaceWith(...(res.ok ? [note, off] : [note]));
+  });
+  return btn;
+}
+
 // ---------- signing, shared by Order (Swap keeps its own steps) ----------
 
 /**
@@ -366,7 +394,7 @@ function riskWarning(p, risk) {
  */
 export async function signFlow(base, body, ui) {
   const idOf = (x) => x.order_id || x.liquidity_id || x.swap_id || x.feature_pay_id;
-  let id = "";
+  let id = "", gaveUp = false;
   if (ui.method === "WEBAUTHN") {
     const post = (path, b) => apiOk(`${base}/passkey/${path}`, { method: "POST", body: b });
     try {
@@ -394,7 +422,7 @@ export async function signFlow(base, body, ui) {
     if (x.provider === "XAMAN") {
       ui.progress.replaceChildren(...[h("img", { src: x.qr, alt: "QR code for Xaman", width: "180", height: "180" }),
         x.open_url ? h("a", { href: x.open_url, target: "_blank", rel: "noopener noreferrer" }, "Open in Xaman") : null,
-        h("button", { type: "button", class: "linkish", onclick: () => api(`${base}/withdraw/${id}`, { method: "POST", body: {} }) }, "Cancel")].filter(Boolean));
+        cancelLink(`${base}/withdraw/${id}`, () => { gaveUp = true; })].filter(Boolean));
       ui.progress.hidden = false;
       ui.setStatus("Scan the QR code with Xaman or open the request on your phone.");
     } else {
@@ -403,16 +431,17 @@ export async function signFlow(base, body, ui) {
   }
   const started = Date.now();
   let first = true;
-  while (!ui.stopped() && Date.now() - started < 25 * 60 * 1000) {
+  while (!ui.stopped() && !gaveUp && Date.now() - started < 25 * 60 * 1000) {
     if (!first) await sleep(2000);
     first = false;
     const res = await api(`${base}/status/${id}`);
     if (!res.ok) { if (res.status === 404) return { status: "failed", message: "The request is no longer known. Check your account before trying again." }; continue; }
     if (res.status === "submitted") ui.progress.hidden = true;
     if (res.final) { ui.progress.hidden = true; return res; }
-    ui.setStatus(res.message);
+    if (!gaveUp) ui.setStatus(res.message);
   }
   ui.progress.hidden = true;
+  if (gaveUp) return { status: "stopped", message: STOPPED };
   return { status: "expired", message: "No answer from the wallet. Check your account before trying again." };
 }
 
