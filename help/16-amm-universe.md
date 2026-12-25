@@ -38,6 +38,7 @@ The risk shield reads the settings of a token's issuer on the XRP Ledger and the
 
 | Finding | Points |
 | --- | --- |
+| The token is reported as a scam in the xrpl.to token database | 100 |
 | The issuer has frozen all trust lines (global freeze) | 50 |
 | The 5 largest liquidity providers hold 80 % or more of the LP tokens, not locked | 35 |
 | The token uses the code of a listed stablecoin, but from another issuer | 30 |
@@ -53,9 +54,11 @@ Findings in a token's favour are listed too: a **blackholed** issuer (its keys a
 
 Stablecoins and bridged assets are run by their issuer on purpose: keys, freeze and clawback are part of how they work. For those, the issuer's controls are shown as "managed by the issuer" and not counted; the liquidity structure still counts.
 
+**Scam reports** come from the community token database of [xrpl.to](https://xrpl.to) (tokens tagged "Scam"), read every 6 hours. A reported token is always **high** risk. Xaman uses such reports for its own scam list and refuses to sign transactions with those tokens: with a Xaman wallet, the swap and order panels stay closed for them and say why. Other wallets can still trade after ticking that they checked the token themselves.
+
 A pool with high risk is never listed for search engines.
 
-The risk shield is a reading of public ledger data, not a judgement of a project or its team. A low rating does not make a token safe, and it is not financial advice.
+The risk shield is a reading of public ledger data and community reports, not a judgement of a project or its team. A low rating does not make a token safe, and it is not financial advice.
 
 ## Price, slippage and fees
 

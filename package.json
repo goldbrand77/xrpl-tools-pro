@@ -1,6 +1,6 @@
 {
   "name": "xrpl-tools",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "license": "MIT",
   "private": true,
   "description": "XRPL TOOLS root stack: admin panel, wallet connect (Xaman, WalletConnect, passkey login, passkey wallet)",

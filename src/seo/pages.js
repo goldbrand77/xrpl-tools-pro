@@ -27,6 +27,7 @@ export const indexable = (p, minXrp) => !!p && (p.iou ? p.xrp * 2 : p.xrp) >= mi
 export const RISK_WORDS = ["low", "medium", "high"];
 /** The risk shield's reasons, in the words of the universe's pool card (public/js/universe/app.js RISK_TEXT). */
 export const RISK_TEXT = Object.freeze({
+  reported: "Reported as a scam in the xrpl.to token database. Xaman refuses to sign for tokens on its scam list.",
   lookalike: "Uses the code of a listed stablecoin, but comes from a different issuer than the listed one.",
   frozen: "The issuer has frozen all trust lines of this token (global freeze).",
   clawback: "The issuer can claw back tokens from holders.",

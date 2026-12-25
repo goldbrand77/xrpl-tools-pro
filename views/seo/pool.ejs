@@ -21,6 +21,7 @@
   <% if (reasons.length) { %>
   <section class="card"><h2>Risk check</h2><p>Level: <b class="risk-<%= p.rk %>"><%= risk %> risk</b>. Both issuers count.</p>
     <ul class="reasons"><% reasons.forEach(function (r) { %><li class="<%= r.good ? 'good' : 'bad' %>"><span aria-hidden="true"><%= r.good ? '+' : '−' %></span> <%= r.text %></li><% }) %></ul>
+    <% if ((p.rf || []).includes('reported')) { %><p>Scam reports: <a href="https://xrpl.to" rel="noopener">Data by xrpl.to</a></p><% } %>
     <p><a href="/help/amm-universe#risk-shield">How the risk shield rates a pool</a></p></section>
   <% } %>
   <%- include('_source', { at }) %>

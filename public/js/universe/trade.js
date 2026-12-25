@@ -178,6 +178,7 @@ function swapView(p, risk) {
     if (!reason && res.token_frozen) reason = `${p.code} is frozen for your account by its issuer.`;
     if (!reason && pair && !res.usable) reason = res.unusable_reason || "Swaps are not offered in this pool.";
     if (!reason && pair) { const f = (res.tokens || []).find((t) => t.frozen); if (f) reason = `${f.name} is frozen for your account by its issuer.`; }
+    if (!reason) reason = xamanRefuses(p, risk, res);
     setOff(reason);
     unit.textContent = give();
     showHave();
@@ -360,7 +361,14 @@ function riskWarning(p, risk) {
     h("b", {}, risk.level === 2 ? "High risk" : "Check before you buy"),
     h("ul", {}, ...(risk.reasons || []).map((r) => h("li", {}, r))));
   if (risk.confirm) box.append(h("label", { class: "confirm" }, h("input", { type: "checkbox" }), h("span", {}, `I checked ${p.code} and its issuer myself.`)));
+  if (risk.reported) box.append(h("p", { class: "note" }, "Scam reports: ", h("a", { href: "https://xrpl.to", target: "_blank", rel: "noopener noreferrer" }, "Data by xrpl.to")));
   return box;
+}
+
+/** Xaman shows a red screen without a way on for tokens on its scam list: say so before the wallet does. */
+function xamanRefuses(p, risk, res) {
+  if (!risk.reported || res.method !== "XAMAN") return "";
+  return `${p.iou ? "A token of this pool" : p.code} is reported as a scam. Xaman refuses to sign for tokens on its scam list, so it can't be traded with a Xaman wallet here.`;
 }
 
 const STOPPED = "Stopped waiting here. If you still sign the open request in Xaman, it goes through and shows in your history.";
@@ -544,6 +552,7 @@ function orderView(p, risk) {
     }
     if (!reason && res.activated === false) reason = "Activate the wallet first: receive at least the base reserve.";
     if (!reason && res.token_frozen) reason = `${p.code} is frozen for your account by its issuer.`;
+    if (!reason) reason = xamanRefuses(p, risk, res);
     setOff(reason);
     if (!price.value && poolPrice()) price.value = sig(poolPrice());
     showHave();

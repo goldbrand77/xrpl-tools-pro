@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.4 (2026-12-25)
+
+- **Scam reports in the risk shield**: tokens reported as a scam in the [xrpl.to](https://xrpl.to) token database are marked **high risk** with the reason, and the data source is linked ("Data by xrpl.to") on the pool card, in the trade panel and on token and pool pages. Xaman refuses to sign for tokens on its scam list and shows a red screen without a way on; with a Xaman wallet, Swap and Order now stay closed for those tokens and say why. Other wallets can still trade after ticking that they checked the token. Withdrawing liquidity stays possible. (Needs a module hub that sends the new reason.)
+
 ## v0.8.3 (2026-12-25)
 
 - Fixed: **Cancel** under a Xaman QR code (Swap, Order, Liquidity, featured pool payment) did nothing once the request was already opened on the phone, for example after the 60-second timeout. Xaman can't cancel an opened request, because it can still be signed there. The card now says so, asks you to decline it in Xaman, and offers **Stop waiting here**, which frees the card (a later signature still goes through and shows in your history). A request that was already signed says so and waits for the ledger's answer.

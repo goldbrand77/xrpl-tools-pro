@@ -71,6 +71,7 @@ const MANAGED_TEXT = {
   freeze: "The issuer can freeze trust lines."
 };
 const RISK_TEXT = {
+  reported: "Reported as a scam in the xrpl.to token database. Xaman refuses to sign for tokens on its scam list.",
   lookalike: "Uses the code of a listed stablecoin, but comes from a different issuer than the listed one.",
   frozen: "The issuer has frozen all trust lines of this token (global freeze).",
   clawback: "The issuer can claw back tokens from holders.",
@@ -874,7 +875,12 @@ function tradeRisk(p) {
   // Stablecoins, bridged assets and gateway currencies are run by their issuer on purpose: no notice before a buy.
   if (p.rk === undefined || (p.rt && KIND[p.rt])) return {};
   const reasons = (p.rf || []).map((c) => RISK_TEXT[c] || human(c));
-  return { level: p.rk, reasons, confirm: p.rk === 2 || (p.rf || []).includes("lookalike") };
+  return { level: p.rk, reasons, confirm: p.rk === 2 || (p.rf || []).includes("lookalike"), reported: (p.rf || []).includes("reported") };
+}
+
+/** The credit xrpl.to asks for wherever its scam reports are shown. */
+function xrplTo() {
+  return h("p", { class: "note" }, "Scam reports: ", h("a", { href: "https://xrpl.to", target: "_blank", rel: "noopener noreferrer" }, "Data by xrpl.to"));
 }
 
 function riskSection(p) {
@@ -887,7 +893,8 @@ function riskSection(p) {
     h("div", { class: "shield-head" }, shieldIcon(p.rk, 22, p.rt), k ? h("span", { class: "chip info" }, k.name) : null, h("span", { class: `chip ${r.chip}` }, `${r.name} risk`)),
     k ? h("p", { class: "note" }, `${k.plural} are run by their issuer on purpose, so the issuer's controls are listed here, not counted as risk.`) : null,
     h("ul", { class: "reasons" }, ...(p.rf || []).map((c) => line(c, false)), ...(p.rm || []).map(managed), ...(p.rg || []).map((c) => line(c, true))),
-    h("p", { class: "note" }, p.iou ? "From both issuers' settings on the ledger." : "From the issuer's settings on the ledger and the LP structure. Facts about settings and holdings, not a judgement of the project."));
+    h("p", { class: "note" }, p.iou ? "From both issuers' settings on the ledger." : "From the issuer's settings on the ledger and the LP structure. Facts about settings and holdings, not a judgement of the project."),
+    (p.rf || []).includes("reported") ? xrplTo() : null);
 }
 
 function poolDetail(p, d) {
