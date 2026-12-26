@@ -18,6 +18,7 @@ export const COOKIES = Object.freeze([
   { name: "xt_csrf", group: "necessary", purpose: "Protects forms against requests from other sites", lasts: () => days(7) },
   { name: "xt_connect", group: "necessary", purpose: "Links a login request to your browser", lasts: () => "1 hour" },
   { name: "xt_onboarding", group: "necessary", purpose: "Remembers the steps while you create a wallet", lasts: () => "1 hour" },
+  { name: "xt_social", group: "necessary", purpose: "Links a sign-in with X or Google to your browser", lasts: () => "10 minutes" },
   { name: "xt_setup", group: "necessary", purpose: "Installation of the site, only for the operator", lasts: () => "30 minutes" },
   { name: NOTICE_COOKIE, group: "necessary", purpose: "Remembers your choice about cookies", lasts: () => "12 months" }
 ]);

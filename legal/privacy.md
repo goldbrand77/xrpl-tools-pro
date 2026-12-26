@@ -29,6 +29,8 @@ Our representative in the European Union or the United Kingdom: {{representative
 
 **Cookies.** We set only cookies that are strictly necessary for the Service. They are listed under [Cookies](#cookies).
 
+**X or Google account.** If you join with X or Google, we store that service's ID for your account, your X username or your Google display name, and, for Google, a one-way hash of your verified email address (not the address itself). We link this to the wallet you create, so the same account can't create a second wallet. We do not keep the access keys X or Google give us for the sign-in.
+
 **Passkeys.** If you use a passkey, we store its public key and a credential ID. The private key stays on your device. If you create a wallet with a passkey, its seed is encrypted and stored in your browser on your device; the server never sees it in clear text.
 
 **Payments.** For payments you start in the Service we keep a log: addresses, amount, destination tag, status and transaction hash. This helps us show your history and resolve problems. We keep the same kind of log for other changes to your XRP Ledger account that you sign in the Service, such as removing a trust line: address, kind of change, status and transaction hash.
@@ -70,6 +72,7 @@ We process this data to provide the Service you asked for, to keep the Service a
 ## Who receives data
 
 - **XRPL nodes** receive the transactions you sign, which become public on the XRP Ledger.
+- **X (X Corp.) and Google** process your sign-in if you choose to join with them, under their own privacy policies. They learn that you signed in to this site.
 - **Wallet services** you choose, such as Xaman (XRPL Labs) or a WalletConnect wallet and its relay, process the sign-in and signing requests under their own privacy policies.
 - **Hosting:** {{hosting}}.
 {{#if video}}- **YouTube (Google)** receives your IP address when you play a video on our pages, and may then store data in your browser. Nothing is loaded from YouTube before you click on a video: the preview images of the videos are stored on our own server. Google's privacy policy applies: [policies.google.com/privacy](https://policies.google.com/privacy).
@@ -83,6 +86,7 @@ We do not share personal data with anyone else unless the law requires it.
 - **Sessions** end when you log out or when they expire.
 - **Support messages** are {{support_keep}}.
 - **Security logs** (admin changes, passkey and wallet events) are {{log_keep}}.
+- **X or Google account links** are kept as long as the wallet's account is used. You can ask us to delete them.
 - **Logs of payments and signed changes, and passkeys** are kept as long as your account is used, or as long as the law requires. You can ask us to delete them.
 - **Data on the XRP Ledger** is public and permanent; nobody can delete it.
 
