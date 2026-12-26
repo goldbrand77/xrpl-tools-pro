@@ -66,12 +66,28 @@ async function verifyBatch(hash, expected, row) {
   const code = String(outer.meta?.TransactionResult || "");
   if (code !== "tesSUCCESS") return { state: "failed", code, ledger_index };
   const ids = sw.innerHashes(tx);
+  const parts = sw.batchParts(expected);
   const inner = await txOrNull(ids.swap);
   if (!inner?.validated) return { state: "failed", code: "BATCH_NOT_APPLIED", ledger_index };
-  const v = sw.evaluateSwap(inner, sw.batchParts(expected).swap, { direction: row.direction, token: row.token, pair: row.pair });
+  const v = parts.swap2 ? await verifySteps(inner, ids, parts, row, ledger_index) : sw.evaluateSwap(inner, parts.swap, { direction: row.direction, token: row.token, pair: row.pair });
   if (v.state !== "success") return { ...v, state: v.state === "killed" ? "failed" : v.state };
   const fee = ids.fee ? await txOrNull(ids.fee) : null;
   return { ...v, ledger_index, fee_hash: fee?.validated && fee.meta?.TransactionResult === "tesSUCCESS" ? ids.fee : null };
+}
+
+/**
+ * A swap in two steps (RS-117): the first offer gave the token and got XRP, the second gave XRP and got the bought
+ * token. The user gave what the first step took and got what the second step brought; the XRP the first step got above
+ * what the second one sold stayed in the wallet.
+ */
+async function verifySteps(inner, ids, parts, row, ledger_index) {
+  const v1 = sw.evaluateSwap(inner, parts.swap, { direction: "TOKEN_XRP", token: row.pair.give });
+  if (v1.state !== "success") return v1;
+  const inner2 = await txOrNull(ids.swap2);
+  if (!inner2?.validated) return { state: "failed", code: "BATCH_NOT_APPLIED", ledger_index };
+  const v2 = sw.evaluateSwap(inner2, parts.swap2, { direction: "XRP_TOKEN", token: row.pair.get });
+  if (v2.state !== "success") return v2;
+  return { state: "success", ledger_index, in_units: v1.in_units, out_units: v2.out_units, xrp_kept_units: v1.out_units - v2.in_units };
 }
 
 /** The ledger's view of a swap transaction, as the shared request code expects it (tecKILLED counts as failed). */
@@ -112,7 +128,7 @@ async function finish(row, status, extra = {}) {
   if (status === "success") {
     try {
       const v = await verifySwap(next.tx_hash, next.expected, next);
-      if (v.state === "success") next = { ...next, in_units: v.in_units.toString(), out_units: v.out_units.toString(), fee_hash: v.fee_hash || null };
+      if (v.state === "success") next = { ...next, in_units: v.in_units.toString(), out_units: v.out_units.toString(), fee_hash: v.fee_hash || null, ...(v.xrp_kept_units > 0n ? { xrp_kept: sw.fromUnits(v.xrp_kept_units) } : {}) };
     } catch (err) {
       logger.warn({ err: err?.message, swap_id: row.uid }, "[SWAP] amounts not read, the log keeps the quote");
     }
@@ -154,7 +170,7 @@ function statusBody(row, network) {
   const messages = {
     pending: row.late ? XAMAN_LATE : row.provider === "XAMAN" ? (row.opened ? "Opened in Xaman, waiting for your signature…" : "Scan the QR code with Xaman or open the request on your phone.") : "Confirm the swap in your wallet app…",
     submitted: "Signed. Waiting for the ledger to validate it…",
-    success: `Swapped. Validated in ledger ${row.ledger_index ?? ""}.`,
+    success: `Swapped. Validated in ledger ${row.ledger_index ?? ""}.${row.xrp_kept ? ` ${row.xrp_kept} XRP from the first step stayed in your wallet.` : ""}`,
     failed: row.message || `The swap failed on the ledger (${row.code || "unknown"}). Nothing was swapped.`,
     rejected: row.message || "You declined the request in your wallet. Nothing was swapped.",
     expired: row.message || (row.code === "PAYLOAD_EXPIRED" ? "The request timed out after 60 seconds. Nothing was swapped. Please start again." : "The request expired before it was signed. Nothing was swapped.")
@@ -248,24 +264,33 @@ async function quoteRouted(owner, body, settings) {
   ]);
   const offerOut = offer.error ? 0n : offer.expected_out_units;
   const routeOut = route.error ? 0n : route.expected_out_units;
-  if (offerOut <= 0n && routeOut <= 0n) {
+  // No route through paths and one offer can't fill with the price limit: two offers through XRP in one Batch (RS-117).
+  const steps = routeOut <= 0n && (offer.error || offer.fills === false) && !["SIMULATE_UNSUPPORTED", "NETWORK_BUSY"].includes(offer.code)
+    ? await sw.quoteSteps({ request, account: wallet, amountUnits: parsed.amount_units, limitBps: parsed.limit_bps, pair })
+    : null;
+  const stepsOut = steps && !steps.error ? steps.expected_out_units : 0n;
+  if (offerOut <= 0n && routeOut <= 0n && stepsOut <= 0n) {
     const why = [offer, route].find((x) => x.code && !["NO_LIQUIDITY", "NO_ROUTE"].includes(x.code)) || route;
     return { status: ["SIMULATE_UNSUPPORTED", "ROUTE_UNSUPPORTED", "NETWORK_BUSY"].includes(why.code) ? 503 : 409, body: { ok: false, error: why.error, code: why.code } };
   }
   // The path payment checks only the total it delivers; an offer that can't fill at the limit is never chosen over it.
   const usePaths = routeOut > offerOut || (routeOut > 0n && offer.fills === false);
-  const expected = usePaths ? routeOut : offerOut;
+  const useSteps = !usePaths && stepsOut > 0n;
+  const expected = usePaths ? routeOut : useSteps ? stepsOut : offerOut;
   // XRP values: the given token's own XRP price, else through the bought token's price and this quote.
   const giveXrpPerToken = gx ?? (tx * Number(expected)) / Number(parsed.amount_units);
   const q = sw.pairQuote({ amountUnits: parsed.amount_units, expected, limitBps: parsed.limit_bps, fee: feeFor(settings, wallet), marketPrice: gx && tx ? gx / tx : null, giveXrpPerToken });
-  const venues = usePaths ? route.venues : offer.traded?.venues || [];
+  const venues = usePaths ? route.venues : useSteps ? steps.venues : offer.traded?.venues || [];
   Object.assign(q, {
     pool: null, pair, token: give, token_name: sw.tokenName(get), new_line: !acct.get.line,
-    via: usePaths ? "PATHS" : "OFFER",
-    fills: usePaths ? null : offer.fills, need_bps: usePaths ? null : offer.need_bps,
+    via: usePaths ? "PATHS" : useSteps ? "STEPS" : "OFFER",
+    fills: usePaths ? null : useSteps ? true : offer.fills, need_bps: usePaths || useSteps ? null : offer.need_bps,
+    // text: the stored quote keeps only top-level BigInts
     route: usePaths
-      ? { paths: route.paths, out_units: q.expected_out_units.toString(), hops: route.hops, venues } // text: the stored quote keeps only top-level BigInts
-      : { hops: offer.traded?.xrp ? [sw.tokenName(give), "XRP", sw.tokenName(get)] : [sw.tokenName(give), sw.tokenName(get)], venues }
+      ? { paths: route.paths, out_units: q.expected_out_units.toString(), hops: route.hops, venues }
+      : useSteps
+        ? { hops: [sw.tokenName(give), "XRP", sw.tokenName(get)], venues, xrp_units: steps.xrp_units.toString(), xrp_expected_units: steps.xrp_expected_units.toString() }
+        : { hops: offer.traded?.xrp ? [sw.tokenName(give), "XRP", sw.tokenName(get)] : [sw.tokenName(give), sw.tokenName(get)], venues }
   });
   if (q.net_min_units <= 0n) return { status: 409, body: { ok: false, error: "The amount is too small for a swap.", code: "TOO_SMALL" } };
   if (swaps.xrpValueDrops(q) > settings.max_xrp_drops) {
@@ -323,13 +348,16 @@ async function approvedTx(owner, q, settings, { line = true } = {}) {
   const token = tokenOf(q, settings);
   // A route swap through paths: a Payment to the account itself; the paths come from our own quote only.
   const route = q.via === "PATHS" ? { paths: q.route.paths, out_units: BigInt(q.route.out_units) } : null;
-  const swap = sw.swapTx({ account: owner.wallet_address, direction: q.direction, inUnits: q.in_units, minOut: q.min_out_units, token, pair: q.pair || null, route });
+  // Two steps (RS-117): both offers from the stored quote, always in a Batch (all or nothing).
+  const [swap, swap2 = null] = q.via === "STEPS"
+    ? sw.stepsTx({ account: owner.wallet_address, pair: q.pair, inUnits: q.in_units, xrpUnits: BigInt(q.route.xrp_units), minOut: q.min_out_units })
+    : [sw.swapTx({ account: owner.wallet_address, direction: q.direction, inUnits: q.in_units, minOut: q.min_out_units, token, pair: q.pair || null, route })];
   const bought = sw.isPair(q.direction) ? q.pair.get : q.pool && q.direction === "XRP_TOKEN" ? token : null;
   const trust = bought && !line ? sw.trustTx({ account: owner.wallet_address, token: bought }) : null;
-  if (q.fee_drops <= 0n && !trust) return { tx: { ...swap, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
+  if (q.fee_drops <= 0n && !trust && !swap2) return { tx: { ...swap, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
   const f = feeFor(settings, owner.wallet_address);
   const fee = q.fee_drops > 0n ? sw.feeTx({ account: owner.wallet_address, feeAccount: f.account, feeTag: f.tag, feeDrops: q.fee_drops }) : null;
-  const batch = sw.batchTx({ swap, fee, trust });
+  const batch = sw.batchTx({ swap, swap2, fee, trust });
   return { tx: { ...batch, LastLedgerSequence: startLedger + LEDGER_WINDOW }, startLedger };
 }
 
@@ -615,12 +643,13 @@ export function swapRouter() {
     const summary = { give: `${sw.fromUnits(q.amount_units)} ${inName}`, get_at_least: `${sw.fromUnits(q.min_out_units)} ${outName}`, network: settings.network };
     if (q.fee_drops > 0n) summary.platform_fee = `${sw.fromUnits(q.fee_drops)} XRP, in the same transaction`;
     if (sw.batchParts(built.tx)?.trust) summary.trust_line = `${outName}, set in the same transaction`;
+    if (q.via === "STEPS") summary.steps = `${inName} → XRP → ${outName}, two swaps in the same transaction`;
 
     if (m.method === "XAMAN") {
       let out;
       try {
         out = await xaman.createTransaction(built.tx, {
-          instruction: `Swap ${summary.give} to ${outName} (at least ${summary.get_at_least})${summary.trust_line ? `, with a new ${outName} trust line` : ""}${q.fee_drops > 0n ? `, platform fee ${sw.fromUnits(q.fee_drops)} XRP (only if the swap goes through)` : ""} on ${await getSetting("app.name")}`,
+          instruction: `Swap ${summary.give} to ${outName} (at least ${summary.get_at_least})${summary.steps ? ` in two steps through XRP` : ""}${summary.trust_line ? `, with a new ${outName} trust line` : ""}${q.fee_drops > 0n ? `, platform fee ${sw.fromUnits(q.fee_drops)} XRP (only if the swap goes through)` : ""} on ${await getSetting("app.name")}`,
           returnUrl: `${getEnv().publicUrl}/wallet`
         });
       } catch (err) {

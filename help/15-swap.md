@@ -117,12 +117,13 @@ In the AMM universe you can swap one token for another even when no pool holds b
 
 Several tokens can use the same code, for example a few different ARMY tokens from different issuers. The search then lists every combination with each token's name and issuer, the pair with the deepest XRP pools first, so you can pick the exact token you mean. Check the issuer before you swap. Only tokens whose XRP pool is in the universe list can be picked: lower **Min. liquidity** in the filters to see smaller ones.
 
-The XRP Ledger finds the route itself: through XRP, other currencies, AMM pools and order books. The server compares two ways and the card shows the better one:
+The XRP Ledger finds the route itself: through XRP, other currencies, AMM pools and order books. The server compares these ways and the card shows the one that works best:
 
 - **One offer**, bridged through XRP where that pays more. It fills at once at your limit or not at all, like every other swap.
 - **A route along the paths the ledger found**: a payment from your wallet to your own wallet in the other token. You pay at most the amount you typed and get at least the amount under **At least**. If the ledger can't deliver that much, nothing happens and only the network fee is used.
+- **Two steps through XRP in one transaction**, when one offer can't be filled with a price limit and the ledger finds no path: first your token to XRP, then XRP to the other token. Each step is a fill-or-kill offer with its own limit, and both go into one transaction that the ledger applies completely or not at all. You sign once. The second step sells only the XRP the first step brings at least. If the first step brings more, the rest stays in your wallet; the card says up to how much. The **Route** line then reads, for example, *ARMY → XRP → FUZZY · two steps*.
 
-Before you can sign, the card dry-runs the exact transaction with its minimum. If the XRP Ledger couldn't fill it all at once at your slippage, the button stays off and the card says what works: a higher slippage (one click sets it), a smaller amount, or two steps through XRP (first your token to XRP, then XRP to the other token).
+Before you can sign, the card dry-runs the exact transaction with its minimum (with two steps: each step on its own). If the XRP Ledger couldn't fill it at your slippage, the button stays off and the card says what works: a higher slippage (one click sets it), a smaller amount, or two separate swaps through XRP. The dry run of the second step needs that much XRP in your wallet already; if it is missing, the card offers the two separate swaps.
 
 The **Route** line shows the steps, for example *FUZZY → XRP → RLUSD · order book*. The ledger picks the final route at the moment it applies the swap. What is guaranteed is the most you pay and the least you get. A missing trust line for the token you get is set in the same transaction, and so is the platform fee, if there is one. At least one of the two tokens needs an XRP pool, because the swap's value in XRP decides the limit per swap and the fee.
 

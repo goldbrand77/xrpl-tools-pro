@@ -10,6 +10,7 @@ import { resetDatabase, newAgent, loginAs, teardown, query } from "./helpers/set
 import { startFakeXrpl } from "./helpers/fake-xrpl.js";
 import { saveGroup, resetSettingsCache } from "../src/services/settings.js";
 import * as sw from "../src/xrpl/swap.js";
+import { getJson, setJson } from "../src/db/redis.js";
 
 const { Payload } = createRequire(import.meta.url)("xumm-sdk/dist/src/Payload.js");
 const KEY = "00000000-0000-4000-8000-000000000000";
@@ -32,6 +33,9 @@ const tokB = { currency: RLU, issuer: issuerB };
 const tokN = { currency: NOP, issuer: issuerA };
 let lineB = "0"; // the user's RLUSD line, null = none
 let offerRate = null; // bridged offer: RLUSD per FUZZY, null = not filled (tecKILLED)
+let offerNoLimit = false; // the bridged offer fills only with a tiny minimum (killed at any real price limit)
+let steps = false; // the two steps through XRP fill: FUZZY -> XRP at 0.01 XRP, XRP -> RLUSD at 2 RLUSD
+let stepFunded = true; // the wallet holds the XRP the second step's dry run sells
 let pathRate = 0.0198; // path finding: RLUSD per FUZZY, null = no route
 let findReq = null;
 let sims = [];
@@ -50,6 +54,22 @@ const filled = (tx, give, got, venue) => ({ engine_result: "tesSUCCESS", applied
     : { ModifiedNode: { LedgerEntryType: "Offer", FinalFields: { TakerGets: "100", TakerPays: { ...tokB, value: "1" } }, PreviousFields: {} } },
   state(tokA, "5000", String(5000 - give)), state(tokB, "0", String(got))] } });
 // path finding answers with the extra fields a real node adds to each step (type, type_hex): they never reach a transaction
+const killed = (tx) => ({ engine_result: "tecKILLED", applied: false, tx_json: tx, meta: { TransactionResult: "tecKILLED", AffectedNodes: [] } });
+const xrpNode = (before, after) => ({ ModifiedNode: { LedgerEntryType: "AccountRoot", FinalFields: { Account: me, Balance: String(after) }, PreviousFields: { Balance: String(before) } } });
+const venue = { ModifiedNode: { LedgerEntryType: "AccountRoot", FinalFields: { Account: issuerB, AMMID: "AB", Balance: "1" }, PreviousFields: { Balance: "2" } } };
+/** One step of a swap through XRP: an offer that sells a token for XRP, or XRP for a token. */
+function stepSim(tx) {
+  if (!steps) return killed(tx);
+  const fee = Number(tx.Fee || 0);
+  const ok = (nodes) => ({ engine_result: "tesSUCCESS", applied: false, tx_json: tx, meta: { TransactionResult: "tesSUCCESS", AffectedNodes: [venue, ...nodes] } });
+  if (typeof tx.TakerPays === "string") {
+    const give = Number(tx.TakerGets.value);
+    return ok([xrpNode(60_000_000, 60_000_000 + give * 10_000 - fee), state(tokA, "5000", String(5000 - give))]);
+  }
+  if (!stepFunded) return { engine_result: "tecUNFUNDED_OFFER", applied: false, tx_json: tx, meta: { TransactionResult: "tecUNFUNDED_OFFER", AffectedNodes: [] } };
+  const drops = Number(tx.TakerGets);
+  return ok([xrpNode(60_000_000, 60_000_000 - drops - fee), state(tokB, "0", String(+(drops / 500_000).toFixed(6)))]);
+}
 const PATHS = [[{ currency: "XRP", type: 16, type_hex: "0000000000000010" }, { currency: RLU, issuer: issuerB, type: 48, type_hex: "0000000000000030" }]];
 
 before(async () => {
@@ -75,7 +95,8 @@ before(async () => {
       const tx = req.tx_json;
       sims.push(tx);
       if (tx.TransactionType === "OfferCreate") {
-        if (offerRate === null) return { engine_result: "tecKILLED", applied: false, tx_json: tx, meta: { TransactionResult: "tecKILLED", AffectedNodes: [] } };
+        if (typeof tx.TakerGets === "string" || typeof tx.TakerPays === "string") return stepSim(tx);
+        if (offerRate === null || (offerNoLimit && Number(tx.TakerPays.value) > 0.001)) return killed(tx);
         const give = Number(tx.TakerGets.value);
         return filled(tx, give, +(give * offerRate).toFixed(6), "Offer");
       }
@@ -152,6 +173,71 @@ describe("route swaps", () => {
     const { swap } = sw.batchParts(created[0].txjson);
     assert.deepEqual([swap.TransactionType, swap.TakerGets, swap.TakerPays], ["OfferCreate", { ...tokA, value: "1000" }, { ...tokB, value: "19.8005" }]);
     offerRate = null;
+  });
+
+  test("RS-117: one offer can't fill with a limit and no path: two steps through XRP in ONE Batch, each with its limit", async () => {
+    lineB = "0"; offerRate = 0.0734; offerNoLimit = true; pathRate = null; steps = true; stepFunded = true;
+    const q = (await quote({})).body;
+    assert.equal(q.ok, true, JSON.stringify(q));
+    assert.equal(q.can_swap, true, JSON.stringify(q.errors));
+    assert.deepEqual(q.quote.route, { via: "STEPS", hops: ["FUZZY", "XRP", "RLUSD"], venues: ["AMM"], xrp: "9.95", xrp_kept_up_to: "0.05" });
+    assert.deepEqual(q.quote.get, { expected: "19.9", minimum: "19.8005", currency: "RLUSD", issuer: issuerB });
+    assert.deepEqual(q.quote.platform_fee, { bps: 100, xrp: "0.1" });
+    created = [];
+    const r = await agent.postJson("/api/v1/swap/start", { quote_id: q.quote_id });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.swap.steps, "FUZZY → XRP → RLUSD, two swaps in the same transaction");
+    assert.match(created[0].custom_meta.instruction, /in two steps through XRP/);
+    const tx = created[0].txjson;
+    const { trust, swap, swap2, fee } = sw.batchParts(tx);
+    assert.equal(trust, null);
+    assert.deepEqual([swap.TransactionType, swap.TakerGets, swap.TakerPays], ["OfferCreate", { ...tokA, value: "1000" }, "9950000"], "first step: all FUZZY for at least 9.95 XRP");
+    assert.deepEqual([swap2.TransactionType, swap2.TakerGets, swap2.TakerPays], ["OfferCreate", "9950000", { ...tokB, value: "19.8005" }], "second step: exactly those XRP for at least the minimum");
+    for (const t of [swap, swap2]) assert.equal(t.Flags, sw.TF_SELL | sw.TF_FILL_OR_KILL | sw.TF_INNER_BATCH);
+    assert.deepEqual([fee.Destination, fee.Amount], [feeWallet, "100000"]);
+    assert.equal(tx.Flags, sw.TF_ALL_OR_NOTHING);
+    assert.doesNotThrow(() => xrpl.validate(structuredClone(tx)));
+    const [log] = await query("SELECT via, min_out FROM swap_log WHERE swap_uid = ?", [r.body.swap_id]);
+    assert.deepEqual({ ...log }, { via: "STEPS", min_out: "19.8005" });
+
+    // the ledger applied both steps: the user gave 1000 FUZZY, got 19.85 RLUSD, 0.04 XRP of the first step stayed
+    const id = r.body.swap_id;
+    const row = await getJson(`swap:${id}`);
+    const hash = "C".repeat(64);
+    await setJson(`swap:${id}`, { ...row, status: "submitted", tx_hash: hash }, 600);
+    const ids = sw.innerHashes(row.expected);
+    const parts = sw.batchParts(row.expected);
+    node.set("tx", (req) => {
+      const at = { validated: true, ledger_index: 9 };
+      if (req.transaction === hash) return { ...at, tx_json: row.expected, meta: { TransactionResult: "tesSUCCESS", AffectedNodes: [] } };
+      if (req.transaction === ids.swap) return { ...at, tx_json: parts.swap, meta: { TransactionResult: "tesSUCCESS", AffectedNodes: [xrpNode(60_000_000, 69_990_000), state(tokA, "5000", "4000")] } };
+      if (req.transaction === ids.swap2) return { ...at, tx_json: parts.swap2, meta: { TransactionResult: "tesSUCCESS", AffectedNodes: [xrpNode(69_990_000, 60_040_000), state(tokB, "0", "19.85")] } };
+      if (req.transaction === ids.fee) return { ...at, tx_json: parts.fee, meta: { TransactionResult: "tesSUCCESS", AffectedNodes: [] } };
+      throw Object.assign(new Error("no"), { error: "txnNotFound" });
+    });
+    const st = (await agent.get(`/api/v1/swap/status/${id}`)).body;
+    assert.equal(st.status, "success", JSON.stringify(st));
+    assert.deepEqual([st.gave, st.got], [{ amount: "1000", currency: "FUZZY" }, { amount: "19.85", currency: "RLUSD" }]);
+    assert.match(st.message, /0\.04 XRP from the first step stayed in your wallet/);
+    assert.equal(st.fee.status, "PAID");
+
+    // a Batch where the second step sells more XRP than the first one surely brings is never accepted
+    const bad = sw.batchTx({ swap: parts.swap, swap2: { ...parts.swap2, TakerGets: "9950001" } });
+    assert.equal(sw.batchParts(bad), null);
+    assert.equal(sw.batchParts(sw.batchTx({ swap: parts.swap, swap2: parts.swap2 })).swap2.TakerGets, "9950000", "two steps need no fee or trust line to be a Batch");
+    offerRate = null; offerNoLimit = false; steps = false;
+  });
+
+  test("RS-117: the wallet lacks the XRP for the second step's dry run: the card asks for two separate swaps", async () => {
+    lineB = "0"; offerRate = 0.0734; offerNoLimit = true; pathRate = null; steps = true; stepFunded = false;
+    const q = (await quote({})).body;
+    assert.equal(q.ok, true, JSON.stringify(q));
+    assert.equal(q.quote.route.via, "OFFER");
+    assert.equal(q.can_swap, false);
+    assert.equal(q.errors[0].code, "LIMIT_TOO_TIGHT");
+    assert.match(q.errors[0].message, /Swap in two steps instead: FUZZY → XRP, then XRP → RLUSD/);
+    assert.equal((await agent.postJson("/api/v1/swap/start", { quote_id: q.quote_id })).body.code, "LIMIT_TOO_TIGHT");
+    offerRate = null; offerNoLimit = false; steps = false; stepFunded = true;
   });
 
   test("checks: no route, bad tokens, the same token, no XRP price, the limit per swap", async () => {

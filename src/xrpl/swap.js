@@ -186,6 +186,20 @@ export function swapTx({ account, direction, inUnits, minOut, token, pair = null
   };
 }
 
+/**
+ * Two steps through XRP (Sprint 13, RS-117), for a token -> token swap that one fill-or-kill offer can't fill with a
+ * price limit: sell exactly `inUnits` of the given token for at least `xrpUnits` drops, then sell exactly those
+ * `xrpUnits` drops for at least `minOut` of the bought token. Both are fill-or-kill offers and go into ONE Batch with
+ * tfAllOrNothing, so the ledger applies both or neither. The second step sells only the XRP the first one surely
+ * brings: what the first step gets above that stays in the wallet.
+ */
+export function stepsTx({ account, pair, inUnits, xrpUnits, minOut }) {
+  return [
+    swapTx({ account, direction: "TOKEN_XRP", inUnits, minOut: xrpUnits, token: pair.give }),
+    swapTx({ account, direction: "XRP_TOKEN", inUnits: xrpUnits, minOut, token: pair.get })
+  ];
+}
+
 /** The platform fee: a plain XRP payment to the fee wallet. */
 export function feeTx({ account, feeAccount, feeTag = null, feeDrops }) {
   const tx = { TransactionType: "Payment", Account: account, Destination: feeAccount, Amount: BigInt(feeDrops).toString(), Memos: [creditMemo("Paid swap fee")] };
@@ -254,27 +268,34 @@ export function trustTx({ account, token }) {
 
 /**
  * Swap with a new trust line and/or the platform fee as ONE transaction: a Batch with tfAllOrNothing, in the order
- * trust line, swap, fee. The ledger applies all or nothing, so the fee is paid and the trust line is set only when
+ * trust line, swap (a swap in two steps: both offers), fee. The ledger applies all or nothing, so the fee is paid and the trust line is set only when
  * the swap goes through (a swap that is not filled is tecKILLED, and then nothing is applied).
  */
-export function batchTx({ swap, fee = null, trust = null }) {
-  const raw = [trust, swap, fee].filter(Boolean).map((t) => ({ RawTransaction: asInner(t) }));
+export function batchTx({ swap, swap2 = null, fee = null, trust = null }) {
+  const raw = [trust, swap, swap2, fee].filter(Boolean).map((t) => ({ RawTransaction: asInner(t) }));
   return { TransactionType: "Batch", Account: swap.Account, Flags: TF_ALL_OR_NOTHING, RawTransactions: raw };
 }
 
-/** Trust line (or null), swap and fee payment (or null) inside a Batch, or null when the Batch is not exactly that. */
+/**
+ * Trust line (or null), swap, second step (or null) and fee payment (or null) inside a Batch, or null when the Batch is
+ * not exactly that.
+ */
 export function batchParts(tx) {
   if (!tx || tx.TransactionType !== "Batch" || plainFlags(tx.Flags) !== TF_ALL_OR_NOTHING) return null;
   const raw = (Array.isArray(tx.RawTransactions) ? tx.RawTransactions : []).map((r) => r?.RawTransaction);
-  if (raw.length < 2 || raw.length > 3 || !raw.every(isInner) || raw.some((r) => r.Account !== tx.Account)) return null;
+  if (raw.length < 2 || raw.length > 4 || !raw.every(isInner) || raw.some((r) => r.Account !== tx.Account)) return null;
   const list = [...raw];
   const trust = list[0]?.TransactionType === "TrustSet" ? list.shift() : null;
   const swap = list.shift();
+  const swap2 = swap?.TransactionType === "OfferCreate" && list[0]?.TransactionType === "OfferCreate" ? list.shift() : null;
   const fee = list[0]?.TransactionType === "Payment" ? list.shift() : null;
   // The swap: an offer, or a route swap (a Payment to the account itself; the fee payment goes to another account).
   const swapOk = swap?.TransactionType === "OfferCreate" || (swap?.TransactionType === "Payment" && swap.Destination === tx.Account);
-  if (list.length || !swapOk || (fee && fee.Destination === tx.Account) || (!trust && !fee)) return null;
-  return { trust, swap, fee };
+  // Two steps: the first sells a token for XRP, the second sells at most the XRP the first one surely brings.
+  const stepsOk = !swap2 || (typeof swap.TakerPays === "string" && typeof swap.TakerGets === "object" && typeof swap2.TakerGets === "string"
+    && typeof swap2.TakerPays === "object" && /^\d+$/.test(swap.TakerPays) && /^\d+$/.test(swap2.TakerGets) && BigInt(swap2.TakerGets) <= BigInt(swap.TakerPays));
+  if (list.length || !swapOk || !stepsOk || (fee && fee.Destination === tx.Account) || (!trust && !fee && !swap2)) return null;
+  return { trust, swap, swap2, fee };
 }
 
 const TRUST_KEYS = new Set(["TransactionType", "Account", "LimitAmount", "Flags", "Memos", "Fee", "Sequence", "LastLedgerSequence",
@@ -293,7 +314,8 @@ const bothOrNone = (a, b, same) => (a ? !!b && same(a, b) : !b);
 export function sameBatch(tx, expected) {
   const a = batchParts(tx);
   const b = batchParts(expected);
-  return !!a && !!b && tx.Account === expected.Account && sameSwap(a.swap, b.swap) && bothOrNone(a.fee, b.fee, sameFee) && bothOrNone(a.trust, b.trust, sameTrust);
+  return !!a && !!b && tx.Account === expected.Account && sameSwap(a.swap, b.swap) && bothOrNone(a.swap2, b.swap2, sameSwap)
+    && bothOrNone(a.fee, b.fee, sameFee) && bothOrNone(a.trust, b.trust, sameTrust);
 }
 
 /** Before signing: exactly the approved Batch, with no other field inside or outside. */
@@ -302,15 +324,15 @@ export function batchInScope(tx, expected) {
   const a = batchParts(tx);
   const b = batchParts(expected);
   if (!a || !b || tx.Account !== expected.Account) return false;
-  return swapInScope(a.swap, b.swap) && bothOrNone(a.fee, b.fee, (x, y) => feeInScope(withoutInnerFlag(x), withoutInnerFlag(y)))
+  return swapInScope(a.swap, b.swap) && bothOrNone(a.swap2, b.swap2, swapInScope) && bothOrNone(a.fee, b.fee, (x, y) => feeInScope(withoutInnerFlag(x), withoutInnerFlag(y)))
     && bothOrNone(a.trust, b.trust, trustInScope) && feeOk(tx) && fixedOk(tx, expected);
 }
 
-/** Ids of the inner trust line, swap and fee payment (known before signing: inner transactions carry no signature). */
+/** Ids of the inner trust line, swap, second step and fee payment (known before signing: inner transactions carry no signature). */
 export function innerHashes(tx) {
   const p = batchParts(tx);
   const id = (t) => (t ? hashes.hashSignedTx(t) : null);
-  return p ? { trust: id(p.trust), swap: id(p.swap), fee: id(p.fee) } : null;
+  return p ? { trust: id(p.trust), swap: id(p.swap), swap2: id(p.swap2), fee: id(p.fee) } : null;
 }
 
 // ---------- reading results ----------
@@ -509,8 +531,27 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
     limit_bps: limitBps,
     impact_bps: priceImpactBps({ direction, inUnits: Number(inUnits), outUnits: Number(expected), marketPrice }),
     price: xrpIn ? Number(expected) / Number(inUnits) : Number(inUnits) / Number(expected), // RLUSD per XRP
+    traded: tradedOf(res?.result?.meta ?? res?.meta),
     ...fill
   };
+}
+
+/**
+ * Quote of a token -> token swap in two steps through XRP (RS-117): each step is dry-run on its own with its real
+ * limit (the node can't dry-run a whole Batch). The second step sells the first step's least XRP, so the dry run of
+ * the second step needs that much spendable XRP in the wallet already; without it: INSUFFICIENT_FUNDS.
+ * Returns { expected_out_units, xrp_units, xrp_expected_units, venues } or { error, code }.
+ */
+export async function quoteSteps({ request, account, amountUnits, limitBps, pair }) {
+  const first = await quoteSwap({ request, account, direction: "TOKEN_XRP", amountUnits, limitBps, token: pair.give });
+  if (first.error) return first;
+  if (first.fills !== true) return { code: "STEP_KILLED", error: `${tokenName(pair.give)} → XRP can't be filled at this slippage.` };
+  const xrp = first.min_out_units;
+  const second = await quoteSwap({ request, account, direction: "XRP_TOKEN", amountUnits: xrp, limitBps, token: pair.get });
+  if (second.error) return second;
+  if (second.fills !== true) return { code: "STEP_KILLED", error: `XRP → ${tokenName(pair.get)} can't be filled at this slippage.` };
+  const venues = [...new Set([...(first.traded?.venues || []), ...(second.traded?.venues || [])])];
+  return { expected_out_units: second.expected_out_units, xrp_units: xrp, xrp_expected_units: first.expected_out_units, venues };
 }
 
 /**
@@ -762,7 +803,8 @@ export function publicQuote(q) {
       give: { amount: fromUnits(q.amount_units), currency: tokenName(g), issuer: g.issuer },
       get: { expected: fromUnits(q.net_expected_units), minimum: fromUnits(q.net_min_units > 0n ? q.net_min_units : 0n), currency: tokenName(t), issuer: t.issuer },
       pool: q.pool,
-      route: q.via ? { via: q.via, hops: q.route?.hops || [tokenName(g), tokenName(t)], venues: q.route?.venues || [] } : null,
+      route: q.via ? { via: q.via, hops: q.route?.hops || [tokenName(g), tokenName(t)], venues: q.route?.venues || [],
+        ...(q.via === "STEPS" ? { xrp: fromUnits(BigInt(q.route.xrp_units)), xrp_kept_up_to: fromUnits(BigInt(q.route.xrp_expected_units) - BigInt(q.route.xrp_units)) } : {}) } : null,
       price_get_per_give: Number(q.price.toPrecision(8)),
       give_xrp: q.give_xrp_drops > 0n ? fromUnits(q.give_xrp_drops) : null,
       limit_bps: q.limit_bps,

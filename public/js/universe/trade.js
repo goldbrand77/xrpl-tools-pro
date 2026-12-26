@@ -249,12 +249,14 @@ function swapView(p, risk, { side: startSide = null, picker = null } = {}) {
       res.trust_line ? h("p", { class: "note" }, `You have no ${pair ? q.get.currency : p.code} trust line yet: it is set in the same transaction (0.2 XRP stay locked as reserve while it exists).`) : null,
       route ? h("p", { class: "note" }, q.route?.via === "PATHS"
         ? `Route found by the XRP Ledger's path finding. The ledger picks the final route when it applies the swap: you pay at most ${fmt(q.give.amount)} ${q.give.currency} and get at least ${fmt(q.get.minimum)} ${q.get.currency}, or nothing happens.`
-        : "The XRP Ledger fills this as one offer, bridged through XRP where that gives the better price. The quote above is the ledger's own dry run.")
+        : q.route?.via === "STEPS"
+          ? `Two swaps in one transaction: ${q.give.currency} → ${fmt(q.route.xrp)} XRP, then those XRP → ${q.get.currency}. Each step has its own price limit, and the ledger applies both or neither.${Number(q.route.xrp_kept_up_to) > 0 ? ` If the first step brings more XRP than that, the rest (up to about ${fmt(q.route.xrp_kept_up_to)} XRP) stays in your wallet.` : ""} The quote above is the ledger's own dry run of each step.`
+          : "The XRP Ledger fills this as one offer, bridged through XRP where that gives the better price. The quote above is the ledger's own dry run.")
         : pair ? h("p", { class: "note" }, "The XRP Ledger fills this at the best price it finds: this pool, the order book, or both tokens' XRP pools in a row. The quote above is the ledger's own dry run.") : null,
       ...(res.warnings || []).map((w) => h("p", { class: "note warn" }, w.message)),
       ...(res.errors || []).filter((e) => e.code !== "IMPACT_CONFIRM").map((e) => h("p", { class: "note bad" }, e.message,
         e.code === "LIMIT_TOO_TIGHT" && e.need_bps ? h("button", { type: "button", class: "linkish", onclick: () => { slip.value = String(Math.min(Number(slip.max), e.need_bps)); slip.dispatchEvent(new Event("input")); } }, ` Set ${pct(e.need_bps)}`) : null)),
-      h("p", { class: "note" }, q.route?.via === "PATHS" ? `At least the amount above or nothing. Memo: ${res.memo}.` : `All at once at this limit or nothing (fill or kill). Memo: ${res.memo}.`)].filter(Boolean));
+      h("p", { class: "note" }, q.route?.via === "PATHS" ? `At least the amount above or nothing. Memo: ${res.memo}.` : q.route?.via === "STEPS" ? `Both steps all at once at their limits or nothing (fill or kill). Memo: ${res.memo}.` : `All at once at this limit or nothing (fill or kill). Memo: ${res.memo}.`)].filter(Boolean));
     impactBox.hidden = !(q.impact_bps > 500);
     if (impactBox.hidden) impactOk.checked = false;
     st.quote.can = res.can_swap || ((res.errors || []).every((e) => e.code === "IMPACT_CONFIRM") && impactOk.checked);
@@ -443,7 +445,7 @@ function statusLine(el) {
 /** "FUZZY → XRP → RLUSD · AMM + order book" */
 function routeText(r) {
   const venues = (r.venues || []).join(" + ");
-  return `${(r.hops || []).join(" → ")}${venues ? ` · ${venues}` : ""}`;
+  return `${(r.hops || []).join(" → ")}${r.via === "STEPS" ? " · two steps" : ""}${venues ? ` · ${venues}` : ""}`;
 }
 
 function riskWarning(p, risk) {
