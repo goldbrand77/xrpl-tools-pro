@@ -122,6 +122,8 @@ The XRP Ledger finds the route itself: through XRP, other currencies, AMM pools 
 - **One offer**, bridged through XRP where that pays more. It fills at once at your limit or not at all, like every other swap.
 - **A route along the paths the ledger found**: a payment from your wallet to your own wallet in the other token. You pay at most the amount you typed and get at least the amount under **At least**. If the ledger can't deliver that much, nothing happens and only the network fee is used.
 
+Before you can sign, the card dry-runs the exact transaction with its minimum. If the XRP Ledger couldn't fill it all at once at your slippage, the button stays off and the card says what works: a higher slippage (one click sets it), a smaller amount, or two steps through XRP (first your token to XRP, then XRP to the other token).
+
 The **Route** line shows the steps, for example *FUZZY → XRP → RLUSD · order book*. The ledger picks the final route at the moment it applies the swap. What is guaranteed is the most you pay and the least you get. A missing trust line for the token you get is set in the same transaction, and so is the platform fee, if there is one. At least one of the two tokens needs an XRP pool, because the swap's value in XRP decides the limit per swap and the fee.
 
 ## Good to know

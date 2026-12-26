@@ -491,7 +491,8 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
   if (sim.error) return sim;
   const expected = sim.expected_out_units;
   const min = minOutUnits(expected, limitBps);
-  if (isPair(direction)) return { ...pairQuote({ amountUnits, expected, limitBps, fee, marketPrice, giveXrpPerToken }), traded: tradedOf(res?.result?.meta ?? res?.meta) };
+  const fill = await limitCheck({ request, fee: probe.Fee, expected, limitBps, build: (m) => swapTx({ account, direction, inUnits, minOut: m, token, pair }) });
+  if (isPair(direction)) return { ...pairQuote({ amountUnits, expected, limitBps, fee, marketPrice, giveXrpPerToken }), traded: tradedOf(res?.result?.meta ?? res?.meta), ...fill };
   const feeDrops = isXrpIn(direction) ? platformFeeDrops({ direction, amountUnits, feeBps: fee.bps }) : platformFeeDrops({ direction, amountUnits, expectedOutUnits: expected, feeBps: fee.bps });
   const xrpIn = isXrpIn(direction);
   return {
@@ -507,8 +508,45 @@ export async function quoteSwap({ request, account, direction, amountUnits, limi
     fee_drops: feeDrops,
     limit_bps: limitBps,
     impact_bps: priceImpactBps({ direction, inUnits: Number(inUnits), outUnits: Number(expected), marketPrice }),
-    price: xrpIn ? Number(expected) / Number(inUnits) : Number(inUnits) / Number(expected) // RLUSD per XRP
+    price: xrpIn ? Number(expected) / Number(inUnits) : Number(inUnits) / Number(expected), // RLUSD per XRP
+    ...fill
   };
+}
+
+/**
+ * The quote's own dry run uses a tiny minimum. This one dry-runs the offer that is really sent, with its minimum.
+ * A fill-or-kill offer stops where the NEXT unit is worse than its limit price, so with a large price impact (for example
+ * through two order books) it can be killed although the average price is well inside the slippage. Seen on 2026-12-26:
+ * 10,000 ARMY → FUZZY got 73,430 FUZZY with no minimum and was killed with a minimum of 70,000.
+ * Returns { fills: true | false | null (unknown), need_bps: the smallest slippage that fills, null if none up to 10 % }.
+ */
+export async function limitCheck({ request, fee, build, expected, limitBps }) {
+  const run = async (bps) => {
+    let r;
+    try { r = await request({ command: "simulate", tx_json: { ...build(minOutUnits(expected, bps)), Fee: fee } }); } catch { return null; }
+    const code = (r?.result ?? r)?.engine_result;
+    return code === "tesSUCCESS" ? true : KILLED_CODES.has(code) ? false : null;
+  };
+  const fills = await run(limitBps);
+  if (fills !== false) return { fills, need_bps: null };
+  if (limitBps >= MAX_LIMIT_BPS || (await run(MAX_LIMIT_BPS)) !== true) return { fills: false, need_bps: null };
+  let lo = limitBps, hi = MAX_LIMIT_BPS; // lo is killed, hi fills; steps of 0.1 % like the slider
+  while (hi - lo > 10) {
+    const mid = Math.max(lo + 10, Math.min(hi - 10, Math.round((lo + hi) / 20) * 10));
+    if ((await run(mid)) === true) hi = mid; else lo = mid;
+  }
+  return { fills: false, need_bps: hi };
+}
+
+/**
+ * The answer when the offer can't be filled at the chosen slippage. steps: [give, get] names of a token -> token swap
+ * through XRP, for the hint to swap in two steps.
+ */
+export function limitError(q, steps = null) {
+  if (q.need_bps) return { code: "LIMIT_TOO_TIGHT", field: "limit_bps", need_bps: q.need_bps, message: `At this slippage the XRP Ledger can't fill the whole amount at once: the price moves too much along the way. Set the slippage to at least ${q.need_bps / 100} % or swap a smaller amount.` };
+  return { code: "LIMIT_TOO_TIGHT", field: "amount", need_bps: null, message: steps
+    ? `The XRP Ledger can't fill this swap at once with a price limit right now, even at 10 % slippage (it would only go through without any protection). Swap in two steps instead: ${steps[0]} → XRP, then XRP → ${steps[1]}.`
+    : "The XRP Ledger can't fill this amount at once, even at 10 % slippage. Swap a smaller amount." };
 }
 
 /**

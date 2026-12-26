@@ -252,7 +252,8 @@ async function quoteRouted(owner, body, settings) {
     const why = [offer, route].find((x) => x.code && !["NO_LIQUIDITY", "NO_ROUTE"].includes(x.code)) || route;
     return { status: ["SIMULATE_UNSUPPORTED", "ROUTE_UNSUPPORTED", "NETWORK_BUSY"].includes(why.code) ? 503 : 409, body: { ok: false, error: why.error, code: why.code } };
   }
-  const usePaths = routeOut > offerOut;
+  // The path payment checks only the total it delivers; an offer that can't fill at the limit is never chosen over it.
+  const usePaths = routeOut > offerOut || (routeOut > 0n && offer.fills === false);
   const expected = usePaths ? routeOut : offerOut;
   // XRP values: the given token's own XRP price, else through the bought token's price and this quote.
   const giveXrpPerToken = gx ?? (tx * Number(expected)) / Number(parsed.amount_units);
@@ -261,6 +262,7 @@ async function quoteRouted(owner, body, settings) {
   Object.assign(q, {
     pool: null, pair, token: give, token_name: sw.tokenName(get), new_line: !acct.get.line,
     via: usePaths ? "PATHS" : "OFFER",
+    fills: usePaths ? null : offer.fills, need_bps: usePaths ? null : offer.need_bps,
     route: usePaths
       ? { paths: route.paths, out_units: q.expected_out_units.toString(), hops: route.hops, venues } // text: the stored quote keeps only top-level BigInts
       : { hops: offer.traded?.xrp ? [sw.tokenName(give), "XRP", sw.tokenName(get)] : [sw.tokenName(give), sw.tokenName(get)], venues }
@@ -356,6 +358,7 @@ async function claimQuote(req, res) {
   const q = await swaps.takeQuote(owner, req.body?.quote_id);
   if (!q) { res.status(409).json({ ok: false, error: "This price is no longer valid. Please get a new one.", code: "QUOTE_EXPIRED" }); return null; }
   if (feeChanged(q, settings, owner.wallet_address)) { res.status(409).json({ ok: false, error: "The platform fee changed. Please get a new price.", code: "QUOTE_EXPIRED" }); return null; }
+  if (q.fills === false) { const e = sw.limitError(q); res.status(409).json({ ok: false, error: e.message, code: e.code, field: e.field, errors: [e] }); return null; }
   const blocked = await swaps.swapGate(owner, settings);
   if (blocked) { blockedAnswer(res, blocked); return null; }
   const check = await recheck(owner.wallet_address, q, settings, req.body?.impact_confirmed === true);
@@ -572,6 +575,7 @@ export function swapRouter() {
       return xrplDown(res, err, "quote");
     }
     if (out.status) return res.status(out.status).json(out.body);
+    if (out.quote.fills === false) out.check.errors.push(sw.limitError(out.quote, out.quote.via === "OFFER" ? [sw.tokenName(out.quote.pair.give), sw.tokenName(out.quote.pair.get)] : null));
     const quoteId = await swaps.storeQuote(owner, out.quote);
     return res.json({
       ok: true,

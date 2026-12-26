@@ -73,7 +73,11 @@ export async function advanceRequest(row, kind) {
     }
   }
   if (!row.tx_hash && row.provider === "WALLETCONNECT" && row.wc_error) {
-    return kind.finish(row, "rejected", { code: "USER_DECLINED", message: `Your wallet did not sign: ${row.wc_error}` });
+    // Some wallets sign, submit and then report the ledger's result as an error. A tec result is in a ledger (the
+    // search below finds it with its hash); tef, tem, tel and ter mean the ledger refused it. Anything else: not signed.
+    const code = String(row.wc_error).match(/\b(te[cfmlr][A-Z_]+)\b/)?.[1] || "";
+    if (code && !code.startsWith("tec")) return kind.finish(row, "failed", { code, message: `The XRP Ledger refused the transaction (${code}). Nothing was changed.` });
+    if (!code) return kind.finish(row, "rejected", { code: "USER_DECLINED", message: `Your wallet did not sign: ${row.wc_error}` });
   }
 
   // 2) Ledger: a known hash is verified directly; without a hash from the wallet the transaction is searched for.

@@ -1185,9 +1185,9 @@ function showResults() {
   active = found.length ? 0 : -1;
   list.replaceChildren(...(found.length ? found.map((r, i) => r.route ? h("li", { id: `sr-${i}`, role: "option", class: "route", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
     pairIcons({ iou: true, icon: r.route.give.icon, icon2: r.route.get.icon }, 22),
-    h("span", {}, `Swap ${r.route.give.code} → ${r.route.get.code}`, h("small", {}, r.route.many
-      ? `${tokenLabel(r.route.give)} → ${tokenLabel(r.route.get)} · route`
-      : "no direct pool · best route by the XRP Ledger")),
+    h("span", {}, `Swap ${r.route.give.code} → ${r.route.get.code}`, ...(r.route.many
+      ? [h("small", { title: `${r.route.give.code} by ${r.route.give.issuer}` }, `pay ${tokenLabel(r.route.give)}`), h("small", { title: `${r.route.get.code} by ${r.route.get.issuer}` }, `get ${tokenLabel(r.route.get)}`)]
+      : [h("small", {}, "no direct pool · best route by the XRP Ledger")])),
     h("span", { class: "k" }, r.route.many ? `${big(r.route.size)} XRP` : "route", maxRisk(r.route.give, r.route.get) !== undefined ? h("span", { style: "margin-left:6px" }, shieldIcon(maxRisk(r.route.give, r.route.get), 13, r.route.give.rt || r.route.get.rt)) : null)) : h("li", { id: `sr-${i}`, role: "option", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
     r.account ? h("span", { class: "ph", style: "width:22px;height:22px;background:#f472b6" }) : pairIcons(r, 22),
     r.account ? h("span", {}, "Open account", h("small", {}, r.account))

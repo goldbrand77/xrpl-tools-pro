@@ -252,7 +252,8 @@ function swapView(p, risk, { side: startSide = null, picker = null } = {}) {
         : "The XRP Ledger fills this as one offer, bridged through XRP where that gives the better price. The quote above is the ledger's own dry run.")
         : pair ? h("p", { class: "note" }, "The XRP Ledger fills this at the best price it finds: this pool, the order book, or both tokens' XRP pools in a row. The quote above is the ledger's own dry run.") : null,
       ...(res.warnings || []).map((w) => h("p", { class: "note warn" }, w.message)),
-      ...(res.errors || []).filter((e) => e.code !== "IMPACT_CONFIRM").map((e) => h("p", { class: "note bad" }, e.message)),
+      ...(res.errors || []).filter((e) => e.code !== "IMPACT_CONFIRM").map((e) => h("p", { class: "note bad" }, e.message,
+        e.code === "LIMIT_TOO_TIGHT" && e.need_bps ? h("button", { type: "button", class: "linkish", onclick: () => { slip.value = String(Math.min(Number(slip.max), e.need_bps)); slip.dispatchEvent(new Event("input")); } }, ` Set ${pct(e.need_bps)}`) : null)),
       h("p", { class: "note" }, q.route?.via === "PATHS" ? `At least the amount above or nothing. Memo: ${res.memo}.` : `All at once at this limit or nothing (fill or kill). Memo: ${res.memo}.`)].filter(Boolean));
     impactBox.hidden = !(q.impact_bps > 500);
     if (impactBox.hidden) impactOk.checked = false;
