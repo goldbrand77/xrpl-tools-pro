@@ -106,7 +106,7 @@ People join with X or Google. Their new wallet is created in their browser and s
 | Key | Type | Default | Env fallback | Notes |
 | --- | --- | --- | --- | --- |
 | `social.x_enabled` | bool | `false` | `SOCIAL_X_ENABLED` | Join with X. Shows "Continue with X" in the connect window. Needs the client ID and secret below and the passkey wallet. |
-| `social.x_client_id` | string | `(empty)` | `SOCIAL_X_CLIENT_ID` | X client ID (OAuth 2.0). X developer portal → your app → Keys and tokens. Callback address: your site + /api/v1/onboarding/social/x/callback |
+| `social.x_client_id` | string | `(empty)` | `SOCIAL_X_CLIENT_ID` | X client ID (OAuth 2.0). X developer portal → your app → Keys and tokens → OAuth 2.0 Client ID and Client Secret (not the Consumer Key, Consumer Key Secret or Bearer Token). Callback address: your site + /api/v1/onboarding/social/x/callback |
 | `social.x_client_secret` | secret 🔒 | `(empty)` | `SOCIAL_X_CLIENT_SECRET` | X client secret (OAuth 2.0) |
 | `social.google_enabled` | bool | `false` | `SOCIAL_GOOGLE_ENABLED` | Join with Google. Shows "Continue with Google" in the connect window. Needs the client ID and secret below and the passkey wallet. |
 | `social.google_client_id` | string | `(empty)` | `SOCIAL_GOOGLE_CLIENT_ID` | Google client ID. Google Cloud console → Credentials → OAuth client ID (Web application). Redirect URI: your site + /api/v1/onboarding/social/google/callback |

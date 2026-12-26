@@ -10,6 +10,7 @@ import { countActiveCredentials } from "../webauthn/store.js";
 import { xamanConfig, getXumm } from "../providers/xaman.js";
 import { wcConfig, getWcClient } from "../providers/walletconnect.js";
 import { getWebAuthnConfig } from "../webauthn/config.js";
+import { SOCIAL_PROVIDERS, providerConfig, providerName } from "../services/social.js";
 import { requireAdmin, clientIp } from "../middleware/security.js";
 import { query } from "../db/mysql.js";
 import { listAdmins, addAdmin, removeAdmin } from "../services/setup.js";
@@ -42,11 +43,13 @@ async function providerOverview() {
   const xc = await xamanConfig();
   const wcc = await wcConfig();
   const wa = await getWebAuthnConfig();
+  const social = await Promise.all(SOCIAL_PROVIDERS.map(providerConfig));
   return [
     { id: "xaman", name: "Xaman", enabled: xc.enabled, configured: xc.configured },
     { id: "walletconnect", name: "WalletConnect", enabled: wcc.enabled, configured: wcc.configured, note: wcc.chainId },
     { id: "webauthn", name: "Passkey login", enabled: wa.enabled, configured: !!(wa.rpId && wa.expectedOrigin), note: wa.rpId },
-    { id: "vault", name: "Passkey wallet", enabled: wa.enabled && wa.vault.enabled, configured: true, note: wa.vault.pinEnabled ? "PRF + PIN fallback" : "PRF only" }
+    { id: "vault", name: "Passkey wallet", enabled: wa.enabled && wa.vault.enabled, configured: true, note: wa.vault.pinEnabled ? "PRF + PIN fallback" : "PRF only" },
+    ...social.map((c) => ({ id: `social-${c.provider}`, name: `Join with ${providerName(c.provider)}`, enabled: c.enabled && wa.enabled && wa.vault.enabled, configured: c.configured, note: "Settings → Social login" }))
   ];
 }
 

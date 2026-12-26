@@ -76,7 +76,13 @@ X or Google is only for joining. People who joined before log in with the passke
 
 Social login needs the passkey wallet switched on (see above). To set it up:
 
-- **X:** in the X developer portal, open your app → **User authentication settings**. Type of app: **Web App**. Permissions: **Read**. Callback address: your site's address followed by `/api/v1/onboarding/social/x/callback`, for example `https://example.com/api/v1/onboarding/social/x/callback`. Then copy the **OAuth 2.0** client ID and client secret (under **Keys and tokens**) into the fields here.
+- **X:** in the X developer portal, open your app → **Settings** → **User authentication settings** → **Set up** (or **Edit**):
+  - **App permissions:** Read is enough for joining. If the same X app also posts for your site, choose **Read and write**.
+  - **Type of App:** **Web App, Automated App or Bot**.
+  - **Callback URI / Redirect URL:** your site's address followed by `/api/v1/onboarding/social/x/callback`, for example `https://example.com/api/v1/onboarding/social/x/callback`. One X app can have several callback addresses.
+  - **Website URL:** your site's address.
+
+  After **Save**, X shows the **OAuth 2.0 Client ID** and **Client Secret** once. Copy both into the fields here. If you missed the secret, open **Keys and tokens** → **OAuth 2.0 Client ID and Client Secret** and choose **Regenerate**. The **Consumer Key**, **Consumer Key Secret** and **Bearer Token** on the same page are X's older keys (OAuth 1.0a). Social login doesn't use them.
 - **Google:** in the Google Cloud console, open **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**. Authorized redirect URI: your site's address followed by `/api/v1/onboarding/social/google/callback`. Fill in the consent screen with your site's name and the scopes `openid`, `email` and `profile`. Copy the client ID and client secret here.
 
 Switch **Join with X** or **Join with Google** on and save. The buttons appear in the connect window.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import crypto from "node:crypto";
 import xrpl from "xrpl";
-import { resetDatabase, newAgent, teardown, query } from "./helpers/setup.js";
+import { resetDatabase, newAgent, teardown, query, loginAs, adminWallet } from "./helpers/setup.js";
 import { SoftAuthenticator } from "./helpers/authenticator.js";
 import { saveGroup, resetSettingsCache } from "../src/services/settings.js";
 
@@ -83,6 +83,15 @@ describe("social login", () => {
     assert.deepEqual((await a.get("/api/v1/connect/config")).body.social, { x: true, google: false });
     assert.equal((await a.postJson("/api/v1/onboarding/social/start", { provider: "google" })).body.code, "SOCIAL_DISABLED");
     assert.equal((await a.postJson("/api/v1/onboarding/social/start", { provider: "facebook" })).body.code, "SOCIAL_PROVIDER");
+    const admin = await newAgent();
+    await loginAs(admin, adminWallet.classicAddress);
+    assert.match((await admin.get("/admin/settings")).text, /href="\/admin\/settings\/social"[\s\S]*?Social login/);
+    const page = (await admin.get("/admin/settings/social")).text;
+    for (const k of ["social.x_enabled", "social.x_client_id", "social.x_client_secret", "social.google_client_id"]) assert.ok(page.includes(`name="${k}"`), k);
+    assert.match(page, /not the Consumer Key/);
+    const overview = (await admin.get("/admin")).text;
+    assert.match(overview, /Join with X<\/td>\s*<td><span class="badge ok">on/);
+    assert.match(overview, /Join with Google<\/td>\s*<td><span class="badge ">off/);
     await saveGroup("social", SOCIAL, { actor: "t" });
     resetSettingsCache();
   });
