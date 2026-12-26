@@ -109,7 +109,13 @@ Every swap carries a short public memo, *Swapped with XRPL TOOLS by xrpl.army*. 
 
 ## Any token to any token
 
-In the AMM universe you can swap one token for another even when no pool holds both. Type the pair in the search, for example `FUZZY/RLUSD`. If there is no direct pool, the first result is **Swap FUZZY → RLUSD · best route by the XRP Ledger**. It opens a swap card for the two tokens. Each code stands for the token with the largest XRP pool.
+In the AMM universe you can swap one token for another even when no pool holds both. There are three ways to start:
+
+- **The Swap button** next to the search opens a swap card (XRP to RLUSD to begin with).
+- **You pay / You get** at the top of every swap card: click a token and pick another one from the list. The list shows XRP and your own tokens first, with how much you hold, then every token with an XRP pool, the deepest pool first. Type to find a token by code, name or issuer address. The **⇅** button turns the direction around. The card follows your choice: a token for XRP opens the token's XRP pool, two tokens that share a pool open that pool, any other pair opens a route.
+- **The search**: type the pair, for example `FUZZY/RLUSD`. If no pool holds both, the results offer **Swap FUZZY → RLUSD**.
+
+Several tokens can use the same code, for example a few different ARMY tokens from different issuers. The search then lists every combination with each token's name and issuer, the pair with the deepest XRP pools first, so you can pick the exact token you mean. Check the issuer before you swap. Only tokens whose XRP pool is in the universe list can be picked: lower **Min. liquidity** in the filters to see smaller ones.
 
 The XRP Ledger finds the route itself: through XRP, other currencies, AMM pools and order books. The server compares two ways and the card shows the better one:
 

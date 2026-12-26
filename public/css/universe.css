@@ -324,6 +324,35 @@ html:has(.uni) .foot-drop { bottom: 100%; top: auto; }
 .uni .trade-tabs button { flex: 1; padding: 5px 0; border-radius: 7px; border: 1px solid var(--line); background: #0b1220; color: var(--muted); font: 600 12px/1.3 inherit; cursor: pointer; }
 .uni .trade-tabs button[aria-selected="true"] { color: var(--text); border-color: #38bdf8; background: #0c2234; }
 .uni .trade .tsides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.uni .trade .tsides[hidden] { display: none; }
+/* token picker (RS-108) */
+.uni .trade .tpick-wrap { position: relative; }
+.uni .trade .tpick-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: stretch; }
+.uni .trade .tpick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: #0b1220; color: var(--text); cursor: pointer; text-align: left; }
+.uni .trade .tpick:hover, .uni .trade .tpick[aria-expanded="true"] { border-color: #38bdf8; }
+.uni .trade .tpick small { font-size: 10px; color: var(--muted); }
+.uni .trade .tpick .tok { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.uni .trade .tpick .tok b { font: 700 14px/1.2 inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uni .trade .tpick .tok i { font-style: normal; color: var(--muted); font-size: 11px; }
+.uni .trade .tpick img, .uni .trade .tpick .ph, .uni .trade .tpick-list img, .uni .trade .tpick-list .ph { width: 20px; height: 20px; border-radius: 50%; flex: none; }
+.uni .trade .tflip { width: 30px; border-radius: 8px; border: 1px solid var(--line); background: #0b1220; color: var(--text); font-size: 15px; cursor: pointer; }
+.uni .trade .tflip:hover:not(:disabled) { border-color: #38bdf8; }
+.uni .trade .tflip:disabled { opacity: .5; cursor: default; }
+.uni .trade .tpick-box { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); padding: 6px; border-radius: 10px; border: 1px solid #38bdf8; background: #0b1220; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.uni .trade .tpick-box[hidden] { display: none; }
+.uni .trade .tpick-box input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: #05070d; color: var(--text); font: 13px inherit; outline: none; }
+.uni .trade .tpick-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.uni .trade .tpick-list li { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 7px; cursor: pointer; }
+.uni .trade .tpick-list li:hover { background: #0c2234; }
+.uni .trade .tpick-list li.other { opacity: .7; }
+.uni .trade .tpick-list li.empty { cursor: default; color: var(--muted); font-size: 10px; }
+.uni .trade .tpick-list .nm { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.uni .trade .tpick-list .nm b { font-size: 13px; }
+.uni .trade .tpick-list .nm small { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uni .trade .tpick-list .k { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uni .trade .tpick-wrap + .tsides + .amount, .uni .trade .tpick-wrap ~ .amount { margin-top: 8px; }
+.uni .swap-open { padding: 7px 14px; border-radius: 8px; border: 1px solid #34d399; background: #052e22; color: #34d399; font: 700 13px/1.2 inherit; cursor: pointer; white-space: nowrap; }
+.uni .swap-open:hover { background: #34d399; color: #05070d; }
 .uni .trade .tside { padding: 7px 0; border-radius: 8px; border: 1px solid var(--line); background: #0b1220; color: var(--muted); font: 600 13px inherit; cursor: pointer; }
 .uni .trade .tside.buy[aria-pressed="true"] { color: #05070d; background: #34d399; border-color: #34d399; }
 .uni .trade .tside.sell[aria-pressed="true"] { color: #05070d; background: #f87171; border-color: #f87171; }

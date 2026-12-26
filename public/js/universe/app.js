@@ -414,7 +414,7 @@ function openRoute(step) {
   if (ra.reported && !rb.reported) risk.reasons = [...(rb.reasons || []), `${a.code}: ${RISK_TEXT.reported}`];
   card(h("div", { class: "c-head" }, h("h2", {}, pairIcons(rp, 34), `${a.code} → ${b.code}`, h("span", { class: "chip" }, "route")),
     h("p", { class: "c-sub" }, "No pool holds both tokens. The XRP Ledger finds the best route: through XRP, other currencies, AMM pools and order books.")),
-  tradePanel(rp, risk, { tab: "swap" }),
+  tradePanel(rp, risk, { tab: "swap", picker: PICKER }),
   sec("The two tokens", null, rows([[`${a.code} in XRP`, poolLink(a, `XRP/${a.code}`)], [`${b.code} in XRP`, poolLink(b, `XRP/${b.code}`)]])),
   h("p", { class: "note" }, "Route and amounts: the XRP Ledger's path finding and dry run. For information only, not financial advice."));
 }
@@ -591,8 +591,54 @@ const changeText = (it) => { const d = it.now - it.then, p = it.then > 0 ? d / i
 const sinceText = (t) => (Date.now() - t > 23 * 3600_000 ? "24 h" : `since ${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
 
 /** Open a pool on a tab of its trading panel (Liquidity for votes and the auction slot). */
-let wantTab = null;
+let wantTab = null, wantSide = null;
 function openPoolTab(id, tab) { wantTab = tab; go({ type: "pool", id }); }
+
+// --- token picker (RS-108): "you pay" / "you get" in the swap card ---------------------------------------------------
+const XRP_ICON = "/assets/tokens/xrp.svg";
+const RLUSD_KEY = "rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De:524C555344000000000000000000000000000000";
+const tokenKey = (t) => `${t.issuer}:${t.cur}`;
+const choiceOf = (q, bal) => ({ key: tokenKey(q), code: q.code, name: q.name || "", issuer: q.issuer, icon: q.icon ? iconFile(q.icon) : "", xrp: q.xrp, bal, rk: q.rk });
+/** Tokens to pick: XRP, the wallet's own tokens (with balance), then every token with an XRP pool, deepest first. */
+function tokenChoices() {
+  const seen = new Set();
+  const out = [{ key: "XRP", code: "XRP", name: "XRP Ledger", issuer: "", icon: XRP_ICON, xrp: null, bal: mine ? mine.a.xrp : null }];
+  for (const x of mine?.a.holdings || []) {
+    const q = byToken.get(`${x.issuer}:${x.cur}`);
+    if (q && !seen.has(q.id)) { seen.add(q.id); out.push(choiceOf(q, x.value)); }
+  }
+  for (const q of [...byToken.values()].sort((a, b) => b.xrp - a.xrp)) if (!seen.has(q.id)) { seen.add(q.id); out.push(choiceOf(q, null)); }
+  return out;
+}
+/** Opens the swap for give → get: the token's XRP pool, the pool that holds both, or a route. Keys: "XRP" or issuer:currency. */
+function openSwap(give, get) {
+  if (!give || !get || give === get) return;
+  if (give === "XRP" || get === "XRP") {
+    const q = byToken.get(give === "XRP" ? get : give);
+    if (!q) return;
+    wantTab = "swap"; wantSide = give === "XRP" ? "buy" : "sell";
+    $("search").value = pairName(q);
+    go({ type: "pool", id: q.id });
+    return;
+  }
+  const a = byToken.get(give), b = byToken.get(get);
+  if (!a || !b) return;
+  const d = directPool(a, b);
+  if (d) {
+    // In a token/token pool "buy" gives the second token for the first one.
+    wantTab = "swap"; wantSide = d.issuer === b.issuer && d.cur === b.cur ? "buy" : "sell";
+    $("search").value = pairName(d);
+    go({ type: "pool", id: d.id });
+    return;
+  }
+  $("search").value = `${a.code} → ${b.code}`;
+  go({ type: "route", id: routeId(a, b) });
+}
+const PICKER = { choices: tokenChoices, open: openSwap };
+$("swap-open")?.addEventListener("click", () => {
+  const to = byToken.has(RLUSD_KEY) ? RLUSD_KEY : [...byToken.values()].sort((a, b) => b.xrp - a.xrp).map(tokenKey)[0];
+  openSwap("XRP", to);
+});
 /** A pool picked by a link, on the main universe: ringed, the camera flies to it (and again once the layout settles), its card opens with the tab. */
 function pickPool(p, tab) {
   picked = p.id; wantTab = tab;
@@ -875,8 +921,8 @@ async function showPoolCard(p) {
   const body = h("div", { id: "c-detail" }, p.iou ? null : h("p", { class: "loading" }, "Loading analytics…"));
   const iouLinks = p.iou ? sec("The two tokens", null, rows([
     [`${p.code} in XRP`, poolLink(byToken.get(`${p.issuer}:${p.cur}`), `XRP/${p.code}`)], [`${p.code2} in XRP`, poolLink(byToken.get(`${p.issuer2}:${p.cur2}`), `XRP/${p.code2}`)]])) : null;
-  const tab = wantTab; wantTab = null;
-  card(head, p.ft ? h("p", { class: "note featured-note" }, featuredText(p)) : null, tradePanel(p, tradeRisk(p), { tab: tab || "swap" }), featureCta(p), tiles, riskSection(p), iouLinks, body,
+  const tab = wantTab, side = wantSide; wantTab = null; wantSide = null;
+  card(head, p.ft ? h("p", { class: "note featured-note" }, featuredText(p)) : null, tradePanel(p, tradeRisk(p), { tab: tab || "swap", side, picker: PICKER }), featureCta(p), tiles, riskSection(p), iouLinks, body,
     h("div", { id: "c-clusters" }, sec("Wallet clusters", null, h("p", { class: "loading" }, "Checking the largest holders…"))),
     sec("Largest LP holders", null, h("span", { id: "c-holders-note", class: "note" }), holdersList(null)),
     h("p", { class: "note" }, "Ledger data: the XRP Ledger. Analytics: XRPL TOOLS hub. For information only, not financial advice."));
@@ -1089,20 +1135,28 @@ function searchPools(query, limit = 12) {
   out.sort((m, n) => n[0] - m[0] || tvlOf(n[1]) - tvlOf(m[1]));
   return out.slice(0, limit).map(([, p]) => p);
 }
+const ROUTE_MAX = 10;
+/** Every token with an XRP pool whose code is t (all issuers: several tokens share a code), largest pool first. */
+const tokensByCode = (t) => [...byToken.values()].filter((p) => p.code.toLowerCase() === t).sort((a, b) => b.xrp - a.xrp);
+/** The token/token pool that holds both tokens, if one is known. */
+const directPool = (a, b) => [...iouPools, ...[...known.values()].filter((p) => p.iou)].find((p) => (p.issuer === a.issuer && p.cur === a.cur && p.issuer2 === b.issuer && p.cur2 === b.cur) || (p.issuer === b.issuer && p.cur === b.cur && p.issuer2 === a.issuer && p.cur2 === a.cur)) || null;
 /**
- * Route swaps (Sprint 13): "A/B" without a pool that holds both. Each code resolves to its largest XRP pool (the token
- * most people mean); the XRP Ledger finds the route between them. null when a code has no XRP pool or both are one token.
+ * Route swaps (Sprint 13): "A/B" without a pool that holds both. A code can belong to several tokens (other issuers),
+ * so every combination is offered, the pair with the deeper XRP pools first; the XRP Ledger finds the route.
+ * Combinations with a pool of their own are left out (search lists that pool). [] when nothing fits.
  */
-function routeFor(query) {
+function routesFor(query) {
   const toks = query.trim().toLowerCase().split(/[\s/\-,|:>]+/).filter(Boolean);
-  if (toks.length !== 2 || toks.includes("xrp")) return null;
-  const best = (t) => pools.filter((p) => !p.iou && p.code.toLowerCase() === t).sort((a, b) => b.xrp - a.xrp)[0] || null;
-  const [a, b] = toks.map(best);
-  if (!a || !b || a.id === b.id) return null;
-  const direct = iouPools.some((p) => (p.issuer === a.issuer && p.cur === a.cur && p.issuer2 === b.issuer && p.cur2 === b.cur) || (p.issuer === b.issuer && p.cur === b.cur && p.issuer2 === a.issuer && p.cur2 === a.cur));
-  return direct ? null : { give: a, get: b };
+  if (toks.length !== 2 || toks.includes("xrp")) return [];
+  const as = tokensByCode(toks[0]).slice(0, 12), bs = tokensByCode(toks[1]).slice(0, 12);
+  const many = as.length > 1 || bs.length > 1, out = [];
+  for (const a of as) for (const b of bs) if (a.id !== b.id && !directPool(a, b)) out.push({ give: a, get: b, many, size: Math.min(a.xrp, b.xrp) });
+  return out.sort((x, y) => y.size - x.size).slice(0, ROUTE_MAX);
 }
 const routeId = (a, b) => `${a.id}>${b.id}`;
+/** A token in a list: code, its name when it says more, and the issuer (needed when tokens share a code). */
+const tokenLabel = (t) => `${t.code}${t.name && t.name.toLowerCase() !== t.code.toLowerCase() ? ` (${t.name})` : ""} by ${short(t.issuer)}`;
+const maxRisk = (a, b) => (a.rk === undefined && b.rk === undefined ? undefined : Math.max(a.rk ?? 0, b.rk ?? 0));
 let found = [], active = -1;
 function closeResults() { $("search-results").hidden = true; $("search").setAttribute("aria-expanded", "false"); $("search").removeAttribute("aria-activedescendant"); active = -1; }
 function pick(i) {
@@ -1121,13 +1175,20 @@ function showResults() {
   if (!raw) { closeResults(); return; }
   found = searchPools(raw);
   if (isAddress(raw) && !found.some((p) => p.id === raw)) found.push({ account: raw });
-  const rt = routeFor(raw);
-  if (rt) found.unshift({ route: rt });
+  // Pools of exactly this pair first, then the routes (every combination of same-code tokens), then the rest.
+  const rts = routesFor(raw).map((route) => ({ route }));
+  if (rts.length) {
+    const toks = raw.toLowerCase().split(/[\s/\-,|:>]+/).filter(Boolean);
+    const exact = (p) => p.iou && [p.code.toLowerCase(), p.code2.toLowerCase()].sort().join("|") === [...toks].sort().join("|");
+    found = [...found.filter(exact), ...rts, ...found.filter((p) => !exact(p))];
+  }
   active = found.length ? 0 : -1;
   list.replaceChildren(...(found.length ? found.map((r, i) => r.route ? h("li", { id: `sr-${i}`, role: "option", class: "route", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
     pairIcons({ iou: true, icon: r.route.give.icon, icon2: r.route.get.icon }, 22),
-    h("span", {}, `Swap ${r.route.give.code} → ${r.route.get.code}`, h("small", {}, "no direct pool · best route by the XRP Ledger")),
-    h("span", { class: "k" }, "route")) : h("li", { id: `sr-${i}`, role: "option", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
+    h("span", {}, `Swap ${r.route.give.code} → ${r.route.get.code}`, h("small", {}, r.route.many
+      ? `${tokenLabel(r.route.give)} → ${tokenLabel(r.route.get)} · route`
+      : "no direct pool · best route by the XRP Ledger")),
+    h("span", { class: "k" }, r.route.many ? `${big(r.route.size)} XRP` : "route", maxRisk(r.route.give, r.route.get) !== undefined ? h("span", { style: "margin-left:6px" }, shieldIcon(maxRisk(r.route.give, r.route.get), 13, r.route.give.rt || r.route.get.rt)) : null)) : h("li", { id: `sr-${i}`, role: "option", "aria-selected": String(i === active), onmousedown: (e) => { e.preventDefault(); pick(i); } },
     r.account ? h("span", { class: "ph", style: "width:22px;height:22px;background:#f472b6" }) : pairIcons(r, 22),
     r.account ? h("span", {}, "Open account", h("small", {}, r.account))
       : h("span", {}, pairName(r), h("small", {}, [r.name, r.iou ? "token/token pool" : null, `issuer ${short(r.issuer)}`].filter(Boolean).join(" · "))),

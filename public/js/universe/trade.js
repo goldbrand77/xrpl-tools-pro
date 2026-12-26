@@ -35,12 +35,12 @@ let active = null; // the panel on screen: { stop() }
  * The trading panel for an XRP pool `p` (from the universe: p.id pool account, p.code token code).
  * risk: { level: 0|1|2|undefined, reasons: [text], confirm: bool } shown before signing.
  */
-export function tradePanel(p, risk = {}, { tab = "swap" } = {}) {
+export function tradePanel(p, risk = {}, { tab = "swap", side = null, picker = null } = {}) {
   active?.stop();
   const root = h("section", { class: "trade", "aria-label": `Trade ${p.code}` });
   const tabs = h("div", { class: "trade-tabs", role: "tablist" });
   const body = h("div", { class: "trade-body" });
-  const views = { swap: () => swapView(p, risk), order: () => orderView(p, risk), liquidity: () => liquidityView(p, risk) };
+  const views = { swap: () => swapView(p, risk, { side, picker }), order: () => orderView(p, risk), liquidity: () => liquidityView(p, risk) };
   let view = null;
   const open = (name) => {
     view?.stop?.();
@@ -67,7 +67,7 @@ function connectView(p) {
     h("button", { type: "button", class: "trade-go", "data-action": "open-connect" }, "Connect a wallet"));
 }
 
-function swapView(p, risk) {
+function swapView(p, risk, { side: startSide = null, picker = null } = {}) {
   if (!wallet()) return { el: connectView(p) };
   const st = { side: "buy", info: null, quote: null, quoteAt: 0, asking: 0, timer: null, typing: null, pending: null, stopped: false, vault: null, limit: 50 };
   // Token/token pool: "buy" gives the second token for the first (p.code2 -> p.code), "sell" the other way round.
@@ -96,7 +96,12 @@ function swapView(p, risk) {
   const go = h("button", { type: "button", class: "trade-go", disabled: true }, pair ? "Swap" : `Buy ${p.code}`);
   const status = h("p", { class: "trade-status", role: "status" });
   const progress = h("div", { class: "trade-progress", hidden: true });
-  el.append(off, h("div", { class: "tsides" }, sideBuy, sideSell),
+  // Token picker (RS-108): "you pay" / "you get" replace the two side buttons; other tokens open another card.
+  const keyA = `${p.issuer}:${p.cur}`, keyB = pair ? `${p.issuer2}:${p.cur2}` : "XRP";
+  const payKey = () => (st.side === "buy" ? keyB : keyA);
+  const getKey = () => (st.side === "buy" ? keyA : keyB);
+  const pickRow = picker ? tokenPickRow(picker, { payKey, getKey, keyA, keyB, flip: () => setSide(st.side === "buy" ? "sell" : "buy"), side: (s) => setSide(s) }) : null;
+  el.append(off, pickRow ? pickRow.el : "", h("div", { class: "tsides", hidden: !!pickRow }, sideBuy, sideSell),
     h("div", { class: "amount" }, amount, unit), h("div", { class: "row" }, have, quick), calm,
     out, facts, slipBox, notes, riskBox, impactBox, pin, go, status, progress);
 
@@ -151,11 +156,14 @@ function swapView(p, risk) {
     clearQuote();
     setStatus("");
     showHave();
+    pickRow?.paint();
   }
   sideBuy.addEventListener("click", () => setSide("buy"));
   sideSell.addEventListener("click", () => setSide("sell"));
   slip.addEventListener("input", () => { st.limit = Number(slip.value); slipOut.textContent = pct(st.limit); schedule(); });
-  if (route) setSide("sell"); // a route card opens as "pay the first token, get the second"
+  if (startSide === "buy" || startSide === "sell") setSide(startSide);
+  else if (route) setSide("sell"); // a route card opens as "pay the first token, get the second"
+  else pickRow?.paint();
   amount.addEventListener("input", () => schedule());
   amount.addEventListener("keydown", (e) => { if (e.key === "Enter" && !go.disabled) go.click(); });
   impactOk.addEventListener("change", () => { updateGo(); schedule(0); });
@@ -194,6 +202,7 @@ function swapView(p, risk) {
     off.textContent = reason || "";
     off.hidden = !reason;
     for (const x of [amount, slip, sideBuy, sideSell]) x.disabled = !!reason;
+    pickRow?.lockFlip(!!reason);
     if (reason) clearQuote();
     updateGo();
   }
@@ -354,6 +363,72 @@ function swapView(p, risk) {
 
   loadInfo();
   return { el, stop: () => { st.stopped = true; clearTimeout(st.timer); clearTimeout(st.typing); } };
+}
+
+/**
+ * "You pay [token] ⇅ You get [token]": two buttons that open a searchable token list. picker.choices() gives the
+ * tokens ({ key, code, name, issuer, icon, xrp, bal }), picker.open(pay, get) opens the card for another pair.
+ * The card's own pair in the other direction only flips the side.
+ */
+function tokenPickRow(picker, { payKey, getKey, keyA, keyB, flip, side }) {
+  const btn = (label) => h("button", { type: "button", class: "tpick", "aria-haspopup": "listbox", "aria-expanded": "false" }, h("small", {}, label), h("span", { class: "tok" }));
+  const pay = btn("You pay"), get = btn("You get");
+  const swapDir = h("button", { type: "button", class: "tflip", title: "Swap the direction", "aria-label": "Swap the direction" }, "⇅");
+  const search = h("input", { type: "search", placeholder: "Token, name or issuer", autocomplete: "off", spellcheck: "false", "aria-label": "Find a token" });
+  const list = h("ul", { class: "tpick-list", role: "listbox" });
+  const box = h("div", { class: "tpick-box", hidden: true }, search, list);
+  const el = h("div", { class: "tpick-wrap" }, h("div", { class: "tpick-row" }, pay, swapDir, get), box);
+  let which = null, all = [];
+  const icon = (c) => (c?.icon ? h("img", { src: c.icon, alt: "", width: "20", height: "20", loading: "lazy", onerror: (e) => { e.target.style.visibility = "hidden"; } }) : h("span", { class: "ph" }));
+  const shortAddr = (a) => (a ? `${a.slice(0, 5)}…${a.slice(-4)}` : "");
+  function paint() {
+    if (!all.length) all = picker.choices();
+    const m = new Map(all.map((c) => [c.key, c]));
+    for (const [b, key] of [[pay, payKey()], [get, getKey()]]) {
+      const c = m.get(key) || { code: key === "XRP" ? "XRP" : "…" };
+      b.querySelector(".tok").replaceChildren(icon(c), h("b", {}, c.code), h("i", { "aria-hidden": "true" }, "▾"));
+      b.title = c.issuer ? `${c.code} by ${c.issuer}` : c.code;
+    }
+  }
+  function close() { which = null; box.hidden = true; for (const b of [pay, get]) b.setAttribute("aria-expanded", "false"); }
+  function show() {
+    const q = search.value.trim().toLowerCase();
+    const hit = (c) => !q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (!!c.issuer && c.issuer.toLowerCase().startsWith(q));
+    const other = which === "pay" ? getKey() : payKey();
+    const rows = all.filter(hit).slice(0, 80);
+    list.replaceChildren(...(rows.length ? rows.map((c) => h("li", { role: "option", class: c.key === other ? "other" : "", onmousedown: (e) => { e.preventDefault(); choose(c.key); } },
+      icon(c),
+      h("span", { class: "nm" }, h("b", {}, c.code), h("small", {}, [c.name && c.name.toLowerCase() !== c.code.toLowerCase() ? c.name : null, c.issuer ? shortAddr(c.issuer) : null].filter(Boolean).join(" · "))),
+      h("span", { class: "k" }, c.bal !== null && c.bal !== undefined ? `you hold ${fmt(c.bal, 4)}` : c.xrp ? `${fmt(c.xrp, 0)} XRP pool` : ""))) : [h("li", { class: "empty" }, "No token found. Only tokens with an XRP pool can be swapped here.")]));
+  }
+  function open(w) {
+    if (which === w) return close();
+    which = w;
+    all = picker.choices();
+    for (const b of [pay, get]) b.setAttribute("aria-expanded", String((b === pay) === (w === "pay")));
+    search.value = "";
+    box.hidden = false;
+    show();
+    search.focus();
+  }
+  function choose(key) {
+    let next = which === "pay" ? [key, getKey()] : [payKey(), key];
+    if (next[0] === next[1]) next = which === "pay" ? [key, payKey()] : [getKey(), key]; // the other side's token: swap them
+    close();
+    const same = new Set([keyA, keyB]);
+    if (same.has(next[0]) && same.has(next[1])) side(next[0] === keyB ? "buy" : "sell");
+    else picker.open(next[0], next[1]);
+  }
+  pay.addEventListener("click", () => open("pay"));
+  get.addEventListener("click", () => open("get"));
+  swapDir.addEventListener("click", () => { close(); flip(); });
+  search.addEventListener("input", show);
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Enter") { e.preventDefault(); list.querySelector("li[role=option]")?.dispatchEvent(new MouseEvent("mousedown")); }
+  });
+  search.addEventListener("blur", () => setTimeout(() => { if (!el.contains(document.activeElement)) close(); }, 150));
+  return { el, paint, lockFlip: (on) => { swapDir.disabled = on; } };
 }
 
 /** Messages that wait for the wallet or the ledger: shown with a spinner and a soft glow. */
