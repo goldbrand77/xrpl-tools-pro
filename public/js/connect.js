@@ -1,4 +1,4 @@
-// Connect modal: Xaman, WalletConnect, passkey login, create passkey wallet.
+// Connect modal: Xaman, WalletConnect, passkey login, create passkey wallet, join with X or Google.
 import { api, apiOk, sleep, el, loadWebAuthnBrowser, passkeyErrorMessage, showPasskeyStoreHint } from "./api.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -52,11 +52,43 @@ async function openModal() {
     show("walletconnect", !!cfg.walletconnect?.enabled);
     show("passkey", !!cfg.webauthn?.ready);
     show("create", !!cfg.webauthn?.ready && !!cfg.webauthn?.wallet_enabled);
+    show("social-x", !!cfg.social?.x);
+    show("social-google", !!cfg.social?.google);
     const any = cfg.xaman?.enabled || cfg.walletconnect?.enabled || cfg.webauthn?.ready;
     $("#connect-none").classList.toggle("hidden", !!any);
     if (cfg.webauthn?.ready) showPasskeyStoreHint($("#connect-passkey-hint"));
+    socialNote();
   } catch {
     $("#connect-none").classList.remove("hidden");
+  }
+}
+
+/** Back from X or Google (Sprint 15): an error, or "this account belongs to wallet r…: log in with its passkey". */
+function socialNote() {
+  const q = new URLSearchParams(location.search);
+  const note = $("#connect-social-note");
+  if (!note) return;
+  const who = q.get("provider") === "google" ? "Google" : "X";
+  let text = "";
+  if (q.get("social_error")) text = q.get("social_error").slice(0, 200);
+  else if (q.get("social") === "linked") {
+    const w = String(q.get("wallet") || "");
+    const short = /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(w) ? `${w.slice(0, 6)}…${w.slice(-4)}` : "a wallet";
+    text = `Your ${who} account ${String(q.get("name") || "").slice(0, 60)} already belongs to wallet ${short}. Log in with that wallet's passkey on the device where you created it. On another device, use the wallet's seed.`;
+    choices.querySelector('[data-provider="passkey"]')?.classList.add("highlight");
+  }
+  note.textContent = text;
+  note.className = `notice ${q.get("social_error") ? "bad" : "warn"}${text ? "" : " hidden"}`;
+}
+
+async function startSocial(provider) {
+  showFlow();
+  setStatus(`Opening ${provider === "google" ? "Google" : "X"}…`);
+  try {
+    const out = await apiOk("/onboarding/social/start", { method: "POST", body: { provider } });
+    location.assign(out.url);
+  } catch (err) {
+    setStatus(err.message || "Could not start.", "bad");
   }
 }
 
@@ -150,6 +182,8 @@ document.addEventListener("click", (e) => {
   else if (provider === "xaman") startXaman();
   else if (provider === "walletconnect") startWalletConnect();
   else if (provider === "passkey") startPasskeyLogin();
+  else if (provider === "social-x") startSocial("x");
+  else if (provider === "social-google") startSocial("google");
 });
 
 modal?.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });

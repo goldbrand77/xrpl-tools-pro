@@ -9,6 +9,7 @@ export const GROUPS = Object.freeze([
   { id: "walletconnect", title: "WalletConnect", description: "You get the project ID at dashboard.reown.com.", help: "/help/settings#walletconnect" },
   { id: "webauthn", title: "Passkey", description: "Login with fingerprint, face or device PIN.", help: "/help/settings#passkey" },
   { id: "vault", title: "Passkey wallet", description: "Wallets that people create in their browser. The secret key stays on their device.", help: "/help/settings#passkey-wallet" },
+  { id: "social", title: "Social login", description: "People join with X or Google. Their new wallet is created in their browser and secured with a passkey.", help: "/help/settings#social-login" },
   { id: "payments", title: "Send and receive", description: "XRP payments under My Account. People sign them in their own wallet.", help: "/help/settings#send-and-receive" },
   { id: "swap", title: "Swap", description: "Swap XRP and RLUSD under My Account, on the exchange of the XRP Ledger. People sign in their own wallet.", help: "/help/settings#swap" },
   { id: "seo", title: "Search engines", description: "Public pages for every token and pool, sitemaps and robots.txt.", help: "/help/settings#search-engines" },
@@ -143,7 +144,15 @@ export const DEFINITIONS = Object.freeze([
   { key: "registry.public_key", group: "modules", type: T.string, label: "Key of the module hub", env: "REGISTRY_PUBLIC_KEY", default: "", maxLength: 64, pattern: /^[A-Za-z0-9+/]{43}=$/, patternHelp: "a base64 Ed25519 public key (44 characters)", placeholder: "Built-in key of the official hub", help: "Empty: the built-in key. Change it only to trust another hub.", advanced: true },
   { key: "amm.hub_url", group: "modules", type: T.url, label: "Address for the AMM data", env: "AMM_HUB_URL", default: "", help: "Where the AMM universe on the home page reads its data. Empty: the module hub above.", advanced: true },
   { key: "hub.checkin", group: "modules", type: T.bool, label: "Daily check-in", env: "HUB_CHECKIN", default: true, help: "Tells the module hub once a day: this installation exists, its version and its active modules." },
-  { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Let users type their seed", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Keep this off. It helps only if a wallet can't be unlocked any more.", advanced: true }
+  { key: "vault.allow_manual_seed_prompt", group: "vault", type: T.bool, label: "Let users type their seed", env: "WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT", default: false, help: "Keep this off. It helps only if a wallet can't be unlocked any more.", advanced: true },
+
+  // Social login (Sprint 15): X or Google to join; the wallet is created in the browser with a passkey, as on Create wallet
+  { key: "social.x_enabled", group: "social", type: T.bool, label: "Join with X", env: "SOCIAL_X_ENABLED", default: false, help: "Shows \"Continue with X\" in the connect window. Needs the client ID and secret below and the passkey wallet." },
+  { key: "social.x_client_id", group: "social", type: T.string, label: "X client ID (OAuth 2.0)", env: "SOCIAL_X_CLIENT_ID", default: "", maxLength: 120, help: "X developer portal → your app → Keys and tokens. Callback address: your site + /api/v1/onboarding/social/x/callback", more: ["How to set it up", "/help/settings#social-login"] },
+  { key: "social.x_client_secret", group: "social", type: T.secret, label: "X client secret (OAuth 2.0)", env: "SOCIAL_X_CLIENT_SECRET", default: "" },
+  { key: "social.google_enabled", group: "social", type: T.bool, label: "Join with Google", env: "SOCIAL_GOOGLE_ENABLED", default: false, help: "Shows \"Continue with Google\" in the connect window. Needs the client ID and secret below and the passkey wallet." },
+  { key: "social.google_client_id", group: "social", type: T.string, label: "Google client ID", env: "SOCIAL_GOOGLE_CLIENT_ID", default: "", maxLength: 200, help: "Google Cloud console → Credentials → OAuth client ID (Web application). Redirect URI: your site + /api/v1/onboarding/social/google/callback", more: ["How to set it up", "/help/settings#social-login"] },
+  { key: "social.google_client_secret", group: "social", type: T.secret, label: "Google client secret", env: "SOCIAL_GOOGLE_CLIENT_SECRET", default: "" },
 ]);
 
 export const BY_KEY = new Map(DEFINITIONS.map((d) => [d.key, d]));

@@ -3,6 +3,7 @@
 // Pending Xaman/WalletConnect requests live in Redis and are bound to the browser
 // that started them (cookie xt_connect), so a leaked uuid/payloadId cannot be redeemed elsewhere.
 import { Router } from "express";
+import { SOCIAL_PROVIDERS, providerConfig } from "../services/social.js";
 import QRCode from "qrcode";
 import { getEnv } from "../config/env.js";
 import { getSetting } from "../services/settings.js";
@@ -70,7 +71,13 @@ async function providerStatus() {
       expected_origin: wa.expectedOrigin,
       wallet_enabled: wa.enabled && wa.vault.enabled,
       device_vault: publicVaultConfig(wa)
-    }
+    },
+    // Join with X or Google (Sprint 15): only together with the passkey wallet, which creates the wallet
+    social: await (async () => {
+      const ready = wa.enabled && wa.vault.enabled && !!wa.rpId && !!wa.expectedOrigin;
+      const [x, google] = await Promise.all(SOCIAL_PROVIDERS.map((p) => providerConfig(p)));
+      return { x: ready && x.enabled, google: ready && google.enabled };
+    })()
   };
 }
 

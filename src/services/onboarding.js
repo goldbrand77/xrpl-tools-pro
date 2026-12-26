@@ -18,12 +18,17 @@ export const PROOF_MEMO_TYPE = "xrpl-tools/onboarding-proof";
 
 const key = (token) => `onb:${sha256Hex(token)}`;
 
-export async function startOnboarding(res) {
+/**
+ * A new onboarding session. social: { provider: "x" | "google", id, name, email_hash } when the person joins with X or
+ * Google (Sprint 15): the identity is linked to the wallet at the end.
+ */
+export async function startOnboarding(res, social = null) {
   const token = randomToken(32);
   const now = new Date().toISOString();
   const session = {
-    provider: "PASSKEY",
-    provider_user_id: `passkey_${Date.now().toString(36)}_${randomHex(6)}`,
+    provider: social ? social.provider.toUpperCase() : "PASSKEY",
+    provider_user_id: social ? social.id : `passkey_${Date.now().toString(36)}_${randomHex(6)}`,
+    social,
     proof_nonce: randomHex(16),
     wallet_address: null,
     wallet_public_key: null,

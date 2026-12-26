@@ -68,6 +68,19 @@ People can create a wallet in their browser. Its secret key is encrypted on thei
 
 Some devices can't protect a wallet with the passkey alone. **Allow a PIN as backup** lets them use a PIN in addition.
 
+## Social login
+
+People without a wallet can join with **Continue with X** or **Continue with Google**. After the sign-in at X or Google, the site creates a new wallet in their browser, exactly like **Create wallet with passkey**: the seed is shown once, the wallet is secured with a passkey on their device, and they are logged in. Your server never sees the secret key, and it keeps no X or Google password or token. It stores the account's id and public name (a Google e-mail only as a fingerprint, never the address), so one X or Google account can create only one wallet.
+
+X or Google is only for joining. People who joined before log in with the passkey of their wallet; if they sign in with X or Google again, the connect window tells them which wallet the account belongs to.
+
+Social login needs the passkey wallet switched on (see above). To set it up:
+
+- **X:** in the X developer portal, open your app → **User authentication settings**. Type of app: **Web App**. Permissions: **Read**. Callback address: your site's address followed by `/api/v1/onboarding/social/x/callback`, for example `https://example.com/api/v1/onboarding/social/x/callback`. Then copy the **OAuth 2.0** client ID and client secret (under **Keys and tokens**) into the fields here.
+- **Google:** in the Google Cloud console, open **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**. Authorized redirect URI: your site's address followed by `/api/v1/onboarding/social/google/callback`. Fill in the consent screen with your site's name and the scopes `openid`, `email` and `profile`. Copy the client ID and client secret here.
+
+Switch **Join with X** or **Join with Google** on and save. The buttons appear in the connect window.
+
 ## Send and receive
 
 Switch sending off, or limit the amount per payment and the number of payments per hour. Receiving always works: the XRP Ledger delivers payments without this site.

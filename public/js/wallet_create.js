@@ -43,16 +43,30 @@ async function init() {
     $("btn-generate").disabled = true;
     return;
   }
-  // A seed exists only in this page's memory: a reload means starting over.
-  if (cfg.session?.active) await api("/onboarding/reset", { method: "POST", body: {} });
+  // Joining with X or Google (Sprint 15): the session holds the identity and the proof nonce; keep it while no wallet is
+  // bound yet. Otherwise a seed exists only in this page's memory: a reload means starting over.
+  const s = cfg.session || {};
+  if (s.active && s.social && !s.wallet_address && !s.completed && s.proof_nonce) {
+    state.social = s.social;
+    state.nonce = s.proof_nonce;
+    state.memoType = cfg.proof_memo_type;
+    const box = $("wc-social");
+    box.textContent = `Joining with ${s.social.provider === "google" ? "Google" : "X"} as ${s.social.name}. Your ${s.social.provider === "google" ? "Google" : "X"} account will belong to this new wallet.`;
+    box.classList.remove("hidden");
+  } else if (s.active) {
+    await api("/onboarding/reset", { method: "POST", body: {} });
+    if (s.social) error(`Your sign-in with ${s.social.provider === "google" ? "Google" : "X"} was lost when the page reloaded. Open Connect and continue with ${s.social.provider === "google" ? "Google" : "X"} again.`);
+  }
   $("pin-min").textContent = String(cfg.device_vault?.pin_fallback?.min_length || 6);
 }
 
 async function generate() {
   status("Starting…");
-  const start = await apiOk("/onboarding/passkey/start", { method: "POST", body: {} });
-  state.nonce = start.proof_nonce;
-  state.memoType = start.proof_memo_type;
+  if (!state.social) {
+    const start = await apiOk("/onboarding/passkey/start", { method: "POST", body: {} });
+    state.nonce = start.proof_nonce;
+    state.memoType = start.proof_memo_type;
+  }
   const xrpl = await loadXrpl();
   const wallet = xrpl.Wallet.generate();
   // Ownership proof: an AccountSet that can never apply (Fee 0, Sequence 0, LastLedgerSequence 1).

@@ -10,6 +10,14 @@ import { upsertUserAccount } from "../services/accounts.js";
 import { establishSession } from "./connect.js";
 import { clientIp, consumeRateLimit, sendRateLimited } from "../middleware/security.js";
 import { request } from "../xrpl/client.js";
+import * as social from "../services/social.js";
+import { getCookie, setCookie, clearCookie } from "../lib/cookies.js";
+import { randomToken, sha256Hex } from "../lib/crypto.js";
+import { setJson, getRedis } from "../db/redis.js";
+
+const SOCIAL_COOKIE = "xt_social"; // binds a sign-in at X or Google to the browser that started it
+const SOCIAL_STATE_SEC = 600;
+const stateKey = (state) => `social:state:${sha256Hex(state)}`;
 import { logger } from "../lib/logger.js";
 
 async function onboardingEnabled() {
@@ -40,6 +48,7 @@ export function onboardingRouter() {
             active: true,
             proof_nonce: onb.session.wallet_address ? null : onb.session.proof_nonce,
             wallet_address: onb.session.wallet_address,
+            social: onb.session.social ? { provider: onb.session.social.provider, name: onb.session.social.name } : null,
             passkey_count: credentialCount,
             completed: !!onb.session.completed_at
           }
@@ -58,6 +67,64 @@ export function onboardingRouter() {
     const session = await onboarding.startOnboarding(res);
     await onboarding.logOnboardingAuditEvent({ event: "PASSKEY_START", details: { provider_user_id: session.provider_user_id } });
     return res.json({ ok: true, provider: "PASSKEY", proof_nonce: session.proof_nonce, proof_memo_type: onboarding.PROOF_MEMO_TYPE });
+  });
+
+  // Social login (Sprint 15) ------------------------------------------------------------------------------------
+  // Start: the browser asks for the provider's sign-in page; the state (10 minutes, used once) is bound to this browser.
+  r.post("/onboarding/social/start", async (req, res) => {
+    const provider = String(req.body?.provider || "");
+    const { enabled } = await onboardingEnabled();
+    const cfg = await social.providerConfig(provider);
+    if (!cfg) return res.status(400).json({ ok: false, error: "unknown provider", code: "SOCIAL_PROVIDER" });
+    if (!enabled || !cfg.enabled) return res.status(403).json({ ok: false, error: `Joining with ${social.providerName(provider)} is not switched on.`, code: "SOCIAL_DISABLED" });
+    const limited = await consumeRateLimit("onboarding:social:start", clientIp(req), 20, 3600);
+    if (!limited.ok) return sendRateLimited(res, limited);
+    const { verifier, challenge } = social.pkce();
+    const state = randomToken(24), bind = randomToken(24);
+    await setJson(stateKey(state), { provider, verifier, bind: sha256Hex(bind) }, SOCIAL_STATE_SEC);
+    setCookie(res, SOCIAL_COOKIE, bind, { maxAge: SOCIAL_STATE_SEC * 1000 });
+    await onboarding.logOnboardingAuditEvent({ event: "SOCIAL_START", details: { provider } });
+    return res.json({ ok: true, url: social.authorizeUrl(provider, { clientId: cfg.clientId, state, challenge }) });
+  });
+
+  // Back from X or Google: a new identity goes on to Create wallet; a linked one is sent to the passkey login.
+  r.get("/onboarding/social/:provider/callback", async (req, res) => {
+    const provider = String(req.params.provider || "");
+    const fail = (msg) => res.redirect(303, `/?connect=1&social_error=${encodeURIComponent(msg)}`);
+    if (!social.SOCIAL_PROVIDERS.includes(provider)) return fail("Unknown sign-in.");
+    const name = social.providerName(provider);
+    if (req.query.error) return fail(req.query.error === "access_denied" ? `You canceled the sign-in with ${name}.` : `${name} did not sign you in. Please try again.`);
+    const state = String(req.query.state || ""), code = String(req.query.code || "");
+    if (!state || !code || state.length > 100 || code.length > 1000) return fail(`The answer from ${name} is incomplete. Please try again.`);
+    const key = stateKey(state);
+    const [[, raw]] = await getRedis().multi().get(key).del(key).exec(); // a state is used once
+    let saved = null;
+    try { saved = raw ? JSON.parse(raw) : null; } catch { saved = null; }
+    const bind = getCookie(req, SOCIAL_COOKIE);
+    clearCookie(res, SOCIAL_COOKIE);
+    if (!saved || saved.provider !== provider || !bind || sha256Hex(bind) !== saved.bind) return fail("This sign-in has expired or was started in another browser. Please try again.");
+    const { enabled } = await onboardingEnabled();
+    const cfg = await social.providerConfig(provider);
+    if (!enabled || !cfg?.enabled) return fail(`Joining with ${name} is not switched on.`);
+    let who;
+    try {
+      who = await social.identityFromCode(provider, cfg, { code, verifier: saved.verifier });
+    } catch (err) {
+      logger.warn({ provider, err: err.message }, "[ONBOARDING] social sign-in failed");
+      await onboarding.logOnboardingAuditEvent({ event: "SOCIAL_CALLBACK_FAILED", status: "FAILED", details: { provider }, errorMessage: err.message });
+      return fail(`${name} did not sign you in. Please try again.`);
+    }
+    const linked = await social.linkedIdentity(provider, who.id);
+    if (linked) {
+      // Already joined: X or Google alone never opens the wallet. The passkey (or the wallet app) does.
+      await social.touchIdentity(provider, who.id);
+      await onboarding.logOnboardingAuditEvent({ userId: linked.user_id, event: "SOCIAL_LINKED_EXISTING", status: "BLOCKED", details: { provider } });
+      return res.redirect(303, `/?connect=1&social=linked&provider=${provider}&wallet=${encodeURIComponent(linked.wallet_address)}&name=${encodeURIComponent(who.name)}`);
+    }
+    await onboarding.endOnboarding(req, res);
+    await onboarding.startOnboarding(res, { provider, id: who.id, name: who.name, email_hash: who.email_hash });
+    await onboarding.logOnboardingAuditEvent({ event: "SOCIAL_CONNECTED", details: { provider } });
+    return res.redirect(303, `/wallet/create?via=${provider}`);
   });
 
   r.post("/onboarding/wallet", async (req, res) => {
@@ -92,9 +159,20 @@ export function onboardingRouter() {
     const { id: userId } = await upsertUserAccount(wallet);
     const creds = await getActiveCredentials(userId, wallet);
     if (!creds.length) return res.status(409).json({ ok: false, error: "register a passkey first", code: "NO_ACTIVE_CREDENTIAL" });
+    const who = onb.session.social;
+    if (who) {
+      // Joined with X or Google: link the account to this wallet (one account, one wallet).
+      const limited = await consumeRateLimit(`onboarding:social:complete:${who.provider}`, who.id, 3, 86400);
+      if (!limited.ok) return sendRateLimited(res, limited);
+      const ok = await social.linkIdentity({ provider: who.provider, providerUserId: who.id, userId, wallet, name: who.name, emailHash: who.email_hash });
+      if (!ok) {
+        await onboarding.logOnboardingAuditEvent({ userId, event: "SOCIAL_IDENTITY_CONFLICT", status: "BLOCKED", details: { provider: who.provider, wallet_address: wallet } });
+        return res.status(409).json({ ok: false, error: `This ${social.providerName(who.provider)} account belongs to another wallet already. Log in with that wallet's passkey.`, code: "SOCIAL_IDENTITY_LINKED" });
+      }
+    }
     const blocked = await establishSession(req, res, wallet, "WEBAUTHN", {
       onboarding: true,
-      onboarding_provider: "PASSKEY",
+      onboarding_provider: onb.session.provider || "PASSKEY",
       onboarding_provider_user_id: onb.session.provider_user_id,
       webauthn: true,
       webauthn_login: true,
@@ -105,7 +183,7 @@ export function onboardingRouter() {
     await onboarding.endOnboarding(req, res);
     const vaultStrategy = String(req.body?.vault_strategy || "").toUpperCase().replace(/[^A-Z_]/g, "").slice(0, 16) || null;
     await onboarding.logOnboardingAuditEvent({ userId, event: "COMPLETE", details: { wallet_address: wallet, passkey_credential_count: creds.length, vault_strategy: vaultStrategy } });
-    return res.json({ ok: true, connected: true, provider: "ONBOARDING_PASSKEY", account: wallet, user_account_id: userId });
+    return res.json({ ok: true, connected: true, provider: `ONBOARDING_${onb.session.provider || "PASSKEY"}`, account: wallet, user_account_id: userId });
   });
 
   r.post("/onboarding/reset", async (req, res) => {

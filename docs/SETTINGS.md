@@ -99,6 +99,19 @@ Wallets that people create in their browser. The secret key stays on their devic
 | `vault.pin_max_attempts` | int 1–20 | `5` | `WEBAUTHN_PIN_VAULT_MAX_ATTEMPTS` | Wrong PIN attempts allowed |
 | `vault.allow_manual_seed_prompt` | bool | `false` | `WEBAUTHN_ALLOW_MANUAL_SEED_PROMPT` | Let users type their seed. Keep this off. It helps only if a wallet can't be unlocked any more. |
 
+## Social login
+
+People join with X or Google. Their new wallet is created in their browser and secured with a passkey.
+
+| Key | Type | Default | Env fallback | Notes |
+| --- | --- | --- | --- | --- |
+| `social.x_enabled` | bool | `false` | `SOCIAL_X_ENABLED` | Join with X. Shows "Continue with X" in the connect window. Needs the client ID and secret below and the passkey wallet. |
+| `social.x_client_id` | string | `(empty)` | `SOCIAL_X_CLIENT_ID` | X client ID (OAuth 2.0). X developer portal → your app → Keys and tokens. Callback address: your site + /api/v1/onboarding/social/x/callback |
+| `social.x_client_secret` | secret 🔒 | `(empty)` | `SOCIAL_X_CLIENT_SECRET` | X client secret (OAuth 2.0) |
+| `social.google_enabled` | bool | `false` | `SOCIAL_GOOGLE_ENABLED` | Join with Google. Shows "Continue with Google" in the connect window. Needs the client ID and secret below and the passkey wallet. |
+| `social.google_client_id` | string | `(empty)` | `SOCIAL_GOOGLE_CLIENT_ID` | Google client ID. Google Cloud console → Credentials → OAuth client ID (Web application). Redirect URI: your site + /api/v1/onboarding/social/google/callback |
+| `social.google_client_secret` | secret 🔒 | `(empty)` | `SOCIAL_GOOGLE_CLIENT_SECRET` | Google client secret |
+
 ## Send and receive
 
 XRP payments under My Account. People sign them in their own wallet.

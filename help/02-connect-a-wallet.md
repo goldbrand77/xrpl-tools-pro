@@ -39,6 +39,12 @@ Passkeys are often synced by your platform (iCloud Keychain, Google Password Man
 
 No wallet yet? Choose **Create wallet with passkey**. This makes a brand-new XRPL wallet in your browser. Details are on the next page.
 
+## Continue with X or Google
+
+If the site offers it, you can join with your X or Google account. After you sign in there, the site creates a new wallet in your browser, the same way as **Create wallet with passkey** above: write down the seed, create the passkey, done. Your X or Google account then belongs to this wallet.
+
+Next time, log in with **Log in with passkey**. Signing in with X or Google again does not open the wallet; the site only tells you which wallet your account belongs to. The site never gets your X or Google password, and it can't post or read anything in your name.
+
 ## What the site can see
 
 The site learns your public address and which method you used. It never sees your seed, your private key or your passkey. Your session is kept with a secure cookie on this browser.
