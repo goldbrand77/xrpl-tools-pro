@@ -143,6 +143,9 @@ const featuredText = (p) => (p.ft === 2
 const featMark = (p) => (p.ft === 2 && p.fl > 1 ? "♛" : "★");
 const featChip = (p) => (p.ft === 2 ? (p.fl > 1 ? `♛ featured · level ${p.fl}` : "★ featured · paid") : "★ featured");
 let showLp = true, colorBy = "size", minLog = 0, maxLog = 1, fitted = false, seq = 0;
+// A link that opens a view directly: /?pool=<AMM account>&view=pool (or /?account=<address>). Taken once, after the first load.
+let link = readLink(), drawn = false; // drawn: the whole universe has been on the map
+if (!link && window.history.state) window.history.replaceState(null, ""); // a reload starts on the main universe
 let picked = null, pickFly = false; // a pool picked by a link (/?pool=…): ringed on the main universe while its card is open
 const norm = (xrp) => Math.max(0, Math.min(1, (Math.log10(Math.max(xrp, 1)) - minLog) / (maxLog - minLog || 1)));
 const healthColor = (s) => (s === undefined || s === null ? "#475569" : `hsl(${Math.round(1.2 * s)}, 75%, 52%)`);
@@ -329,7 +332,7 @@ async function loadUniverse(minXrp) {
   }
   universe = { nodes, links, nodeOf, linkOf, sun, pools: [...nodeOf.values()].map((n) => n.pool) };
   placeMine();
-  showUniverse(false);
+  if (link) openLink(); else showUniverse(false);
 }
 function setView(v, data) {
   view = v;
@@ -340,6 +343,8 @@ function setView(v, data) {
 }
 function showUniverse(fly) {
   history.length = 0;
+  syncAddress(true);
+  if (!drawn) { drawn = true; fitted = false; } // first time on the map: fit it once the layout has settled
   setView({ mode: "universe", pools: universe.pools, nodeOf: universe.nodeOf, linkOf: universe.linkOf, sun: universe.sun }, { nodes: universe.nodes, links: universe.links });
   $("focus-bar").hidden = true;
   $("card").hidden = true;
@@ -350,7 +355,7 @@ function showUniverse(fly) {
 function go(step, { push = true } = {}) {
   const top = history[history.length - 1];
   if (replayOn) tmLive(); // a pool or account view always shows the present
-  if (push && !(top && top.type === step.type && top.id === step.id)) history.push(step);
+  if (push && !(top && top.type === step.type && top.id === step.id)) { history.push(step); syncAddress(true); }
   if (step.type === "route") return openRoute(step);
   if (step.type === "pool" && !poolOf(step.id)) return openUnknownPool(step.id);
   return step.type === "pool" ? openPool(poolOf(step.id)) : openAccount(step.id);
@@ -361,10 +366,61 @@ async function openUnknownPool(id) {
 }
 function back() {
   seq++;
+  if (window.history.state?.n > 0) return window.history.back(); // the browser's way back is the same path (popstate below)
   history.pop();
   const prev = history[history.length - 1];
-  if (prev) go(prev, { push: false }); else showUniverse(true);
+  if (prev) { syncAddress(false); go(prev, { push: false }); } else showUniverse(true);
 }
+
+// --- address bar: every pool and account view has its own address, and the browser's back button follows ----------
+const addressOf = (step) => (step?.type === "pool" ? `/?pool=${step.id}&view=pool` : step?.type === "account" ? `/?account=${step.id}` : "/");
+/** The view a link asks for: { step, tab } opens that view, { pick, tab } rings the pool on the main universe. */
+function readLink() {
+  const q = new URLSearchParams(location.search), addr = (k) => (/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(q.get(k) || "") ? q.get(k) : null);
+  const pool = addr("pool"), account = addr("account"), tab = ["swap", "order", "liquidity"].includes(q.get("tab")) ? q.get("tab") : null;
+  if (pool) return q.get("view") === "pool" ? { step: { type: "pool", id: pool }, tab } : { pick: pool, tab };
+  return account ? { step: { type: "account", id: account }, tab: null } : null;
+}
+/** Opens the link once. A direct view never draws the whole universe first: the map stays empty until the view is ready. */
+function openLink() {
+  const l = link; link = null;
+  if (l.pick && universe.nodeOf.has(l.pick)) { showUniverse(false); return pickPool(poolOf(l.pick), l.tab); }
+  const step = l.step || { type: "pool", id: l.pick }; // a pool below the size filter is no planet here: its own view
+  view = { mode: "link", pools: [], nodeOf: new Map(), linkOf: new Map(), sun: null };
+  document.body.classList.add("focus");
+  fitted = true; // the view sets its own camera
+  wantTab = l.tab;
+  history.push(step);
+  window.history.replaceState({ steps: [step], n: 0 }, ""); // keeps the address the visitor came with
+  syncAddress(false); // shows "Copy link"
+  go(step, { push: false });
+}
+/** Writes the current view into the address bar: a new entry (push) or in place of the current one. */
+function syncAddress(push) {
+  const now = window.history.state, steps = history.map((s) => ({ type: s.type, id: s.id })), top = steps[steps.length - 1];
+  const share = $("copy-link");
+  if (share) share.hidden = !top || top.type === "route";
+  if (JSON.stringify(now?.steps || []) === JSON.stringify(steps)) return;
+  const n = now?.n || 0;
+  if (push) window.history.pushState({ steps, n: n + 1 }, "", addressOf(top)); else window.history.replaceState({ steps, n }, "", addressOf(top));
+}
+addEventListener("popstate", (e) => {
+  if (!universe || (!e.state && location.hash)) return; // a jump inside the page
+  seq++;
+  const steps = e.state?.steps || [];
+  if (!steps.length) return showUniverse(true);
+  history.length = 0; history.push(...steps);
+  syncAddress(false);
+  go(steps[steps.length - 1], { push: false });
+});
+$("copy-link").addEventListener("click", async () => {
+  const b = $("copy-link"), t = b.querySelector(".t"), url = location.origin + addressOf(history[history.length - 1]);
+  let done = true;
+  try { await navigator.clipboard.writeText(url); } catch { done = false; }
+  if (!done) { window.prompt("Copy this link:", url); return; } // the browser refused the clipboard
+  t.textContent = " Copied ✓";
+  setTimeout(() => { t.textContent = " Copy link"; }, 1500);
+});
 $("back").addEventListener("click", back);
 $("home").addEventListener("click", () => { seq++; showUniverse(true); });
 $("card-close").addEventListener("click", () => { $("card").hidden = true; });
@@ -428,7 +484,9 @@ async function openPool(p) {
   showPoolCard(p);
   let f;
   try { f = await getJson(`${HUB}/pools/${encodeURIComponent(p.id)}/focus`); } catch (e) {
-    if (my === seq) $("focus-note").textContent = `could not load: ${e.message}`;
+    if (my !== seq) return;
+    if (view.mode === "link" && universe.nodeOf.has(p.id)) { showUniverse(false); pickPool(p, null); return; } // a direct link: better the main map than an empty one
+    $("focus-note").textContent = `could not load: ${e.message}`;
     return;
   }
   if (my !== seq) return;
@@ -494,7 +552,7 @@ function clusterSection(c) {
 // --- account view ---------------------------------------------------------------------------------------------
 async function openAccount(account) {
   const my = ++seq;
-  const asPool = (id) => { if (history.length) history[history.length - 1] = { type: "pool", id }; return openPool(poolOf(id)); };
+  const asPool = (id) => { if (history.length) history[history.length - 1] = { type: "pool", id }; syncAddress(false); return openPool(poolOf(id)); };
   if (poolOf(account)) return asPool(account);
   focusBar(`Account ${short(account)}`, "loading from the ledger…");
   showLoadingCard(`Account ${short(account)}`);
@@ -1741,17 +1799,6 @@ panelDefaults();
 
 if (location.hostname === "localhost") window.__amm = { graph, dragFollow, dragEnd, unpin, addArc, arcs, addPulse, pulses }; // on this computer only: lets the headless check read and move nodes
 await loadUniverse(Number($("min-xrp").value)).catch(showError);
-// Deep link from the token and pool pages: /?pool=<AMM account>&tab=swap|order|liquidity
-{
-  const q = new URLSearchParams(location.search), id = q.get("pool");
-  if (id && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(id)) {
-    const tab = ["swap", "order", "liquidity"].includes(q.get("tab")) ? q.get("tab") : null;
-    // On the main universe: the pool ringed, the camera on it, its card open with the tab. Only a pool below the size
-    // filter (not a planet here) opens its own pool view.
-    if (universe?.nodeOf.has(id)) pickPool(poolOf(id), tab);
-    else { if (tab) wantTab = tab; go({ type: "pool", id }); }
-  }
-}
 loadMine();
 requestAnimationFrame(drawTags);
 connect();

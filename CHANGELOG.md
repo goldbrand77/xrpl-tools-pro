@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.1 (2026-12-31)
+
+- **Direct links to a pool's own universe**: `/?pool=<pool address>&view=pool` opens the pool with its LP holders and connected pools right away, exactly as if you had clicked into it, without showing the whole universe first. Add `&tab=swap`, `order` or `liquidity` to choose the tab of the card. `/?account=<address>` opens an account the same way. Links without `view=pool` still open the main universe with the pool ringed.
+- **The address follows the view**: opening a pool or an account in the AMM universe changes the address in the browser, and the browser's back and forward buttons move between the views.
+- **Copy link** next to Back and Universe copies the link to the pool or account you are looking at.
+
 ## v0.9.0 (2026-12-27)
 
 - **Any token to any token (route swaps)**: in the AMM universe, a pair search without a direct pool (for example `FUZZY/RLUSD`) now offers **Swap FUZZY → RLUSD · best route by the XRP Ledger**. The swap card compares the ledger's path finding with one offer bridged through XRP and uses the one that pays more. The card shows the route (for example *FUZZY → XRP → RLUSD · order book*), price, price impact and the least you get. A route through paths is a payment to your own wallet: you pay at most the amount typed and get at least the minimum, or nothing happens. A missing trust line and the platform fee, if any, go into the same transaction, so you sign once. At least one of the two tokens needs an XRP pool. The swap log keeps the token bought and the way the swap went (database migration 016).

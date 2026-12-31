@@ -50,6 +50,8 @@ test("the home page is the universe, with the library's style hashes in its CSP 
   const home = await visitor.get("/");
   assert.equal(home.status, 200);
   assert.match(home.text, /class="uni"/);
+  assert.match(home.text, /id="copy-link"[^>]*hidden/); // shown by the page script in a pool or account view
+  assert.equal((await visitor.get(`/?pool=${ADDR}&view=pool&tab=swap`)).status, 200);
   assert.match(home.text, /Created with/); // the core credit stays on the page
   assert.ok(!home.text.includes('id="only-mine"') && !home.text.includes('id="wp-my"'), "My XRPL only with a wallet");
   for (const hash of UNIVERSE_STYLE_HASHES) assert.ok(home.headers["content-security-policy"].includes(hash));

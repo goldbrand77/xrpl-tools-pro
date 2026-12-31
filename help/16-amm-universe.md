@@ -15,6 +15,7 @@ Every planet is a pool. Pools of a token with XRP circle the sun in the middle, 
 - **Fee voters** are the accounts that voted on a pool's trading fee. The fee of an AMM pool is set by the votes of its liquidity providers.
 - **Colour** shows size, health, risk or score; change it under **Filters**.
 - **Click a planet** to open its card: price, liquidity, volume, the largest liquidity providers, the risk check and the trade panel (swap, order, liquidity).
+- **Share a pool**: open it and click **Copy link** at the top. The link opens this pool with its holders and connected pools directly, without the rest of the map.
 
 ## Token pages
 
